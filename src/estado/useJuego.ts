@@ -16,8 +16,10 @@ import { solucionParaMi } from '../game/ulti';
 import { borrarEn, escribirEn, filaVacia, rellenarFila, texto } from '../game/fila';
 import { normalizar } from '../game/normalizar';
 import { anotarEnHistorial, cargarPartida, guardarPartida } from '../almacen/local';
+import * as datos from '../firebase/datos';
+import { hayQueSubirLaPartida, partidaQueManda } from '../game/partida';
 import type { Obligacion, PartidaLocal } from '../tipos';
-import { useApp } from './AppContext';
+import { TORNEO_LIBRE, useApp } from './AppContext';
 
 const AVISO_MS = 1800;
 
@@ -112,6 +114,16 @@ export function useJuego() {
   const impuestas = obligacionesHoy(torneoId);
 
   /**
+   * ¿Esta partida se guarda también en el servidor?
+   *
+   * La del torneo libre no: no puntúa y no hay nada que defender. Y sin cuenta
+   * o sin Firebase tampoco hay dónde ponerla.
+   */
+  const subirLaPartida =
+    datos.hayFirebase &&
+    hayQueSubirLaPartida({ uid, torneoId, idLibre: TORNEO_LIBRE.id });
+
+  /**
    * La norma de no abrir con cuatro vocales, que es de torneo.
    *
    * En modo libre no se aplica: ahí no se compite con nadie y no hay ventaja
@@ -171,11 +183,29 @@ export function useJuego() {
     setPartida(null);
     setFila({ letras: filaVacia(), cursor: 0 });
     setFilaAnimada(null);
-    cargarPartida(torneoId, fecha).then((guardada) => {
+    cargarPartida(torneoId, fecha).then(async (guardada) => {
       if (!vigente) return;
-      setPartida(
-        guardada ?? partidaNueva(torneoId, fecha, impuestas, sinVocalesAlAbrir, pista)
-      );
+      const enElMovil =
+        guardada ?? partidaNueva(torneoId, fecha, impuestas, sinVocalesAlAbrir, pista);
+
+      /**
+       * Lo que diga el servidor, si lleva más intentos.
+       *
+       * Aquí es donde se cierra lo de los dos aparatos: el tablero del
+       * ordenador y el del móvil dejan de ser dos partidas distintas. Si falla
+       * la red se sigue con la del móvil, que es lo que permite jugar sin
+       * cobertura; lo que no puede pasar es que abrir el otro aparato devuelva
+       * intentos ya gastados.
+       */
+      if (!subirLaPartida) {
+        setPartida(enElMovil);
+        return;
+      }
+      const enElServidor = await datos
+        .leerPartidaEnCurso(uid as string, torneoId, fecha)
+        .catch(() => null);
+      if (!vigente) return;
+      setPartida(partidaQueManda(enElMovil, enElServidor));
     });
     return () => {
       vigente = false;
@@ -367,6 +397,14 @@ export function useJuego() {
     setFila({ letras: filaVacia(), cursor: 0 });
     setFilaAnimada(intentos.length - 1);
     guardarPartida(actualizada);
+    // Sin esperar: el tablero no se queda parado por la red, y si el envío
+    // falla la partida sigue en el móvil. Lo que importa es que el otro
+    // aparato no encuentre el tablero en blanco.
+    if (subirLaPartida) {
+      datos
+        .guardarPartidaEnCurso(uid as string, torneoId, fecha, { intentos, estado })
+        .catch(() => {});
+    }
 
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 

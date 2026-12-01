@@ -126,6 +126,62 @@ export async function leerPerfil(
   };
 }
 
+/* ----------------------------------------------------------- partida en curso */
+
+/**
+ * La partida de hoy, guardada en el servidor mientras se juega.
+ *
+ * Hasta ahora la partida en curso vivía sólo en el móvil, y eso dejaba una
+ * puerta abierta de par en par: abrir el mismo torneo en el ordenador y en el
+ * móvil daba **dos tableros independientes**. Se quemaban seis intentos en uno
+ * para descubrir la palabra y se acertaba a la primera en el otro, que era el
+ * que se publicaba.
+ *
+ * Va en una subcolección del propio usuario y no en el documento del día
+ * porque aquí dentro están **las palabras escritas**, y de ahí se deduce la
+ * solución. El día lo lee entero cualquier miembro del torneo; esto no lo lee
+ * nadie más que su dueño, y la regla de Firestore lo sostiene.
+ */
+export type PartidaEnCurso = {
+  intentos: string[];
+  estado: 'jugando' | 'ganada' | 'perdida';
+};
+
+/** Un documento por torneo y día. La fecha va dentro del id, no en un campo. */
+function refPartida(uid: string, torneoId: string, fecha: string) {
+  return doc(baseDatos(), 'usuarios', uid, 'partidas', `${torneoId}_${fecha}`);
+}
+
+export async function leerPartidaEnCurso(
+  uid: string,
+  torneoId: string,
+  fecha: string
+): Promise<PartidaEnCurso | null> {
+  const documento = await getDoc(refPartida(uid, torneoId, fecha));
+  if (!documento.exists()) return null;
+  const datos = documento.data();
+  const intentos = Array.isArray(datos.intentos)
+    ? datos.intentos.filter((i: unknown): i is string => typeof i === 'string')
+    : [];
+  const estado = datos.estado;
+  return {
+    intentos,
+    estado: estado === 'ganada' || estado === 'perdida' ? estado : 'jugando',
+  };
+}
+
+export async function guardarPartidaEnCurso(
+  uid: string,
+  torneoId: string,
+  fecha: string,
+  partida: PartidaEnCurso
+): Promise<void> {
+  await setDoc(refPartida(uid, torneoId, fecha), {
+    ...partida,
+    actualizada: serverTimestamp(),
+  });
+}
+
 /* ------------------------------------------------------------------ arcade */
 
 /**

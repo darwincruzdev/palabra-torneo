@@ -83,6 +83,19 @@ service cloud.firestore {
         && tituloCreible()
         && avatarCreible()
         && cuentasCreibles();
+
+      // La partida de hoy mientras se juega, un documento por torneo y día.
+      //
+      // Sólo la lee su dueño, y esto no es celo de más: aquí dentro están las
+      // palabras que ha escrito, y con las palabras y sus colores se deduce la
+      // solución del día. El documento de la jornada lo lee cualquier miembro
+      // del torneo; éste no lo lee nadie más.
+      //
+      // Las subcolecciones no heredan la regla de arriba, así que sin este
+      // bloque no habría ninguna y Firestore lo cerraría entero.
+      match /partidas/{partidaId} {
+        allow read, write: if conSesion() && request.auth.uid == uid;
+      }
     }
 
     // Invitaciones. Cualquiera con sesión puede resolver un código, que es lo
@@ -285,6 +298,27 @@ service cloud.firestore {
           return !resource.data.get('resultados', {}).keys().hasAny([request.auth.uid]);
         }
 
+        /**
+         * No se puede publicar menos intentos de los que constan jugados.
+         *
+         * Esto es lo que cierra de verdad lo de los dos aparatos. La app ya
+         * sincroniza la partida, pero sincronizar es una cortesía del cliente:
+         * aquí se comprueba contra lo que hay escrito en el servidor. Quemar
+         * seis intentos en el ordenador y publicar un acierto "a la primera"
+         * desde el móvil deja de colar.
+         *
+         * Si no hay partida guardada no se exige nada: se juega sin cobertura y
+         * se publica al volver, y eso es legítimo. No cierra el caso de quien
+         * se las apañe para no guardarla nunca, pero para eso hay que tocar la
+         * app, no abrir dos pestañas.
+         */
+        function intentosCuadran() {
+          let suya = /databases/$(database)/documents/usuarios/$(request.auth.uid)/partidas/$(torneoId + '_' + fecha);
+          return !exists(suya)
+            || request.resource.data.resultados[request.auth.uid].intentos
+                 >= get(suya).data.intentos.size();
+        }
+
         // Cada jugador sólo puede escribir su propia casilla de cada mapa, así
         // que nadie puede inflarse los puntos, disparar en nombre de otro ni
         // quitarle la protección a nadie.
@@ -295,6 +329,7 @@ service cloud.firestore {
           && soloMio('blueshells')
           && soloMio('protecciones')
           && soloMio('ultis')
+          && (!request.resource.data.keys().hasAny(['resultados']) || intentosCuadran())
           && (!request.resource.data.keys().hasAny(['blueshells']) || balaCreible())
           && (!request.resource.data.keys().hasAny(['ultis'])
               || (ultiCreible() && unicaUlti()));
@@ -305,7 +340,8 @@ service cloud.firestore {
           && soloCambioMio('blueshells')
           && soloCambioMio('protecciones')
           && soloCambioMio('ultis')
-          && (!camposTocados().hasAny(['resultados']) || primerResultado())
+          && (!camposTocados().hasAny(['resultados'])
+              || (primerResultado() && intentosCuadran()))
           && (!camposTocados().hasAny(['blueshells']) || balaCreible())
           && (!camposTocados().hasAny(['ultis'])
               || (ultiCreible() && unicaUlti() && primeraUlti()));
