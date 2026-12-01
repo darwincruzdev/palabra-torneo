@@ -27,6 +27,8 @@ import {
   resumirMeses,
   trofeosDeResumenes,
   trofeosPorJugador,
+  aplicarDesempate,
+  puedeDesempatar,
 } from '../game/clasificacion';
 import { misPartidas } from '../game/estadisticas';
 import {
@@ -965,9 +967,21 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const decidirDesempate = useCallback(
     async (torneoId: string, mes: string, jugador: string) => {
       if (!uid || !datos.hayFirebase) throw new Error('Hay que entrar con Google');
+      const torneo = torneos.find((t) => t.id === torneoId);
+      if (torneo && !puedeDesempatar(torneo, uid)) {
+        throw new Error('Esto lo decide quien fundó el torneo');
+      }
       await datos.guardarDesempate(torneoId, mes, jugador);
+      // El palmarés se calculó al traer el historial y el historial ya no está:
+      // sin esto, la pantalla seguiría diciendo "pendiente" hasta recargar, y las
+      // copas de la tabla tampoco subirían.
+      setResumenes((previo) => {
+        const lista = previo[torneoId];
+        if (!lista) return previo;
+        return { ...previo, [torneoId]: aplicarDesempate(lista, mes, jugador) };
+      });
     },
-    [uid]
+    [uid, torneos]
   );
 
   const publicar = useCallback(

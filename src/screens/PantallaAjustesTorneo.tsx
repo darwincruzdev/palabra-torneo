@@ -112,7 +112,7 @@ export function PantallaAjustesTorneo({ torneoId, volver }: Props) {
         />
         <Regla
           titulo="Desempatar el mes a mano"
-          descripcion="Si no, decide aciertos y media de intentos"
+          descripcion="El empate se queda esperando y lo resuelves tú en la Tabla. Si no, decide aciertos y media de intentos"
           valor={reglas.desempateManual}
           editable={esFundador}
           alCambiar={(v) => alternar('desempateManual', v)}
