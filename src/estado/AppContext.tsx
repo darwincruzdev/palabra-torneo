@@ -27,6 +27,8 @@ import {
   resumirMeses,
   trofeosDeResumenes,
   trofeosPorJugador,
+  aplicarDesempate,
+  puedeDesempatar,
 } from '../game/clasificacion';
 import { misPartidas } from '../game/estadisticas';
 import {
@@ -62,7 +64,7 @@ import {
   ultimoDiaDelMes,
 } from '../game/temporada';
 import { avatarInicial, normalizarAvatar } from '../game/avatares';
-import { avisadasTrasVer } from '../game/rangos';
+import { avisadasTrasVer, copasSonFiables, hayQueApuntarCopas } from '../game/rangos';
 import {
   borrarTodoLoLocal,
   cargarPerfilLocal,
@@ -242,6 +244,8 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const [titulo, setTitulo] = useState<string | null>(null);
   const [rangosAvisados, setRangosAvisados] = useState<number | null>(null);
   const [copasCache, setCopasCache] = useState<number | null>(null);
+  /** ¿Ha contestado ya la lista de torneos? Vacía y sin contestar no es lo mismo. */
+  const [torneosCargados, setTorneosCargados] = useState(false);
   const [torneos, setTorneos] = useState<Torneo[]>([]);
   const [jornadas, setJornadas] = useState<Record<string, DiaTorneo[]>>({});
   /**
@@ -326,7 +330,19 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         setAvatar(perfil?.avatar ?? avatarInicial(uid));
         setConfigurado(false);
       })
-      .catch(() => setConfigurado(false));
+      /**
+       * Si la lectura falla, no se decide nada.
+       *
+       * Antes aquí se ponía `false`, que es "eres nuevo": un corte de red o un
+       * permiso denegado te mandaban a la bienvenida a elegir nombre y avatar
+       * otra vez, y encima en cada recarga. Un fallo no es una respuesta. Se
+       * deja como estaba —si el móvil ya sabía que tienes perfil, sigue
+       * sabiéndolo— y sólo se manda a la bienvenida cuando el servidor contesta
+       * de verdad que no hay perfil.
+       */
+      .catch((fallo) => {
+        console.warn('No se ha podido leer el perfil', fallo);
+      });
   }, [uid, sesion.usuario]);
 
   // Datos inventados para las capturas. No tocan Firebase ni salen en una build normal.
@@ -350,7 +366,10 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       setTorneos([]);
       return;
     }
-    return datos.observarMisTorneos(uid, setTorneos);
+    return datos.observarMisTorneos(uid, (mios) => {
+      setTorneos(mios);
+      setTorneosCargados(true);
+    });
   }, [uid, sesion.usuario]);
 
   const hoy = fechaJuego();
@@ -734,8 +753,14 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
    * uno ni lo otro: se enseña lo que eligió y se calla.
    */
   const copasFiables = useMemo(
-    () => !!uid && torneos.every((torneo) => resumenes[torneo.id] !== undefined),
-    [torneos, resumenes, uid]
+    () =>
+      copasSonFiables({
+        hayUsuario: !!uid,
+        torneosCargados,
+        torneoIds: torneos.map((t) => t.id),
+        conHistorial: Object.keys(resumenes),
+      }),
+    [torneos, resumenes, uid, torneosCargados]
   );
 
   /**
@@ -750,11 +775,24 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
 
   /** En cuanto se cuentan de verdad, se deja apuntado para el próximo arranque. */
   useEffect(() => {
-    if (!uid || !datos.hayFirebase || !copasFiables) return;
-    if (copasCache === copasCalculadas) return;
+    if (!uid || !datos.hayFirebase) return;
+    if (
+      !hayQueApuntarCopas({
+        fiables: copasFiables,
+        // Sin perfil guardado no se escribe nada: esto es una caché de algo que
+        // ya existe, no un sitio donde crear el documento de alguien.
+        perfilGuardado: configurado === true,
+        copas: copasCalculadas,
+        apuntadas: copasCache,
+      })
+    ) {
+      return;
+    }
     setCopasCache(copasCalculadas);
-    datos.guardarCopas(uid, copasCalculadas).catch(() => {});
-  }, [uid, copasFiables, copasCalculadas, copasCache]);
+    datos.guardarCopas(uid, copasCalculadas).catch((fallo) => {
+      console.warn('No se han podido apuntar las copas', fallo);
+    });
+  }, [uid, copasFiables, copasCalculadas, copasCache, configurado]);
 
   const cambiarPerfil = useCallback(
     async (nuevoNombre: string, nuevoAvatar: Avatar, nuevoTitulo?: string | null) => {
@@ -773,7 +811,14 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         rangosAvisados,
       });
       if (!uid || !datos.hayFirebase) return;
-      await datos.guardarPerfil(uid, limpio, seguro, suTitulo).catch(() => {});
+      /**
+       * Sin `catch`: si esto falla hay que enterarse.
+       *
+       * Se tragaba el error, así que un perfil que no llegaba a guardarse
+       * dejaba a la persona dando vueltas por la bienvenida sin una sola pista
+       * de por qué. Quien llama decide qué enseñar.
+       */
+      await datos.guardarPerfil(uid, limpio, seguro, suTitulo);
       // Que la clasificación de cada torneo se entere del cambio.
       await datos.propagarPerfil(
         uid,
@@ -922,9 +967,21 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const decidirDesempate = useCallback(
     async (torneoId: string, mes: string, jugador: string) => {
       if (!uid || !datos.hayFirebase) throw new Error('Hay que entrar con Google');
+      const torneo = torneos.find((t) => t.id === torneoId);
+      if (torneo && !puedeDesempatar(torneo, uid)) {
+        throw new Error('Esto lo decide quien fundó el torneo');
+      }
       await datos.guardarDesempate(torneoId, mes, jugador);
+      // El palmarés se calculó al traer el historial y el historial ya no está:
+      // sin esto, la pantalla seguiría diciendo "pendiente" hasta recargar, y las
+      // copas de la tabla tampoco subirían.
+      setResumenes((previo) => {
+        const lista = previo[torneoId];
+        if (!lista) return previo;
+        return { ...previo, [torneoId]: aplicarDesempate(lista, mes, jugador) };
+      });
     },
-    [uid]
+    [uid, torneos]
   );
 
   const publicar = useCallback(

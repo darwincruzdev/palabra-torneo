@@ -4,6 +4,7 @@ import { Texto } from '../components/Texto';
 import { Avatar } from '../components/Avatar';
 import { Copas } from '../components/Copas';
 import { EtiquetaTitulo } from '../components/EtiquetaTitulo';
+import { EmpatePendiente } from '../components/EmpatePendiente';
 import { eleccionValida, marcoDe, marcoDeTitulo, tituloPorId } from '../game/rangos';
 import type { FilaClasificacion } from '../tipos';
 import { IconoTrofeo } from '../components/Iconos';
@@ -20,6 +21,8 @@ import {
   campeonDelAno,
   clasificacion,
   liderDestacado,
+  empatesPendientes,
+  puedeDesempatar,
   trofeosDeResumenes,
   trofeosPorJugador,
 } from '../game/clasificacion';
@@ -89,6 +92,8 @@ export function PantallaTabla({ torneoId, volver, irAAjustes, invitarInicial, ar
   const misResumenes = torneo ? (resumenes[torneo.id] ?? []) : [];
   const trofeos = useMemo(() => trofeosDeResumenes(misResumenes), [misResumenes]);
   const trofeosDe = useMemo(() => trofeosPorJugador(trofeos), [trofeos]);
+  /** Meses cerrados en empate que esperan al fundador. */
+  const pendientes = useMemo(() => empatesPendientes(misResumenes), [misResumenes]);
   const campeonato = useMemo(
     () =>
       torneo
@@ -176,6 +181,15 @@ export function PantallaTabla({ torneoId, volver, irAAjustes, invitarInicial, ar
       <ScrollView contentContainerStyle={estilos.contenido}>
         {vista === 'mes' && (
           <>
+            {pendientes.map((pendiente) => (
+              <EmpatePendiente
+                key={pendiente.mes}
+                mes={pendiente}
+                nombreDe={nombreDe}
+                puedeDecidir={puedeDesempatar(torneo, uid)}
+                decidir={(ganador) => decidirDesempate(torneo.id, pendiente.mes, ganador)}
+              />
+            ))}
             {filas.map((fila, i) => {
               const hoySuyo = jornadaHoy?.resultados?.[fila.uid];
               const protegido = estaProtegido(jornadaHoy, fila.uid);
@@ -350,22 +364,12 @@ export function PantallaTabla({ torneoId, volver, irAAjustes, invitarInicial, ar
                   {trofeo.uids.map(nombreDe).join(' y ')}
                   {trofeo.uids.length > 1 && !trofeo.pendiente ? ' (compartido)' : ''}
                 </Texto>
-                {trofeo.pendiente && uid === torneo.propietario && (
-                  <View style={estilos.desempate}>
-                    {trofeo.uids.map((candidato) => (
-                      <Boton
-                        key={candidato}
-                        titulo={`Gana ${nombreDe(candidato)}`}
-                        variante="secundario"
-                        onPress={() =>
-                          decidirDesempate(torneo.id, trofeo.mes, candidato).catch(() => {})
-                        }
-                      />
-                    ))}
-                  </View>
-                )}
-                {trofeo.pendiente && uid !== torneo.propietario && (
-                  <Sutil>Lo decide quien fundó el torneo.</Sutil>
+                {trofeo.pendiente && (
+                  <Sutil>
+                    {puedeDesempatar(torneo, uid)
+                      ? 'Sin decidir. Se resuelve desde la pestaña Mes.'
+                      : 'Lo decide quien fundó el torneo.'}
+                  </Sutil>
                 )}
               </Tarjeta>
             ))}

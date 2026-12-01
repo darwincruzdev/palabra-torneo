@@ -268,6 +268,75 @@ export function palmares(
   return trofeos.sort((a, b) => b.mes.localeCompare(a.mes));
 }
 
+/* ------------------------------------------------------------ desempates */
+
+/**
+ * ¿Puede esta persona resolver los empates de este torneo?
+ *
+ * Sólo el fundador, y no por cortesía: la regla de Firestore deja tocar
+ * `desempates` nada más a quien figura como propietario, así que si la app
+ * enseñara el botón a otro, el botón fallaría. Aquí se pregunta antes.
+ */
+export function puedeDesempatar(torneo: Torneo, uid: string | null): boolean {
+  return !!uid && torneo.propietario === uid;
+}
+
+/**
+ * Quién gana un empate si lo decide la tabla en vez de la gente.
+ *
+ * Es el mismo orden que ya usa el modo automático y el que la tabla enseña:
+ * aciertos y luego media de intentos. Lo que **no** se usa es el alfabeto: para
+ * pintar un puesto vale, para repartir un trofeo sería un sorteo con otro
+ * nombre.
+ *
+ * Devuelve null cuando los empatados lo están también en eso. Entonces no hay
+ * nada que decidir y el mes se comparte, que es lo que hacía de siempre.
+ */
+export function ganadorPorCriterios(
+  filas: FilaClasificacion[],
+  uids: string[]
+): string | null {
+  const empatados = filas.filter((f) => uids.includes(f.uid));
+  if (empatados.length === 0) return null;
+
+  const mejorAciertos = Math.max(...empatados.map((f) => f.aciertos));
+  const porAciertos = empatados.filter((f) => f.aciertos === mejorAciertos);
+  if (porAciertos.length === 1) return porAciertos[0].uid;
+
+  // Sin media no se puede comparar: quien no acertó nada no gana por aquí.
+  const conMedia = porAciertos.filter((f) => f.mediaIntentos !== null);
+  if (conMedia.length === 0) return null;
+
+  const mejorMedia = Math.min(...conMedia.map((f) => f.mediaIntentos as number));
+  const porMedia = conMedia.filter((f) => f.mediaIntentos === mejorMedia);
+  return porMedia.length === 1 ? porMedia[0].uid : null;
+}
+
+/**
+ * Deja el resumen de un mes como quedará tras decidir el empate.
+ *
+ * El palmarés se calcula del historial al traerlo, una vez por sesión, y el
+ * historial ya no está en memoria: sin esto, el fundador decide, Firestore se
+ * entera y la pantalla sigue diciendo "pendiente" hasta que alguien recargue.
+ * Esto adelanta en el resumen lo mismo que `palmares` calculará la próxima vez.
+ */
+export function aplicarDesempate(
+  resumenes: ResumenMes[],
+  mes: string,
+  ganador: string
+): ResumenMes[] {
+  return resumenes.map((resumen) =>
+    resumen.mes === mes && resumen.pendiente && resumen.ganadores.includes(ganador)
+      ? { ...resumen, ganadores: [ganador], pendiente: undefined }
+      : resumen
+  );
+}
+
+/** Los meses que esperan a que alguien decida quién se lleva el trofeo. */
+export function empatesPendientes(resumenes: ResumenMes[]): ResumenMes[] {
+  return resumenes.filter((r) => r.pendiente === true);
+}
+
 /** Cuántos trofeos lleva cada uno, para pintar la vitrina. */
 export function trofeosPorJugador(trofeos: Trofeo[]): Record<string, number> {
   const cuenta: Record<string, number> = {};
