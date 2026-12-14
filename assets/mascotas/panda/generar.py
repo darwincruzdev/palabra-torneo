@@ -1,0 +1,672 @@
+"""Genera las 20 spritesheets del panda (6 frames de 128x128, 768x128 en total).
+
+El panda se dibuja en una rejilla de 64x64 a partir de formas geométricas
+(elipses y cápsulas) y se escala x2 con vecino más cercano: píxeles nítidos,
+sin antialiasing. Uso:  python generar.py
+"""
+import math
+import os
+
+import numpy as np
+from PIL import Image
+
+G = 64            # rejilla lógica
+UP = 2            # 64 * 2 = 128 px por frame
+FRAMES = 6
+BASE = 0.85       # escala del personaje dentro del frame (deja aire para saltos)
+PIV = (32.0, 62.0)   # pies: pivote para escalar / rotar
+NECK = (32.0, 40.0)  # pivote de la cabeza
+OUTDIR = os.path.dirname(os.path.abspath(__file__))
+
+
+def px(n):
+    """n píxeles de pantalla expresados en unidades del modelo."""
+    return n / BASE
+
+
+def C(r, g, b):
+    return np.array([r, g, b, 255], dtype=np.uint8)
+
+
+# ---------------------------------------------------------------- paleta
+OUT = C(36, 28, 40)
+DARK = C(66, 56, 74)
+DARK_HI = C(98, 86, 108)
+CREAM = C(253, 244, 228)
+CREAM_SH = C(234, 216, 196)
+EYE = C(14, 10, 18)
+WHITE = C(255, 255, 255)
+LID = C(206, 190, 198)
+BLUSH = C(245, 130, 142)
+BLUSH_RED = C(236, 84, 96)
+BLUSH_GREEN = C(172, 208, 150)
+TONGUE = C(232, 98, 112)
+GREEN = C(126, 192, 92)
+GREEN_SH = C(86, 152, 72)
+GREEN_NODE = C(60, 116, 56)
+LEAF = C(162, 216, 104)
+TEAR = C(140, 202, 252)
+TEAR_OUT = C(70, 128, 210)
+HEART = C(250, 110, 140)
+HEART_OUT = C(168, 48, 80)
+STAR = C(255, 214, 72)
+STAR_OUT = C(190, 132, 28)
+ANGER = C(232, 60, 60)
+ANGER_OUT = C(120, 20, 24)
+PUFF = C(238, 230, 220)
+PUFF_OUT = C(168, 158, 150)
+GLOOM = C(150, 120, 204)
+ZC = C(150, 176, 255)
+ZC_OUT = C(60, 70, 150)
+CONFETTI = [C(250, 110, 140), C(255, 214, 72), C(110, 190, 250), C(130, 210, 110), C(190, 130, 240)]
+
+GCOL = {'K': EYE, 'W': WHITE, 'L': LID, 'R': TONGUE, 'O': OUT, 'B': TEAR, 'P': HEART,
+        'Y': STAR, 'V': ANGER, 'G': PUFF, 'v': GLOOM, 'g': GREEN, 'n': GREEN_NODE,
+        'f': LEAF, 'Z': ZC, 'w': WHITE, 'S': PUFF_OUT}
+
+# ---------------------------------------------------------------- glifos
+EYES = {  # (filas, espejar en el ojo derecho)
+    'open':    ([".KKK.", "KWWKK", "KWKKK", "KKKKK", ".KKK."], False),
+    'blink':   ([".....", ".....", "LLLLL", ".....", "....."], False),
+    'happy':   ([".....", ".LLL.", "L...L", ".....", "....."], False),
+    'sleep':   ([".....", ".....", "L...L", ".LLL.", "....."], False),
+    'half':    ([".....", "LLLLL", "KKKKK", "KWKKK", ".KKK."], False),
+    'squeeze': (["L....", ".LL..", "...L.", ".LL..", "L...."], True),
+    'sad':     ([".KKK.", "KWWKK", "KWKKK", "KKKKK", ".BBB."], False),
+    'shiny':   ([".KKK.", "KWWKK", "KWWKK", "KKKWK", ".KKK."], False),
+    'wide':    ([".WWW.", "WWWWW", "WWKWW", "WWWWW", ".WWW."], False),
+    'angry':   (["K....", "KKK..", "KWKKK", "KKKKK", ".KKK."], True),
+    'sick':    ([".....", "LLLLL", "KKKKK", ".KKK.", "....."], False),
+}
+BROWS = {  # ceja izquierda; la derecha se espeja
+    'sad':   ["...OO", "OOO.."],
+    'angry': ["OOO..", "...OO"],
+}
+MOUTHS = {  # la primera fila es la nariz
+    'w':       ["..KK..", "K.KK.K", ".K..K."],
+    'smile':   ["..KK..", "......", "KKKKKK", ".KRRK.", "..KK.."],
+    'pant':    ["..KK..", "K.KK.K", ".KRRK.", "..RR.."],
+    'o':       ["..KK..", "......", "..KK..", ".KRRK.", ".KRRK.", "..KK.."],
+    'o_small': ["..KK..", "......", "..KK..", ".K..K.", "..KK.."],
+    'frown':   ["..KK..", "......", "..KK..", ".K..K.", "K....K"],
+    'sob':     ["..KK..", "......", ".KKKK.", "KRRRRK", "K....K"],
+    'sick':    ["..KK..", "......", ".K..K.", "K.KK.K"],
+    'chew':    ["..KK..", "......", ".KKKK.", ".KRRK.", "..KK.."],
+    'bite':    ["..KK..", "......", ".KKKK.", "KRRRRK", ".KKKK."],
+    'yawn':    ["..KK..", "......", ".KKKK.", "KRRRRK", "KRRRRK", ".KKKK."],
+    'shout':   ["..KK..", "......", "KKKKKK", "KWWWWK", "KRRRRK", ".KKKK."],
+    'grr':     ["..KK..", "......", ".KKKK.", "K....K"],
+}
+DROP = [".B.", "BBB", "BBB", ".B."]
+TEARDROP = [".B.", "BBB", ".B."]
+HEART_S = [".P.P.", "PPPPP", ".PPP.", "..P.."]
+HEART_L = [".PP.PP.", "PPPPPPP", "PWPPPPP", ".PPPPP.", "..PPP..", "...P..."]
+SPARK_S = [".Y.", "YWY", ".Y."]
+SPARK_L = ["..Y..", "..Y..", "YYWYY", "..Y..", "..Y.."]
+STAR7 = ["...Y...", "..YYY..", "YYYWYYY", ".YYYYY.", "..YYY..", ".YY.YY.", ".Y...Y."]
+ANGER_S = [".V.V.", "VV.VV", ".....", "VV.VV", ".V.V."]
+ANGER_L = ["..V.V..", ".VV.VV.", "VV...VV", ".......", "VV...VV", ".VV.VV.", "..V.V.."]
+EXCL_S = ["VV", "VV", "VV", "..", "VV"]
+EXCL_L = ["VV", "VV", "VV", "VV", "..", "VV"]
+Z_S = ["ZZZ", "..Z", ".Z.", "ZZZ"]
+Z_L = ["ZZZZ", "...Z", "..Z.", ".Z..", "ZZZZ"]
+PUFF_S = [".GG.", "GGGG"]
+PUFF_L = [".GGG.", "GGGGG", ".GGG."]
+BUBBLE = ["...wwwwwww...", ".wwwwwwwwwww.", ".wwwwwwwffww.", "wwwwwwwggfwww", "wwwwwwggwwwww",
+          "wwwwwnnwwwwww", "wwwwggwwwwwww", "wwwggwwwwwwww", ".wwnnwwwwwww.", ".wwwwwwwwwww.",
+          "...wwwwwww..."]
+NOSE_BUBBLES = [[".B.", "BWB", ".B."], [".BB.", "BWBB", "BBBB", ".BB."],
+                [".BBB.", "BWBBB", "BBBBB", "BBBBB", ".BBB."],
+                [".BBBB.", "BWBBBB", "BWBBBB", "BBBBBB", "BBBBBB", ".BBBB."]]
+
+
+# ---------------------------------------------------------------- geometría
+def T(tx, ty):
+    return np.array([[1, 0, tx], [0, 1, ty], [0, 0, 1.0]])
+
+
+def R(deg, c):
+    a = math.radians(deg)
+    ca, sa = math.cos(a), math.sin(a)
+    return T(*c) @ np.array([[ca, -sa, 0], [sa, ca, 0], [0, 0, 1.0]]) @ T(-c[0], -c[1])
+
+
+def S(sx, sy, c):
+    return T(*c) @ np.array([[sx, 0, 0], [0, sy, 0], [0, 0, 1.0]]) @ T(-c[0], -c[1])
+
+
+X, Y = np.meshgrid(np.arange(G) + 0.5, np.arange(G) + 0.5)
+
+
+def coords(M):
+    Mi = np.linalg.inv(M)
+    return (Mi[0, 0] * X + Mi[0, 1] * Y + Mi[0, 2], Mi[1, 0] * X + Mi[1, 1] * Y + Mi[1, 2])
+
+
+def fwd(M, p):
+    v = M @ np.array([p[0], p[1], 1.0])
+    return v[0], v[1]
+
+
+def ell(cx, cy, rx, ry, ang=0.0):
+    a = math.radians(ang)
+    ca, sa = math.cos(a), math.sin(a)
+
+    def f(qx, qy):
+        dx, dy = qx - cx, qy - cy
+        lx = ca * dx + sa * dy
+        ly = -sa * dx + ca * dy
+        return (lx / rx) ** 2 + (ly / ry) ** 2 <= 1
+    return f
+
+
+def cap(ax, ay, bx, by, r):
+    vx, vy = bx - ax, by - ay
+    L2 = vx * vx + vy * vy or 1e-9
+
+    def f(qx, qy):
+        t = np.clip(((qx - ax) * vx + (qy - ay) * vy) / L2, 0, 1)
+        return (qx - ax - t * vx) ** 2 + (qy - ay - t * vy) ** 2 <= r * r
+    return f
+
+
+def dil(m):
+    d = m.copy()
+    d[1:] |= m[:-1]
+    d[:-1] |= m[1:]
+    d[:, 1:] |= m[:, :-1]
+    d[:, :-1] |= m[:, 1:]
+    return d
+
+
+def part(cv, Q, f, fill, shade=None, hi=None, outline=True, sh=(1.3, 1.9), ho=(1.1, 1.5)):
+    m = f(*Q)
+    if outline:
+        cv[dil(m) & ~m] = OUT
+    cv[m] = fill
+    if shade is not None:
+        cv[m & ~f(Q[0] + sh[0], Q[1] + sh[1])] = shade
+    if hi is not None:
+        cv[m & ~f(Q[0] - ho[0], Q[1] - ho[1])] = hi
+    return m
+
+
+def glyph(cv, rows, ax, ay, k=0, mirror=False, valign='c', outline=None):
+    h, w = len(rows), len(rows[0])
+    left = math.floor(ax - w / 2 + 0.5)
+    top = math.floor(ay - h / 2 + 0.5) if valign == 'c' else math.floor(ay)
+    cells = []
+    for i, row in enumerate(rows):
+        for j, ch in enumerate(row):
+            if ch == '.':
+                continue
+            jj = w - 1 - j if mirror else j
+            vx, vy = left + jj + 0.5 - ax, top + i + 0.5 - ay
+            for _ in range(k % 4):
+                vx, vy = -vy, vx
+            x, y = math.floor(ax + vx), math.floor(ay + vy)
+            if 0 <= x < G and 0 <= y < G:
+                cells.append((x, y, ch))
+    if outline is not None:
+        m = np.zeros((G, G), bool)
+        for x, y, _ in cells:
+            m[y, x] = True
+        cv[dil(m) & ~m] = outline
+    for x, y, ch in cells:
+        cv[y, x] = GCOL[ch]
+
+
+# ---------------------------------------------------------------- pose
+DEF = dict(ox=0, oy=0, rot=0, sx=1, sy=1, hdx=0, hdy=0, hrot=0,
+           lh=(17.5, 50), rh=(46.5, 50), front=False, ll=(0, 0), rl=(0, 0),
+           eyes='open', mouth='w', brows=None, blush='pink', bamboo=None, fx=(),
+           ground=False, centerx=False, look=0)
+
+BLUSHES = {'pink': (BLUSH, 3.0, 1.9), 'big': (BLUSH, 3.6, 2.3),
+           'red': (BLUSH_RED, 3.8, 2.4), 'green': (BLUSH_GREEN, 3.4, 2.0)}
+
+
+def draw_bamboo(cv, Q, ax, ay, bx, by):
+    f = cap(ax, ay, bx, by, 2.2)
+    m = part(cv, Q, f, GREEN, shade=GREEN_SH, sh=(0.0, 1.2))
+    vx, vy = bx - ax, by - ay
+    L = math.hypot(vx, vy)
+    t = ((Q[0] - ax) * vx + (Q[1] - ay) * vy) / L
+    for d in np.arange(4.5, L - 1, 6.0):
+        cv[m & (np.abs(t - d) < 0.6)] = GREEN_NODE
+    ux, uy = vx / L, vy / L
+    part(cv, Q, ell(bx + 1.2 * ux + 1.0, by - 3.4, 1.7, 3.6, 28), LEAF, shade=GREEN, sh=(0.6, 0.9))
+    part(cv, Q, ell(bx - 3.0 * ux, by - 3.0, 1.4, 3.0, -22), LEAF, shade=GREEN, sh=(0.6, 0.9))
+
+
+def draw_fx(cv, fx, A):
+    kind = fx[0]
+    if kind == 'tear':
+        _, side, dy = fx
+        ax, ay = A['eL' if side == 0 else 'eR']
+        glyph(cv, TEARDROP, ax + (-1.5 if side == 0 else 1.5), ay + 4 + dy, outline=TEAR_OUT)
+    elif kind == 'sparkle':
+        _, x, y, s = fx
+        glyph(cv, SPARK_L if s else SPARK_S, x, y, outline=STAR_OUT)
+    elif kind == 'star':
+        _, x, y = fx
+        glyph(cv, STAR7, x, y, outline=STAR_OUT)
+    elif kind == 'heart':
+        _, x, y, s = fx
+        glyph(cv, HEART_L if s else HEART_S, x, y, outline=HEART_OUT)
+    elif kind == 'anger':
+        ax, ay = A['hrt']
+        glyph(cv, ANGER_L if fx[1] else ANGER_S, ax + 1, ay - 1)
+    elif kind == 'excl':
+        ax, ay = A['hrt']
+        glyph(cv, EXCL_L if fx[1] else EXCL_S, ax + 4, ay - 4, outline=ANGER_OUT)
+    elif kind == 'sweat':
+        ax, ay = A['hl']
+        glyph(cv, DROP, ax - 1, ay + fx[1], outline=TEAR_OUT)
+    elif kind == 'puff':
+        _, x, y, s = fx
+        glyph(cv, PUFF_L if s else PUFF_S, x, y, outline=PUFF_OUT)
+    elif kind == 'steam':
+        s = fx[1]
+        for key, dx in (('hl', -2), ('hr', 2)):
+            ax, ay = A[key]
+            glyph(cv, PUFF_L if s else PUFF_S, ax + dx, ay - 9 - 2 * s, outline=PUFF_OUT)
+    elif kind == 'zzz':
+        for (x, y, big) in fx[1]:
+            glyph(cv, Z_L if big else Z_S, x, y, outline=ZC_OUT)
+    elif kind == 'nosebubble':
+        ax, ay = A['m']
+        glyph(cv, NOSE_BUBBLES[fx[1] if len(fx) > 1 else 1], ax + 1, ay + 4, valign='t', outline=TEAR_OUT)
+    elif kind == 'gloom':
+        for bx in (27, 32, 37):
+            x, y = fwd(A['Mh'], (bx, 10.5 if bx == 32 else 11.5))
+            glyph(cv, ["v", "v", "v", "v"], x, y)
+    elif kind == 'dizzy':
+        cx, cy = A['top']
+        for i in range(3):
+            a = math.radians(fx[1] * 40 + i * 120)
+            glyph(cv, SPARK_S, cx + 8 * math.cos(a), cy - 4 + 2.5 * math.sin(a))
+    elif kind == 'crumbs':
+        ax, ay = A['m']
+        pts = [(-5, 7), (5, 8)] if fx[1] == 0 else [(-4, 9), (6, 6), (1, 10)]
+        for dx, dy in pts:
+            glyph(cv, ["f"], ax + dx, ay + dy)
+    elif kind == 'drool':
+        ax, ay = A['m']
+        glyph(cv, ["B", "B"] if fx[1] == 0 else ["B", "B", "B"], ax + 2.5, ay + 5, valign='t',
+              outline=TEAR_OUT)
+    elif kind == 'speed':
+        ph = fx[1]
+        for i, y in enumerate((30, 38, 46)):
+            ln = 3 + (i + ph) % 3
+            for x0, sgn in ((2, 1), (61, -1)):
+                for k in range(ln):
+                    cv[y + (ph % 2) * 2, x0 + sgn * k] = PUFF_OUT
+    elif kind == 'confetti':
+        t = fx[1]
+        rng = np.random.default_rng(7)
+        for i in range(16):
+            x = 3 + rng.random() * 58
+            y0 = -10 + rng.random() * 22
+            vy = 5 + rng.random() * 4
+            y = y0 + vy * t
+            col = CONFETTI[i % len(CONFETTI)]
+            horiz = (i + t) % 2 == 0
+            xi, yi = int(x), int(y)
+            cells = [(xi, yi), (xi + 1, yi)] if horiz else [(xi, yi), (xi, yi + 1)]
+            for cx, cy in cells:
+                if 0 <= cx < G and 2 <= cy < 58:
+                    cv[cy, cx] = col
+    elif kind == 'bubble':
+        s = fx[1]
+        glyph(cv, ["w"], 60, 21 - s, outline=OUT)
+        glyph(cv, ["ww", "ww"], 58, 17 - s, outline=OUT)
+        glyph(cv, BUBBLE, 54, 8 - s, outline=OUT)
+
+
+def render(p, with_fx=True):
+    cv = np.zeros((G, G, 4), np.uint8)
+    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(p['sx'], p['sy'], PIV) @ S(BASE, BASE, PIV)
+    Mh = Mg @ T(p['hdx'], p['hdy']) @ R(p['hrot'], NECK)
+    Qg, Qh = coords(Mg), coords(Mh)
+    if with_fx:  # el confeti va detrás del personaje
+        for fx in p['fx']:
+            if fx[0] == 'confetti':
+                draw_fx(cv, fx, None)
+
+    # piernas y cuerpo
+    for cx, (dx, dy) in ((25, p['ll']), (39, p['rl'])):
+        part(cv, Qg, ell(cx + dx, 57.6 + dy, 5.6, 4.2), DARK, hi=DARK_HI)
+    part(cv, Qg, ell(32, 47, 13.5, 11.5), CREAM, shade=CREAM_SH)
+
+    def arms():
+        for sh, hd in (((21.5, 41.5), p['lh']), ((42.5, 41.5), p['rh'])):
+            part(cv, Qg, cap(sh[0], sh[1], hd[0], hd[1], 3.8), DARK, hi=DARK_HI)
+
+    if not p['front']:
+        arms()
+
+    # cabeza
+    for cx in (14.5, 49.5):
+        part(cv, Qh, ell(cx, 10.5, 6.6, 6.6), DARK, hi=DARK_HI)
+    part(cv, Qh, ell(32, 24, 20.5, 16.5), CREAM, shade=CREAM_SH)
+    for cx, a in ((23.5, 22), (40.5, -22)):
+        part(cv, Qh, ell(cx, 26.3, 5.0, 6.3, a), DARK, outline=False)
+    if p['blush']:
+        col, rx, ry = BLUSHES[p['blush']]
+        for cx in (17.8, 46.2):
+            part(cv, Qh, ell(cx, 32.6, rx, ry), col, outline=False)
+
+    # cara
+    k = round((p['rot'] + p['hrot']) / 90)
+    rows, mir = EYES[p['eyes']]
+    for side, bx in ((0, 24), (1, 40)):
+        ax, ay = fwd(Mh, (bx, 26.3))
+        glyph(cv, rows, ax + p['look'], ay, k, mirror=(side == 1 and mir))
+        if p['brows']:
+            ax, ay = fwd(Mh, (bx - 0.5 if side == 0 else bx + 0.5, 18.4))
+            glyph(cv, BROWS[p['brows']], ax, ay, k, mirror=(side == 1))
+    ax, ay = fwd(Mh, (32, 30.3))
+    glyph(cv, MOUTHS[p['mouth']], ax, ay, k, valign='t')
+
+    if p['bamboo']:
+        draw_bamboo(cv, Qg, *p['bamboo'])
+    if p['front']:
+        arms()
+
+    if with_fx:
+        A = {'Mh': Mh, 'eL': fwd(Mh, (24, 26.3)), 'eR': fwd(Mh, (40, 26.3)),
+             'm': fwd(Mh, (32, 30.3)), 'top': fwd(Mh, (32, 7.5)),
+             'hl': fwd(Mh, (12.5, 20)), 'hr': fwd(Mh, (51.5, 20)), 'hrt': fwd(Mh, (50, 5))}
+        for fx in p['fx']:
+            if fx[0] != 'confetti':
+                draw_fx(cv, fx, A)
+    return cv
+
+
+def render_pose(pose):
+    if pose.get('side'):
+        return render_side(pose)
+    p = {**DEF, **pose}
+    if p['ground'] or p['centerx']:
+        for _ in range(80):  # repetir: lo que queda fuera del frame no se puede medir a la primera
+            ys, xs = np.nonzero(render(p, with_fx=False)[..., 3])
+            dy = 62 - ys.max() if p['ground'] else 0
+            dx = round(31.5 - (xs.min() + xs.max()) / 2) if p['centerx'] else 0
+            if dx == 0 and dy == 0:
+                break
+            p = {**p, 'ox': p['ox'] + dx, 'oy': p['oy'] + dy}
+    return render(p)
+
+
+# ---------------------------------------------------------------- animaciones
+def seq(base, frames):
+    return [{**base, **f} for f in frames]
+
+
+LYING = dict(eyes='sleep', rot=-90, hrot=62, lh=(23, 49), rh=(41, 49), ground=True, centerx=True)
+_ZP = [(46, 25), (48, 21), (50, 17), (52, 13), (54, 9), (56, 5)]
+
+
+def ZPATH(i):
+    """Dos zetas que suben en bucle, desfasadas medio ciclo."""
+    return [(*_ZP[j], int(j >= 3)) for j in (i % 6, (i + 3) % 6)]
+
+
+DARK_FAR = C(48, 40, 56)
+SIDE_MOUTHS = {  # nariz en la punta del hocico y boca hacia dentro
+    'w':    ["KK", "KK", "K.", ".K"],
+    'pant': ["KK.", "KK.", "K..", "KKK", "RR."],
+}
+
+
+def union(*fs):
+    def f(qx, qy):
+        m = fs[0](qx, qy)
+        for g in fs[1:]:
+            m = m | g(qx, qy)
+        return m
+    return f
+
+
+def render_side(p):
+    """Panda de perfil mirando a la derecha (flip=True lo gira a la izquierda)."""
+    cv = np.zeros((G, G, 4), np.uint8)
+    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(BASE, BASE, PIV)
+    Mh = Mg @ T(0, p['hdy']) @ R(p['hrot'], NECK)
+    Qg, Qh = coords(Mg), coords(Mh)
+    (nfx, nfl), (ffx, ffl) = p['nf'], p['ff']
+
+    part(cv, Qg, cap(29, 42.5, *p['fh'], 3.4), DARK_FAR)                       # brazo lejano
+    part(cv, Qg, cap(33, 55, 33 + ffx, 58.3 - ffl, 3.7), DARK_FAR)           # pata lejana
+    part(cv, Qg, ell(31, 47.5, 12.5, 10.5), CREAM, shade=CREAM_SH)             # cuerpo
+    part(cv, Qg, ell(18.6, 49.5, 2.6, 2.6), CREAM, shade=CREAM_SH, sh=(0.6, 0.9))  # colita
+    part(cv, Qg, cap(29, 55, 29 + nfx, 58.3 - nfl, 3.7), DARK, hi=DARK_HI)   # pata cercana
+    part(cv, Qh, ell(31.5, 7.8, 5.6, 5.6), DARK_FAR)                           # oreja lejana
+    part(cv, Qh, ell(20.5, 11, 6.4, 6.4), DARK, hi=DARK_HI)                    # oreja cercana
+    part(cv, Qh, union(ell(32, 24, 18.5, 16.5), ell(47, 29.6, 6.2, 4.9)), CREAM, shade=CREAM_SH)
+    part(cv, Qh, ell(40.5, 25.8, 4.6, 6.0, -12), DARK, outline=False)          # mancha del ojo
+    part(cv, Qh, ell(41.5, 33.6, 2.8, 1.8), BLUSH, outline=False)
+    ax, ay = fwd(Mh, (41.2, 25.8))
+    glyph(cv, EYES[p['eyes']][0], ax, ay)
+    ax, ay = fwd(Mh, (52.2, 27.6))
+    glyph(cv, SIDE_MOUTHS[p['mouth']], ax, ay, valign='t')
+    part(cv, Qg, cap(33, 42.5, *p['nh'], 3.5), DARK, hi=DARK_HI)             # brazo cercano
+
+    for fx in p['fx']:
+        if fx[0] == 'speed':
+            ph = fx[1]
+            for n, y in enumerate((28, 37, 46)):
+                ln = 3 + (n + ph) % 3
+                for k in range(ln):
+                    cv[y + (ph % 2), 2 + k + (ph % 3)] = PUFF_OUT
+        elif fx[0] == 'puff':
+            glyph(cv, PUFF_S, fx[1], fx[2], outline=PUFF_OUT)
+    return cv[:, ::-1].copy() if p['flip'] else cv
+
+
+def side_cycle(stride, lift, bob, arm, lean, hand_y, mouth='w', run=False, flip=False):
+    """Ciclo de 6 frames: las patas se cruzan y la que avanza va levantada."""
+    frames = []
+    for i in range(FRAMES):
+        a = 2 * math.pi * i / FRAMES
+        c, sn = math.cos(a), math.sin(a)
+        fx = []
+        if run:
+            fx.append(('speed', i))
+            if i in (0, 3):
+                fx.append(('puff', 21 if i == 0 else 22, 60))
+        frames.append(dict(
+            side=True, flip=flip, ox=0, oy=-round(bob * abs(sn)) - (1 if run else 0), rot=lean, hrot=-lean * 0.4,
+            hdy=px(1) if (run and i in (0, 3)) else 0,
+            nf=(stride * c, lift * max(0.0, -sn)), ff=(-stride * c, lift * max(0.0, sn)),
+            nh=(33 - arm * c, hand_y - abs(c)), fh=(29 + arm * c, hand_y - abs(c)),
+            eyes='open', mouth=mouth, fx=fx))
+    return frames
+
+
+HAPPY = dict(eyes='happy', mouth='smile', blush='big')
+UP_L, UP_R = (9, 30), (55, 30)
+
+ANIMS = {
+    'idle': seq({}, [
+        dict(),
+        dict(hdy=px(1), sy=0.985, lh=(17.5, 51), rh=(46.5, 51)),
+        dict(hdy=px(1), sy=0.975, lh=(17.5, 51.5), rh=(46.5, 51.5), eyes='blink'),
+        dict(sy=0.99),
+        dict(hrot=-5, lh=(17, 49.5)),
+        dict(hrot=-2.5),
+    ]),
+    'happy': seq(HAPPY, [
+        dict(lh=(14, 46), rh=(50, 46)),
+        dict(oy=-2, lh=(11, 40), rh=(53, 40), fx=[('sparkle', 8, 14, 0)]),
+        dict(oy=-4, hrot=5, lh=(9, 34), rh=(55, 34), fx=[('sparkle', 7, 11, 1), ('sparkle', 57, 17, 0)]),
+        dict(oy=-2, lh=(11, 40), rh=(53, 40), fx=[('sparkle', 57, 14, 1)]),
+        dict(sx=1.05, sy=0.94, lh=(15, 48), rh=(49, 48)),
+        dict(hrot=-5, lh=(13, 44), rh=(51, 44), fx=[('sparkle', 6, 18, 0)]),
+    ]),
+    'hungry': seq(dict(eyes='shiny', mouth='o_small', front=True), [
+        dict(lh=(27, 45), rh=(37, 45), fx=[('bubble', 0)]),
+        dict(lh=(27, 43), rh=(37, 43), oy=-1, hrot=3, fx=[('bubble', 1)]),
+        dict(lh=(26.5, 42), rh=(37.5, 42), oy=-2, hrot=5, fx=[('bubble', 1), ('drool', 0)]),
+        dict(lh=(27, 43), rh=(37, 43), oy=-1, hrot=3, fx=[('bubble', 0), ('drool', 1)]),
+        dict(lh=(27, 45), rh=(37, 45), hrot=-3, fx=[('bubble', 0)]),
+        dict(lh=(27, 44), rh=(37, 44), hrot=-5, oy=-1, fx=[('bubble', 1)]),
+    ]),
+    'eat': seq(dict(front=True), [
+        dict(bamboo=(20, 41, 44, 40), lh=(21, 42), rh=(43, 41)),
+        dict(bamboo=(20, 37, 44, 36), lh=(21, 38), rh=(43, 37), eyes='happy', mouth='bite', hdy=px(1)),
+        dict(bamboo=(20, 40, 44, 39), lh=(21, 41), rh=(43, 40), eyes='happy', mouth='chew',
+             fx=[('crumbs', 0)]),
+        dict(bamboo=(20, 40, 44, 39), lh=(21, 41), rh=(43, 40), eyes='happy', mouth='w', hdy=px(1)),
+        dict(bamboo=(20, 40, 44, 39), lh=(21, 41), rh=(43, 40), eyes='happy', mouth='chew',
+             fx=[('crumbs', 1)]),
+        dict(bamboo=(20, 41, 44, 40), lh=(21, 42), rh=(43, 41), mouth='w', hdy=px(1)),
+    ]),
+    'sleep': [  # de pie -> tumbado; el último frame enlaza con 'sleeping'
+        dict(eyes='half'),
+        dict(eyes='happy', mouth='yawn', lh=(10, 32), rh=(54, 32), sy=1.03),
+        dict(eyes='half', sx=1.06, sy=0.9, hdy=px(1), lh=(19, 52), rh=(45, 52)),
+        dict(eyes='blink', rot=-40, hrot=15, lh=(22, 50), rh=(42, 50), ground=True, centerx=True),
+        dict(LYING, eyes='blink'),
+        dict(LYING),
+    ],
+    'sleeping': seq(LYING, [  # bucle: respira, burbuja en la nariz y zetas que suben
+        dict(sx=1.00, fx=[('zzz', ZPATH(0)), ('nosebubble', 0)]),
+        dict(sx=1.02, fx=[('zzz', ZPATH(1)), ('nosebubble', 1)]),
+        dict(sx=1.04, fx=[('zzz', ZPATH(2)), ('nosebubble', 2)]),
+        dict(sx=1.05, fx=[('zzz', ZPATH(3)), ('nosebubble', 3)]),
+        dict(sx=1.04, fx=[('zzz', ZPATH(4)), ('nosebubble', 2)]),
+        dict(sx=1.02, fx=[('zzz', ZPATH(5)), ('nosebubble', 1)]),
+    ]),
+    'wake': [  # tumbado -> de pie; el último frame es el primero de 'idle'
+        dict(LYING),
+        dict(LYING, eyes='half', fx=[('excl', 0)]),
+        dict(eyes='half', rot=-40, hrot=15, lh=(22, 50), rh=(42, 50), ground=True, centerx=True),
+        dict(sx=1.06, sy=0.9, hdy=px(1), front=True, lh=(24, 28.5), rh=(40, 28.5)),
+        dict(eyes='happy', mouth='yawn', lh=(10, 32), rh=(54, 32), sy=1.03),
+        dict(),
+    ],
+    'sad': seq(dict(eyes='sad', mouth='frown', brows='sad', hdy=px(1), lh=(19, 52), rh=(45, 52)), [
+        dict(fx=[('tear', 0, 0)]),
+        dict(hdy=px(2), fx=[('tear', 0, 2), ('tear', 1, 0)]),
+        dict(hdy=px(2), sx=1.02, sy=0.98, fx=[('tear', 0, 4), ('tear', 1, 2)]),
+        dict(hdy=px(2), hrot=-3, eyes='squeeze', mouth='sob', fx=[('tear', 0, 6), ('tear', 1, 4)]),
+        dict(hrot=-2, eyes='squeeze', mouth='sob', fx=[('tear', 0, 1), ('tear', 1, 6)]),
+        dict(fx=[('tear', 0, 3), ('tear', 1, 1)]),
+    ]),
+    'jump': [
+        dict(),
+        dict(sx=1.08, sy=0.86, eyes='squeeze', lh=(17, 54), rh=(47, 54)),
+        dict(oy=-5, sx=0.95, sy=1.06, **HAPPY, lh=(10, 33), rh=(54, 33), ll=(0, 1), rl=(0, 1)),
+        dict(oy=-9, **HAPPY, lh=UP_L, rh=UP_R, ll=(1, -1.5), rl=(-1, -1.5),
+             fx=[('sparkle', 6, 10, 0), ('sparkle', 58, 12, 0)]),
+        dict(sx=1.1, sy=0.86, eyes='squeeze', lh=(12, 47), rh=(52, 47),
+             fx=[('puff', 13, 60, 1), ('puff', 51, 60, 1)]),
+        dict(mouth='smile', fx=[('puff', 10, 59, 0), ('puff', 54, 59, 0)]),
+    ],
+    'walk_right': side_cycle(stride=4, lift=2.5, bob=1, arm=4, lean=2, hand_y=50),
+    'walk_left': side_cycle(stride=4, lift=2.5, bob=1, arm=4, lean=2, hand_y=50, flip=True),
+    'run_right': side_cycle(stride=6.5, lift=4.5, bob=2, arm=6.5, lean=9, hand_y=46, mouth='pant', run=True),
+    'run_left': side_cycle(stride=6.5, lift=4.5, bob=2, arm=6.5, lean=9, hand_y=46, mouth='pant', run=True,
+                           flip=True),
+    'run': seq(dict(mouth='pant', front=True), [
+        dict(ll=(0, -2), lh=(17, 53), rh=(40, 43), rot=2, fx=[('speed', 0)]),
+        dict(ll=(0, -4), lh=(18, 54), rh=(39, 41), rot=2, oy=-2, hdy=px(1), fx=[('speed', 1)]),
+        dict(ll=(0, -1), rl=(0, -1), lh=(17, 50), rh=(47, 50), oy=-1, fx=[('speed', 2), ('puff', 17, 60, 0)]),
+        dict(rl=(0, -2), lh=(24, 43), rh=(47, 53), rot=-2, fx=[('speed', 3)]),
+        dict(rl=(0, -4), lh=(25, 41), rh=(46, 54), rot=-2, oy=-2, hdy=px(1), fx=[('speed', 4)]),
+        dict(ll=(0, -1), rl=(0, -1), lh=(17, 50), rh=(47, 50), oy=-1, fx=[('speed', 5), ('puff', 47, 60, 0)]),
+    ]),
+    'play': [
+        dict(front=True, lh=(24, 27.5), rh=(40, 27.5), rot=-4),
+        dict(front=True, lh=(24, 27.5), rh=(40, 27.5), rot=4),
+        dict(front=True, lh=(14, 31), rh=(50, 31), oy=-2, **HAPPY),
+        dict(lh=UP_L, rh=UP_R, oy=-3, eyes='shiny', mouth='pant', blush='big',
+             fx=[('sparkle', 6, 14, 1), ('sparkle', 58, 16, 0)]),
+        dict(lh=(12, 38), rh=(52, 38), oy=-1, rot=-3, **HAPPY),
+        dict(front=True, lh=(21, 32), rh=(43, 32), rot=-2),
+    ],
+    'angry': seq(dict(eyes='angry', brows='angry', mouth='grr', blush='red'), [
+        dict(lh=(11, 35), rh=(53, 35), fx=[('anger', 0)]),
+        dict(lh=(10, 31), rh=(54, 31), oy=-2, fx=[('anger', 1)]),
+        dict(lh=(12, 37), rh=(52, 37), sx=1.06, sy=0.93, ll=(0, -2), fx=[('anger', 0), ('steam', 0)]),
+        dict(lh=(10, 31), rh=(54, 31), ox=-1, mouth='shout', fx=[('anger', 1), ('steam', 1)]),
+        dict(lh=(10, 31), rh=(54, 31), ox=1, mouth='shout', rl=(0, -2), fx=[('anger', 1)]),
+        dict(lh=(11, 34), rh=(53, 34), fx=[('anger', 0), ('steam', 0)]),
+    ]),
+    'surprised': [
+        dict(),
+        dict(eyes='wide', mouth='o', oy=-3, sx=0.96, sy=1.05, lh=(10, 34), rh=(54, 34), fx=[('excl', 0)]),
+        dict(eyes='wide', mouth='o', oy=-4, lh=UP_L, rh=UP_R, fx=[('excl', 1)]),
+        dict(eyes='wide', mouth='o', oy=-1, lh=(12, 38), rh=(52, 38), fx=[('excl', 1)]),
+        dict(eyes='wide', mouth='o', front=True, lh=(20, 35), rh=(44, 35), fx=[('excl', 0), ('sweat', 0)]),
+        dict(mouth='o_small', front=True, lh=(20, 35), rh=(44, 35), fx=[('sweat', 2)]),
+    ],
+    'sick': seq(dict(eyes='sick', mouth='sick', blush='green', hdy=px(2), sx=1.03, sy=0.96,
+                     lh=(19, 53), rh=(45, 53)), [
+        dict(hrot=-5, fx=[('gloom',), ('dizzy', 0)]),
+        dict(hrot=-6, hdy=px(3), fx=[('gloom',), ('dizzy', 1), ('sweat', 0)]),
+        dict(hrot=-4, ox=1, fx=[('gloom',), ('dizzy', 2), ('sweat', 2)]),
+        dict(hrot=-5, eyes='blink', fx=[('gloom',), ('dizzy', 3)]),
+        dict(hrot=-6, hdy=px(3), ox=-1, fx=[('gloom',), ('dizzy', 4)]),
+        dict(hrot=-5, fx=[('gloom',), ('dizzy', 5)]),
+    ]),
+    'celebrate': seq(HAPPY, [
+        dict(sx=1.07, sy=0.88, lh=(16, 53), rh=(48, 53)),
+        dict(oy=-6, sx=0.95, sy=1.05, lh=UP_L, rh=UP_R, fx=[('confetti', 0)]),
+        dict(oy=-9, lh=(8, 27), rh=(56, 27), hrot=4,
+             fx=[('confetti', 1), ('star', 32, 6), ('sparkle', 6, 10, 1), ('sparkle', 58, 14, 0)]),
+        dict(oy=-4, lh=(10, 31), rh=(54, 31), hrot=-3,
+             fx=[('confetti', 2), ('star', 32, 6), ('sparkle', 57, 10, 1)]),
+        dict(sx=1.08, sy=0.9, lh=UP_L, rh=UP_R,
+             fx=[('confetti', 3), ('star', 32, 7), ('puff', 13, 60, 0), ('puff', 51, 60, 0)]),
+        dict(lh=(8, 28), rh=(56, 28),
+             fx=[('confetti', 4), ('star', 32, 6), ('sparkle', 6, 14, 0), ('sparkle', 58, 12, 1)]),
+    ]),
+    'pet': seq(dict(eyes='happy', blush='big', front=True, lh=(26, 47), rh=(38, 47)), [
+        dict(hdy=px(1)),
+        dict(hdy=px(1), hrot=6, fx=[('heart', 52, 18, 0)]),
+        dict(hdy=px(2), hrot=8, sx=1.03, sy=0.97, fx=[('heart', 53, 13, 1)]),
+        dict(hdy=px(1), fx=[('heart', 54, 7, 1), ('heart', 11, 19, 0)]),
+        dict(hdy=px(1), hrot=-6, fx=[('heart', 10, 14, 1)]),
+        dict(hdy=px(2), hrot=-8, sx=1.03, sy=0.97, fx=[('heart', 9, 8, 1)]),
+    ]),
+}
+
+
+def main():
+    for name, poses in ANIMS.items():
+        assert len(poses) == FRAMES, name
+        sheet = Image.new('RGBA', (G * UP * FRAMES, G * UP), (0, 0, 0, 0))
+        for i, pose in enumerate(poses):
+            cv = render_pose(pose)
+            ys, xs = np.nonzero(cv[..., 3])
+            if ys.min() < 1 or xs.min() < 1 or ys.max() > G - 2 or xs.max() > G - 2:
+                print(f'  aviso: {name}[{i}] toca el borde', ys.min(), ys.max(), xs.min(), xs.max())
+            img = Image.fromarray(cv, 'RGBA').resize((G * UP, G * UP), Image.NEAREST)
+            sheet.paste(img, (i * G * UP, 0))
+        sheet.save(os.path.join(OUTDIR, f'{name}.png'))
+        print('ok', name)
+    write_preview()
+
+
+def write_preview():
+    """preview.html con las hojas incrustadas en base64 (funciona sin servidor)."""
+    import base64
+    src = os.path.join(OUTDIR, 'preview.html')
+    html = open(src, encoding='utf-8').read()
+    import json
+    data = {n: 'data:image/png;base64,' + base64.b64encode(
+        open(os.path.join(OUTDIR, f'{n}.png'), 'rb').read()).decode() for n in ANIMS}
+    line ='const sheets = ' + json.dumps(data) + ';'
+    # quita cualquier versión anterior (una o varias líneas) y la vuelve a meter
+    a = html.find('<script>') + len('<script>')
+    b = html.index('const anims')
+    html = html[:a] + '\n  ' + line + '\n  ' + html[b:]
+    html = html.replace('url(${name}.png)', 'url(${sheets[name]})')
+    open(src, 'w', encoding='utf-8').write(html)
+
+
+if __name__ == '__main__':
+    main()
