@@ -299,7 +299,14 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
       }))
       .sort((a, b) => a.fondo - b.fondo);
   }, [bichos]);
-  const ancho = Math.min(ventana.width, 560) - espaciado.md * 2;
+  /**
+   * El ancho por el que pueden andar se mide del escenario, no de la ventana.
+   *
+   * La app va en una columna con tope, así que en una pantalla grande el
+   * escenario es bastante más estrecho que la ventana; calculándolo de ella,
+   * los bichos se salían por la derecha del marco.
+   */
+  const [ancho, setAncho] = useState(0);
   const alto = Math.max(260, ventana.height - insets.top - insets.bottom - 250);
 
   const elegida = mirando ? bichos[mirando] : null;
@@ -324,10 +331,13 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
         }
       />
 
-      <View style={[estilos.escenario, noche && estilos.escenarioNoche, { height: alto }]}>
+      <View
+        style={[estilos.escenario, noche && estilos.escenarioNoche, { height: alto }]}
+        onLayout={(e) => setAncho(e.nativeEvent.layout.width)}
+      >
         <View style={[estilos.cielo, noche && estilos.cieloNoche]} />
         <View style={estilos.suelo} />
-        {lista.length === 0 ? (
+        {ancho === 0 ? null : lista.length === 0 ? (
           <View style={estilos.vacio}>
             <Sutil>Aquí no hay todavía ninguna mascota. Adopta la tuya y ábrele la verja.</Sutil>
           </View>
