@@ -5,11 +5,11 @@ import { Texto } from '../components/Texto';
 import { Avatar } from '../components/Avatar';
 import { Spray } from '../components/Spray';
 import { CabeceraTorneo } from '../components/CabeceraTorneo';
-import { Boton, Rotulo, Sutil, Tarjeta, Titulo } from '../components/ui';
+import { Rotulo, Sutil, Tarjeta, Titulo } from '../components/ui';
 import { useApp } from '../estado/AppContext';
 import { normalizarAvatar } from '../game/avatares';
 import { colorDeTorneo } from '../game/emblema';
-import { fechaCorta, fechaJuego } from '../game/fecha';
+import { fechaCorta } from '../game/fecha';
 import {
   LOGROS,
   MITICOS,
@@ -44,7 +44,7 @@ const CATEGORIAS: { id: Categoria; nombre: string }[] = [
  * puedan dejar de coincidir.
  */
 export function PantallaLogros({ torneoId, volver }: Props) {
-  const { torneos, uid, logrosDe, primerosDe, cargarResumenes, elegirSpray } = useApp();
+  const { torneos, uid, logrosDe, primerosDe, cargarResumenes } = useApp();
   const insets = useSafeAreaInsets();
   const torneo = torneos.find((t) => t.id === torneoId) ?? null;
   const [mirando, setMirando] = useState<string | null>(null);
@@ -117,6 +117,8 @@ export function PantallaLogros({ torneoId, volver }: Props) {
 
             {resumen && <Resumen resumen={resumen} />}
 
+            {soyYo && <Sutil>Se elige al terminar la palabra del día.</Sutil>}
+
             <SalonDeLaFama
               torneoId={torneoId}
               medido={medido}
@@ -139,11 +141,6 @@ export function PantallaLogros({ torneoId, volver }: Props) {
                       medida={medido.get(logro.id) as Medida}
                       uid={aQuienMiro as string}
                       numerada={tieneElPrimero(primeros, logro.id, aQuienMiro as string)}
-                      usar={
-                        soyYo
-                          ? () => elegirSpray(torneoId, fechaJuego(), logro.id)
-                          : undefined
-                      }
                     />
                   ))}
                   {faltan.map((logro) => (
@@ -303,13 +300,11 @@ function Conseguido({
   medida,
   uid,
   numerada,
-  usar,
 }: {
   logro: Logro;
   medida: Medida;
   uid: string;
   numerada: boolean;
-  usar?: () => void;
 }) {
   return (
     <Tarjeta estilo={estilos.logro}>
@@ -324,9 +319,6 @@ function Conseguido({
         {medida.fecha && <Texto style={estilos.fecha}>{fechaCorta(medida.fecha)}</Texto>}
       </View>
       <Texto style={estilos.descripcion}>{logro.descripcion}</Texto>
-      {usar && (
-        <Boton titulo="Usarla hoy" variante="secundario" onPress={usar} />
-      )}
     </Tarjeta>
   );
 }

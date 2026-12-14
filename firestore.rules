@@ -301,6 +301,20 @@ service cloud.firestore {
         }
 
         /**
+         * La pegatina es de la jornada que has jugado, no de una cualquiera.
+         *
+         * Sin esto se podría dejar spray en días que no se jugaron, o en los de
+         * mañana, y aparecería junto a un "no jugó". Se mira el documento ya
+         * resultante, así que publicar resultado y pegatina de una sola vez
+         * también vale. Quitársela sigue estando permitido: ahí no hay casilla
+         * que validar.
+         */
+        function sprayConPartida() {
+          return !(request.auth.uid in request.resource.data.get('sprays', {}))
+            || request.auth.uid in request.resource.data.get('resultados', {});
+        }
+
+        /**
          * La marca de tiempo del resultado, que la pone el servidor.
          *
          * `publicado` tiene que valer exactamente `request.time`. Es lo que hace
@@ -392,7 +406,8 @@ service cloud.firestore {
           && (!request.resource.data.keys().hasAny(['resultados'])
               || (intentosCuadran() && selloCreible()))
           && (!request.resource.data.keys().hasAny(['blueshells']) || balaCreible())
-          && (!request.resource.data.keys().hasAny(['sprays']) || sprayCreible())
+          && (!request.resource.data.keys().hasAny(['sprays'])
+              || (sprayCreible() && sprayConPartida()))
           && (!request.resource.data.keys().hasAny(['ultis'])
               || (ultiCreible() && unicaUlti()));
 
@@ -408,7 +423,8 @@ service cloud.firestore {
               || (primerResultado() && intentosCuadran() && selloCreible()))
           && (!camposTocados().hasAny(['blueshells']) || balaCreible())
           // El spray no lleva `primero…` a propósito: se cambia todo el día.
-          && (!camposTocados().hasAny(['sprays']) || sprayCreible())
+          && (!camposTocados().hasAny(['sprays'])
+              || (sprayCreible() && sprayConPartida()))
           && (!camposTocados().hasAny(['ultis'])
               || (ultiCreible() && unicaUlti() && primeraUlti()));
 

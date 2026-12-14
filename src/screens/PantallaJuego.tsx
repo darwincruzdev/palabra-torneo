@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, Share, StyleSheet, View } from 'react-native';
 import { Texto } from '../components/Texto';
 import { useIsFocused } from '@react-navigation/native';
@@ -9,7 +9,7 @@ import { Tablero } from '../components/Tablero';
 import { TECLA_BORRAR, TECLA_ENTER, Teclado } from '../components/Teclado';
 import { BotonCabecera, CabeceraTorneo } from '../components/CabeceraTorneo';
 import { Emblema } from '../components/Emblema';
-import { TiraSpray } from '../components/SelectorSpray';
+import { HojaSpray, TiraSpray } from '../components/SelectorSpray';
 import { IconoTrofeo } from '../components/Iconos';
 import { Boton } from '../components/ui';
 import { PALABRAS_PENALIZACION, PUNTOS_POR_INTENTO } from '../game/constantes';
@@ -58,6 +58,41 @@ export function PantallaJuego({ irATorneos, irATabla }: Props) {
   const siguiente = torneos.find(
     (t) => t.id !== activo.id && faltaPorJugar(jornadas[t.id] ?? [], uid, juego.fecha)
   );
+
+  /**
+   * El selector de pegatina sale solo al acabar de terminar la palabra.
+   *
+   * Espera a `enviado`, que es cuando el resultado ya está guardado: antes no
+   * hay dónde colgar el spray, porque las reglas no dejan escribirlo sin
+   * resultado.
+   *
+   * Y sólo sale si la palabra se ha jugado aquí, en esta sesión. Mirar si está
+   * guardado no vale: la partida se recupera del disco al abrir la app, de
+   * modo que a quien ya jugó le saltaría la hoja en cada arranque y quien dijo
+   * "ahora no" tendría que repetirlo a diario. Por eso se marca al ver el
+   * tablero en juego. Entrando con la partida hecha no sale; para ponérsela
+   * entonces está tocar tu fila en la jornada.
+   */
+  const [eligiendo, setEligiendo] = useState(false);
+  const guardado = Boolean(juego.partida?.enviado);
+  const claveOferta = `${activo.id}:${juego.fecha}`;
+  const jugadaAqui = useRef<string | null>(null);
+  const ofrecida = useRef<string | null>(null);
+
+  useEffect(() => {
+    // La partida guardada, no el estado de la pantalla: al abrir, el tablero
+    // está "jugando" hasta que llega la del disco, y eso marcaría también las
+    // que ya venían terminadas.
+    if (juego.partida?.estado === 'jugando') jugadaAqui.current = claveOferta;
+  }, [juego.partida?.estado, claveOferta]);
+
+  useEffect(() => {
+    if (esLibre || !guardado) return;
+    if (jugadaAqui.current !== claveOferta) return;
+    if (ofrecida.current === claveOferta) return;
+    ofrecida.current = claveOferta;
+    setEligiendo(true);
+  }, [esLibre, guardado, claveOferta]);
 
   const destello = useTecladoFisico({
     escribir: juego.escribir,
@@ -330,6 +365,19 @@ export function PantallaJuego({ irATorneos, irATabla }: Props) {
       ) : (
         <Teclado estado={juego.teclado} onTecla={pulsar} destello={destello} />
       )}
+
+      {activo.tipo === 'torneo' && resultadoLocal && (
+        <HojaSpray
+          torneoId={activo.id}
+          fecha={juego.fecha}
+          partida={{
+            intentos: resultadoLocal.intentos,
+            acertada: resultadoLocal.acertada,
+          }}
+          visible={eligiendo}
+          cerrar={() => setEligiendo(false)}
+        />
+      )}
     </View>
   );
 }
@@ -425,7 +473,13 @@ function Resultado({
       )}
 
       {/* La pegatina del día, que es lo único de los logros que ven los demás. */}
-      {!esLibre && torneoId && <TiraSpray torneoId={torneoId} fecha={fecha} />}
+      {!esLibre && torneoId && (
+        <TiraSpray
+          torneoId={torneoId}
+          fecha={fecha}
+          partida={{ intentos: resultado.intentos, acertada: resultado.acertada }}
+        />
+      )}
 
       <View style={estilos.botones}>
         <Boton titulo="Compartir" onPress={onCompartir} estilo={{ flex: 1 }} />

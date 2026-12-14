@@ -229,3 +229,96 @@ const estilos = StyleSheet.create({
   },
   textoMini: { fontSize: 9 },
 });
+
+/**
+ * La pegatina reducida a su emoji, del tamaño de la corona del tablero.
+ *
+ * En la lista de la jornada cada fila ya lleva avatar, nombre, patrón y nota,
+ * y una pegatina entera con su frase no cabe sin empujar el patrón fuera. Lo
+ * que queda es el emoji con el canto de su rareza, que es lo que se reconoce
+ * de un vistazo cuando ya sabes cuál es cuál.
+ */
+export function SprayIcono({ logro, lado = 22 }: { logro: Logro; lado?: number }) {
+  const esMitica = logro.rareza === 'mitico';
+
+  useEffect(() => {
+    if (conBrillo(logro.rareza)) arrancarReloj();
+  }, [logro.rareza]);
+
+  return (
+    <View style={[iconos.caja, { width: lado, height: lado }]}>
+      {esMitica && (
+        <View style={[StyleSheet.absoluteFill, iconos.iris]} pointerEvents="none">
+          <Svg width="100%" height="100%">
+            <Defs>
+              <LinearGradient id="irisMini" x1="0" y1="0" x2="1" y2="1">
+                {IRIS.map((color, n) => (
+                  <Stop
+                    key={color + n}
+                    offset={`${(n / (IRIS.length - 1)) * 100}%`}
+                    stopColor={color}
+                  />
+                ))}
+              </LinearGradient>
+            </Defs>
+            <Rect x="0" y="0" width="100%" height="100%" rx={6} fill="url(#irisMini)" />
+          </Svg>
+        </View>
+      )}
+
+      <View
+        style={[
+          iconos.fondo,
+          esMitica
+            ? { margin: 2 }
+            : { borderWidth: 1.5, borderColor: BORDE[logro.rareza] },
+        ]}
+      >
+        <Texto style={[iconos.emoji, { fontSize: Math.round(lado * 0.6) }]}>
+          {logro.emoji}
+        </Texto>
+      </View>
+
+      {conBrillo(logro.rareza) && (
+        <View style={[StyleSheet.absoluteFill, iconos.recorte]} pointerEvents="none">
+          <Animated.View
+            style={[
+              iconos.brillo,
+              {
+                height: lado * 2.4,
+                backgroundColor:
+                  logro.rareza === 'legendarioVivo'
+                    ? 'rgba(243,198,75,0.55)'
+                    : 'rgba(255,255,255,0.45)',
+                transform: [
+                  { rotate: '18deg' },
+                  {
+                    translateX: reloj.interpolate({
+                      inputRange: [0, 1],
+                      outputRange: [-14, lado + 14],
+                    }),
+                  },
+                ],
+              },
+            ]}
+          />
+        </View>
+      )}
+    </View>
+  );
+}
+
+const iconos = StyleSheet.create({
+  caja: { borderRadius: 6 },
+  iris: { borderRadius: 6, overflow: 'hidden' },
+  fondo: {
+    flex: 1,
+    borderRadius: 6,
+    backgroundColor: colores.elevado,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  recorte: { borderRadius: 6, overflow: 'hidden' },
+  brillo: { position: 'absolute', top: -6, width: 7 },
+  emoji: { textAlign: 'center' },
+});

@@ -1123,11 +1123,18 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     async (torneoId: string, fecha: string, spray: string | null) => {
       if (!uid) return;
       setJornadas((previo) => {
-        const lista = previo[torneoId];
-        if (!lista) return previo;
+        const lista = previo[torneoId] ?? [];
+        /**
+         * La jornada de hoy puede no estar todavía en la lista: se acaba de
+         * crear al publicar el resultado y su copia aún no ha llegado. Sin
+         * esto, elegir pegatina no se vería hasta que llegara, y parecería que
+         * no se ha guardado.
+         */
+        const estaba = lista.some((dia) => dia.fecha === fecha);
+        const conHoy = estaba ? lista : [...lista, { fecha, resultados: {} }];
         return {
           ...previo,
-          [torneoId]: lista.map((dia) => {
+          [torneoId]: conHoy.map((dia) => {
             if (dia.fecha !== fecha) return dia;
             const sprays = { ...(dia.sprays ?? {}) };
             if (spray) sprays[uid] = spray;
