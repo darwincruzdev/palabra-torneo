@@ -105,6 +105,14 @@ type Props = {
   /** Crecer con la etapa queda bien en su pantalla y estorba en una lista. */
   conEtapa?: boolean;
   quieta?: boolean;
+  /**
+   * Fuerza el resplandor en vez de deducirlo.
+   *
+   * Por defecto se apaga mientras hace algo: en su pantalla, al darle de comer
+   * el brillo estorba. En el parque siempre está haciendo algo, y ahí lo que
+   * se quiere es justo lo contrario, que se note cuál está cuidada.
+   */
+  brillo?: boolean;
 };
 
 export function VistaMascota({
@@ -117,9 +125,10 @@ export function VistaMascota({
   espejo = false,
   conEtapa = true,
   quieta = false,
+  brillo,
 }: Props) {
   const mugre = suciedad(estado);
-  const brilla = reluce(estado) && !sprite;
+  const brilla = brillo ?? (reluce(estado) && !sprite);
   const escala = conEtapa ? escalaDeEtapa(mascota.etapa) : 1;
 
   const pose: EstadoSprite = sprite ?? (animo(estado) as EstadoSprite);
