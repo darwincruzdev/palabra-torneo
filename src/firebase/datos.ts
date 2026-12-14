@@ -106,6 +106,10 @@ export async function leerPerfil(
       rangosAvisados: number | null;
       /** Las copas que se le contaron la última vez. Caché, no verdad. */
       copas: number | null;
+      /** Los logros ya avisados, por liga. */
+      logrosAvisados: Record<string, string[]>;
+      /** Los míticos ajenos ya avisados, por liga. */
+      miticosAvisados: Record<string, string[]>;
     })
   | null
 > {
@@ -123,7 +127,57 @@ export async function leerPerfil(
     arcade: comoRecordArcade(datos.arcade),
     rangosAvisados: Number.isFinite(avisadas) && avisadas >= 0 ? avisadas : null,
     copas: Number.isFinite(copas) && copas >= 0 ? copas : null,
+    logrosAvisados: comoAvisos(datos.logrosAvisados),
+    miticosAvisados: comoAvisos(datos.miticosAvisados),
   };
+}
+
+/**
+ * Los avisos guardados, liga por liga.
+ *
+ * Se filtra lo que no sea una lista de textos porque aquí llega lo que haya en
+ * el documento, y un aviso corrupto no puede impedir leer el perfil entero: lo
+ * peor que pasa descartándolo es que se repita un pop-up.
+ */
+function comoAvisos(crudo: unknown): Record<string, string[]> {
+  if (!crudo || typeof crudo !== 'object') return {};
+  const limpio: Record<string, string[]> = {};
+  for (const [liga, ids] of Object.entries(crudo as Record<string, unknown>)) {
+    if (!Array.isArray(ids)) continue;
+    limpio[liga] = ids.filter((id): id is string => typeof id === 'string');
+  }
+  return limpio;
+}
+
+/**
+ * Apunta lo que ya se le ha contado de una liga.
+ *
+ * Va en su documento y no sólo en el móvil para que no se le repita al entrar
+ * desde otro aparato, que es justo lo que pasaba con las notas del parche.
+ */
+export async function guardarLogrosAvisados(
+  uid: string,
+  torneoId: string,
+  ids: string[]
+): Promise<void> {
+  await setDoc(
+    doc(baseDatos(), 'usuarios', uid),
+    { logrosAvisados: { [torneoId]: ids } },
+    { merge: true }
+  );
+}
+
+/** Lo mismo para los míticos de los demás, que avisan a toda la liga. */
+export async function guardarMiticosAvisados(
+  uid: string,
+  torneoId: string,
+  claves: string[]
+): Promise<void> {
+  await setDoc(
+    doc(baseDatos(), 'usuarios', uid),
+    { miticosAvisados: { [torneoId]: claves } },
+    { merge: true }
+  );
 }
 
 /* ----------------------------------------------------------- partida en curso */
@@ -495,12 +549,44 @@ export function observarJornadas(
       where('fecha', '<=', hasta)
     ),
     (instantanea) => {
-      const dias = instantanea.docs.map((d) => d.data() as DiaTorneo);
+      const dias = instantanea.docs.map((d) => comoJornada(d.data()));
       dias.sort((a, b) => a.fecha.localeCompare(b.fecha));
       callback(dias);
     },
     () => callback([])
   );
+}
+
+/**
+ * Una jornada tal y como la entiende el resto de la app.
+ *
+ * Lo único que hace falta traducir es `publicado`: se escribe con la hora del
+ * servidor y vuelve como `Timestamp`, mientras que la lógica de logros —que es
+ * pura y no sabe nada de Firebase— trabaja con milisegundos.
+ *
+ * Entre que se escribe y el servidor confirma, la escucha local devuelve ese
+ * campo a null. Aquí se queda sin poner, que es justo lo que corresponde: aún no
+ * hay hora que valga.
+ */
+function comoJornada(crudo: unknown): DiaTorneo {
+  const dia = crudo as DiaTorneo;
+  if (!dia.resultados) return dia;
+
+  const resultados: Record<string, ResultadoDia> = {};
+  for (const [uid, resultado] of Object.entries(dia.resultados)) {
+    const marca = (resultado as { publicado?: unknown }).publicado;
+    resultados[uid] = { ...resultado, ...comoMilisegundos(marca) };
+  }
+  return { ...dia, resultados };
+}
+
+function comoMilisegundos(marca: unknown): { publicado?: number } {
+  if (typeof marca === 'number') return { publicado: marca };
+  const sello = marca as { toMillis?: () => number } | null;
+  if (sello && typeof sello.toMillis === 'function') {
+    return { publicado: sello.toMillis() };
+  }
+  return {};
 }
 
 /**
@@ -512,7 +598,7 @@ export function observarJornadas(
  */
 export async function obtenerJornadas(torneoId: string): Promise<DiaTorneo[]> {
   const instantanea = await getDocs(collection(baseDatos(), 'torneos', torneoId, 'dias'));
-  const dias = instantanea.docs.map((d) => d.data() as DiaTorneo);
+  const dias = instantanea.docs.map((d) => comoJornada(d.data()));
   dias.sort((a, b) => a.fecha.localeCompare(b.fecha));
   return dias;
 }
@@ -530,7 +616,56 @@ export async function publicarResultado(
 ): Promise<void> {
   await setDoc(
     doc(baseDatos(), 'torneos', torneoId, 'dias', fecha),
-    { fecha, resultados: { [resultado.uid]: resultado } },
+    {
+      fecha,
+      resultados: {
+        [resultado.uid]: {
+          ...resultado,
+          /**
+           * La hora la pone el servidor, no el móvil.
+           *
+           * La regla exige que `publicado` valga exactamente `request.time`, así
+           * que esto no es una cortesía: es lo que hace que "el primero de la
+           * liga en jugar" signifique algo. Con la hora del teléfono bastaría
+           * con atrasar el reloj para ser siempre el primero.
+           */
+          publicado: serverTimestamp(),
+          /**
+           * Ésta sí es la del aparato, y se asume.
+           *
+           * El servidor va en UTC y aquí somos UTC+1 o UTC+2 según el mes: la
+           * hora a la que de verdad se jugó sólo la sabe el móvil. Se puede
+           * falsear cambiando el reloj, y lo único que se gana con eso es el
+           * spray del búho.
+           */
+          hora: new Date().getHours(),
+        },
+      },
+    },
+    { merge: true }
+  );
+}
+
+/**
+ * El spray que lleva puesto hoy en esa liga.
+ *
+ * Va en su propio mapa y no dentro del resultado porque el resultado se escribe
+ * una sola vez —es lo que impide repetir la jornada desde otro aparato— y el
+ * spray tiene que poder cambiarse mientras dure el día.
+ *
+ * Con `null` se quita, borrando la casilla en vez de dejarla vacía: así una
+ * jornada sin spray se lee igual que las de antes del parche, que no traen el
+ * mapa siquiera.
+ */
+export async function guardarSpray(
+  torneoId: string,
+  fecha: string,
+  uid: string,
+  spray: string | null
+): Promise<void> {
+  await setDoc(
+    doc(baseDatos(), 'torneos', torneoId, 'dias', fecha),
+    { fecha, sprays: { [uid]: spray ?? deleteField() } },
     { merge: true }
   );
 }

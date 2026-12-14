@@ -42,11 +42,16 @@ import type {
  * Firestore permiten diez lecturas por evaluación. Se comprueba aquí, al
  * pintarlo, y un spray que no le toque sencillamente no se pinta.
  *
- * **La liga empieza en `fechaInicio`**, no en `creado`. Es la misma frontera
- * que usan la clasificación y los trofeos, así que reiniciar la competición
- * borra también los logros. Tenía que ser la misma: si las copas cuentan desde
- * el reinicio y las jornadas desde la fundación, "3 copas" y "100 jornadas"
- * hablarían de dos ligas distintas.
+ * **Los logros no se pierden al reiniciar la competición.** Lo desbloqueado en
+ * una liga es suyo para siempre, así que todo esto se cuenta sobre el historial
+ * completo y no desde `fechaInicio`, que es donde arrancan la tabla y el
+ * palmarés que se ven en pantalla. Reiniciar sólo mueve esa fecha, no borra
+ * jornadas, de modo que las copas de antes siguen pudiéndose derivar.
+ *
+ * El precio de esto conviene tenerlo claro: en una liga reiniciada, las copas
+ * que cuentan aquí no son las que enseña la Tabla. Alguien puede llevar
+ * "CAMPEÓN" con la tabla a cero. Es lo que significa que un logro sea para
+ * siempre.
  */
 
 /* --------------------------------------------------------------- catálogo */
@@ -916,9 +921,28 @@ export function indiceDeLiga(
   historial: DiaTorneo[],
   hoy: string
 ): IndiceLiga {
-  const dias = historial
-    .filter((dia) => dia.fecha >= torneo.fechaInicio)
-    .sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const dias = [...historial].sort((a, b) => a.fecha.localeCompare(b.fecha));
+
+  /**
+   * La liga entera, desde su primera jornada.
+   *
+   * Los logros no se pierden al reiniciar la competición: lo desbloqueado es
+   * suyo para siempre. Por eso aquí dentro se mira el historial completo y no
+   * desde `fechaInicio`, que es donde empiezan la tabla y el palmarés que se
+   * ven en pantalla.
+   *
+   * Reiniciar no borra nada —sólo mueve `fechaInicio`—, así que las jornadas de
+   * antes siguen guardadas y las copas de entonces se derivan igual que las
+   * demás: basta con contarlas desde el principio.
+   *
+   * Es una copia del torneo con la frontera movida, no un cálculo nuevo: la
+   * clasificación, el palmarés y las balas son los de siempre, preguntados por
+   * un periodo más largo.
+   */
+  const completa: Torneo = {
+    ...torneo,
+    fechaInicio: dias[0]?.fecha ?? torneo.fechaInicio,
+  };
 
   const porFecha = new Map(dias.map((dia) => [dia.fecha, dia]));
   const jugadasPorUid = new Map<string, string[]>();
@@ -942,12 +966,12 @@ export function indiceDeLiga(
   const balasPorFecha = new Map<string, BalaResuelta[]>();
 
   const indice: IndiceLiga = {
-    torneo,
+    torneo: completa,
     reglas: normalizarReglas(torneo.reglas),
     hoy,
     dias,
     miembros: torneo.miembros ?? [],
-    trofeos: palmares(torneo, dias, hoy),
+    trofeos: palmares(completa, dias, hoy),
     jugadas: (uid) => jugadasPorUid.get(uid) ?? [],
     resultado: (fecha, uid) => resultadosPorFecha.get(fecha)?.find((r) => r.uid === uid),
     resultadosDe: (fecha) => resultadosPorFecha.get(fecha) ?? [],
@@ -956,19 +980,19 @@ export function indiceDeLiga(
         antes.set(
           fecha,
           liderEnSolitario(
-            clasificacion(torneo, dias, { mes: mesDe(fecha), hasta: fecha, hoy: fecha })
+            clasificacion(completa, dias, { mes: mesDe(fecha), hasta: fecha, hoy: fecha })
           )
         );
       }
       return antes.get(fecha) ?? null;
     },
     liderTrasCerrar: (fecha) => {
-      if (!tras.has(fecha)) tras.set(fecha, liderAlCierre(torneo, dias, fecha));
+      if (!tras.has(fecha)) tras.set(fecha, liderAlCierre(completa, dias, fecha));
       return tras.get(fecha) ?? null;
     },
     balas: (fecha) => {
       if (!balasPorFecha.has(fecha)) {
-        balasPorFecha.set(fecha, balasDeLaJornada(porFecha.get(fecha), torneo, dias));
+        balasPorFecha.set(fecha, balasDeLaJornada(porFecha.get(fecha), completa, dias));
       }
       return balasPorFecha.get(fecha) ?? [];
     },

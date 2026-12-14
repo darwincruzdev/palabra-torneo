@@ -77,12 +77,23 @@ service cloud.firestore {
               && request.resource.data.rangosAvisados >= 0));
     }
 
+    // Lo ya avisado de los logros, por liga. Aquí sólo se cierra la forma: son
+    // mapas de liga a lista de ids, y no deciden nada —si alguien se los borra,
+    // lo único que consigue es que le vuelvan a salir los pop-ups—.
+    function avisosCreibles() {
+      return (!('logrosAvisados' in request.resource.data)
+          || request.resource.data.logrosAvisados is map)
+        && (!('miticosAvisados' in request.resource.data)
+          || request.resource.data.miticosAvisados is map);
+    }
+
     match /usuarios/{uid} {
       allow read: if conSesion();
       allow write: if conSesion() && request.auth.uid == uid
         && tituloCreible()
         && avatarCreible()
-        && cuentasCreibles();
+        && cuentasCreibles()
+        && avisosCreibles();
 
       // La partida de hoy mientras se juega, un documento por torneo y día.
       //
@@ -264,6 +275,54 @@ service cloud.firestore {
           return !resource.data.get('ultis', {}).keys().hasAny([request.auth.uid]);
         }
 
+        /**
+         * El spray del día: un id del catálogo y poco más.
+         *
+         * Que le corresponda ese spray no lo puede comprobar el servidor. Para
+         * saberlo hay que contar los logros de la liga, y eso pide el historial
+         * entero —cientos de documentos— cuando aquí caben diez lecturas por
+         * evaluación. No es que se haya preferido validarlo en la app: es que no
+         * cabe aquí. La app lo comprueba al pintarlo y un spray que no toque no
+         * se pinta.
+         *
+         * Lo que sí se cierra es lo burdo: que sea un id corto y sin rarezas, y
+         * que nadie escriba el de otro. Y va en su propio mapa justamente para
+         * poder cambiarse todo el día sin tocar el resultado, que se escribe una
+         * sola vez.
+         */
+        // Quitarse el spray es borrar la casilla, así que la ausencia vale: sin
+        // esto, la regla iría a leer una casilla que ya no está y lo rechazaría
+        // todo. Quien no lleva ninguno no tiene nada que validar.
+        function sprayCreible() {
+          return !(request.auth.uid in request.resource.data.get('sprays', {}))
+            || (request.resource.data.sprays[request.auth.uid] is string
+                && request.resource.data.sprays[request.auth.uid]
+                     .matches('^[a-zA-Z0-9]{1,24}$'));
+        }
+
+        /**
+         * La marca de tiempo del resultado, que la pone el servidor.
+         *
+         * `publicado` tiene que valer exactamente `request.time`. Es lo que hace
+         * que "el primero en jugar" signifique algo: si la pusiera el móvil,
+         * bastaría con atrasar el reloj del teléfono para ser siempre el primero
+         * de la liga. Así no hay nada que adelantar.
+         *
+         * `hora` sí la pone el móvil, y se asume. El servidor va en UTC y aquí
+         * somos UTC+1 o UTC+2 según el mes, así que la hora de verdad sólo la
+         * sabe el aparato. Lo único que se gana falseándola es un spray común.
+         *
+         * Los dos son opcionales: las jornadas anteriores al parche no los
+         * traen, y quien vaya con una versión vieja de la app tiene que poder
+         * seguir publicando.
+         */
+        function selloCreible() {
+          let mio = request.resource.data.resultados[request.auth.uid];
+          return (!('publicado' in mio) || mio.publicado == request.time)
+            && (!('hora' in mio)
+                || (mio.hora is int && mio.hora >= 0 && mio.hora <= 23));
+        }
+
         // Una bala tiene que llevar algo que pueda ser una palabra y, si trae
         // víctima escrita, que sea alguien del torneo.
         //
@@ -324,25 +383,32 @@ service cloud.firestore {
         // quitarle la protección a nadie.
         allow create: if esMiembro(torneoId)
           && request.resource.data.keys()
-               .hasOnly(['fecha', 'resultados', 'blueshells', 'protecciones', 'ultis'])
+               .hasOnly(['fecha', 'resultados', 'blueshells', 'protecciones', 'ultis', 'sprays'])
           && soloMio('resultados')
           && soloMio('blueshells')
           && soloMio('protecciones')
           && soloMio('ultis')
-          && (!request.resource.data.keys().hasAny(['resultados']) || intentosCuadran())
+          && soloMio('sprays')
+          && (!request.resource.data.keys().hasAny(['resultados'])
+              || (intentosCuadran() && selloCreible()))
           && (!request.resource.data.keys().hasAny(['blueshells']) || balaCreible())
+          && (!request.resource.data.keys().hasAny(['sprays']) || sprayCreible())
           && (!request.resource.data.keys().hasAny(['ultis'])
               || (ultiCreible() && unicaUlti()));
 
         allow update: if esMiembro(torneoId)
-          && camposTocados().hasOnly(['resultados', 'blueshells', 'protecciones', 'ultis'])
+          && camposTocados()
+               .hasOnly(['resultados', 'blueshells', 'protecciones', 'ultis', 'sprays'])
           && soloCambioMio('resultados')
           && soloCambioMio('blueshells')
           && soloCambioMio('protecciones')
           && soloCambioMio('ultis')
+          && soloCambioMio('sprays')
           && (!camposTocados().hasAny(['resultados'])
-              || (primerResultado() && intentosCuadran()))
+              || (primerResultado() && intentosCuadran() && selloCreible()))
           && (!camposTocados().hasAny(['blueshells']) || balaCreible())
+          // El spray no lleva `primero…` a propósito: se cambia todo el día.
+          && (!camposTocados().hasAny(['sprays']) || sprayCreible())
           && (!camposTocados().hasAny(['ultis'])
               || (ultiCreible() && unicaUlti() && primeraUlti()));
 

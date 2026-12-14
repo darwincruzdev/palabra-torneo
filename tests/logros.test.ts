@@ -926,13 +926,29 @@ describe('retroactividad', () => {
     assert.equal(suya.fecha, '2026-03-02');
   });
 
-  it('lo anterior a la fundación de la liga no cuenta', () => {
-    // Es la misma frontera que usan la tabla y los trofeos: reiniciar la
-    // competición reinicia también los logros.
+  it('reiniciar la competición no borra los logros', () => {
+    // La tabla visible empieza de cero, pero lo desbloqueado es suyo para
+    // siempre: las treinta jornadas siguen contando.
     const dias = seguidos('2026-01-01', 40, () => [{ uid: 'ana' }]);
     const reiniciada = liga({ fechaInicio: '2026-02-01' });
     assert.equal(tiene(dias, 'habitual'), true);
-    assert.equal(tiene(dias, 'habitual', 'ana', reiniciada), false);
+    assert.equal(tiene(dias, 'habitual', 'ana', reiniciada), true);
+    assert.equal(medida(dias, 'novato').fecha, '2026-01-01');
+  });
+
+  it('las copas de antes de un reinicio siguen contando', () => {
+    // Reiniciar sólo mueve `fechaInicio`; las jornadas viejas siguen ahí, así
+    // que el trofeo de aquel mes se deriva igual que cualquier otro.
+    const dias = [mesGanado('2026-02'), mesGanado('2026-03')];
+    const reiniciada = liga({ fechaInicio: '2026-06-01' });
+    assert.equal(tiene(dias, 'copa1', 'ana', reiniciada), true);
+    assert.equal(medida(dias, 'copa1').fecha, '2026-02-28');
+  });
+
+  it('una dinastía anterior al reinicio no se pierde', () => {
+    const dias = [mesGanado('2026-02'), mesGanado('2026-03'), mesGanado('2026-04')];
+    const reiniciada = liga({ fechaInicio: '2026-07-01' });
+    assert.equal(tiene(dias, 'dinastia', 'ana', reiniciada), true);
   });
 });
 
