@@ -1,0 +1,160 @@
+import { useMemo } from 'react';
+import { Animated, Easing, Image, Platform, StyleSheet, View } from 'react-native';
+import type { Especie } from '../game/mascotas';
+import { FOTOGRAMAS, HOJAS, type EstadoSprite } from './hojasMascota';
+
+/**
+ * Un bicho animado, de una hoja de seis fotogramas.
+ *
+ * El truco es el mismo que el de `reloj.ts` y por el mismo motivo: en el parque
+ * puede haber quince mascotas a la vez, y quince animaciones independientes
+ * —cada una despertando al hilo de JavaScript sesenta veces por segundo— se
+ * notan. Aquí hay **tres relojes para toda la app**, uno por ritmo, y cada
+ * bicho interpola del suyo con su propio desfase. Da igual cuántos haya.
+ *
+ * Lo que se mueve es un `translateX`: la hoja entera, de seis veces el ancho,
+ * resbala dentro de una ventana que la recorta. Eso lo entiende el driver
+ * nativo, así que el paso de fotograma no pasa por JavaScript.
+ *
+ * La interpolación es una escalera, no una rampa: cada fotograma se queda
+ * quieto su sexto de vuelta y luego salta. Una rampa enseñaría los sprites a
+ * medio camino, con dos poses partidas por la mitad en la misma ventana.
+ */
+
+export type Ritmo = 'lento' | 'normal' | 'rapido';
+
+const DURACION: Record<Ritmo, number> = {
+  lento: 1800,
+  normal: 1000,
+  rapido: 560,
+};
+
+const relojes: Record<Ritmo, Animated.Value> = {
+  lento: new Animated.Value(0),
+  normal: new Animated.Value(0),
+  rapido: new Animated.Value(0),
+};
+
+let arrancados = false;
+
+export function arrancarRelojesMascota() {
+  if (arrancados) return;
+  arrancados = true;
+  for (const ritmo of Object.keys(relojes) as Ritmo[]) {
+    Animated.loop(
+      Animated.timing(relojes[ritmo], {
+        toValue: 1,
+        duration: DURACION[ritmo],
+        easing: Easing.linear,
+        // En web el driver nativo no llega al DOM y se quedaría quieto.
+        useNativeDriver: Platform.OS !== 'web',
+      })
+    ).start();
+  }
+}
+
+/**
+ * La escalera de seis peldaños.
+ *
+ * Los pares de puntos van pegados —uno justo antes del siguiente— porque
+ * `interpolate` exige que la entrada no retroceda. Esa rendija de una
+ * milésima es el salto de fotograma.
+ */
+function escalera(lado: number) {
+  const entrada: number[] = [];
+  const salida: number[] = [];
+  for (let i = 0; i < FOTOGRAMAS; i += 1) {
+    entrada.push(i / FOTOGRAMAS, (i + 1) / FOTOGRAMAS - 0.0001);
+    salida.push(-i * lado, -i * lado);
+  }
+  entrada.push(1);
+  salida.push(-(FOTOGRAMAS - 1) * lado);
+  return { entrada, salida };
+}
+
+type Props = {
+  especie: Especie;
+  estado: EstadoSprite;
+  /** Lado de la ventana, en puntos. El sprite es cuadrado. */
+  lado: number;
+  ritmo?: Ritmo;
+  /** De 0 a 1: dónde empieza su vuelta, para que no vayan todos a la vez. */
+  desfase?: number;
+  /** Para mirar a la izquierda sin otra hoja. */
+  espejo?: boolean;
+  /** Lo que se ensancha o se estrecha según el peso. */
+  anchura?: number;
+  /** Lo que crece con la etapa. */
+  escala?: number;
+  /** Se queda en el primer fotograma. Para fichas y listas. */
+  quieta?: boolean;
+  /** Opacidad del bicho, no de lo que lleve encima. */
+  opacidad?: number;
+};
+
+export function SpriteMascota({
+  especie,
+  estado,
+  lado,
+  ritmo = 'normal',
+  desfase = 0,
+  espejo = false,
+  anchura = 1,
+  escala = 1,
+  quieta = false,
+  opacidad = 1,
+}: Props) {
+  arrancarRelojesMascota();
+
+  const x = useMemo(() => {
+    if (quieta) return null;
+    const { entrada, salida } = escalera(lado);
+    // El desfase corre el reloj y `modulo` lo devuelve al tramo 0..1, que es
+    // lo que deja a cada bicho en un fotograma distinto sin un reloj propio.
+    return Animated.modulo(Animated.add(relojes[ritmo], desfase), 1).interpolate({
+      inputRange: entrada,
+      outputRange: salida,
+    });
+  }, [lado, ritmo, desfase, quieta]);
+
+  const hoja = HOJAS[especie][estado];
+
+  return (
+    <View
+      style={[
+        styles.ventana,
+        {
+          width: lado,
+          height: lado,
+          opacity: opacidad,
+          transform: [{ scale: escala }, { scaleX: espejo ? -anchura : anchura }],
+        },
+      ]}
+      pointerEvents="none"
+    >
+      <Animated.View
+        style={{
+          width: lado * FOTOGRAMAS,
+          height: lado,
+          transform: x ? [{ translateX: x }] : undefined,
+        }}
+      >
+        <Image
+          source={hoja}
+          style={[styles.hoja, { width: lado * FOTOGRAMAS, height: lado }]}
+          resizeMode="stretch"
+        />
+      </Animated.View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  ventana: { overflow: 'hidden' },
+  // Pixel art: al escalar queremos cuadrados, no manchas difuminadas. En web
+  // lo entiende el navegador; en el móvil se ignora y a este tamaño no se nota.
+  hoja: Platform.select({
+    web: { imageRendering: 'pixelated' } as object,
+    default: {},
+  }) as object,
+});
