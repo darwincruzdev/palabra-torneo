@@ -14,12 +14,14 @@ const TITULOS: Record<Props['que'], string> = {
   'la tabla': 'Tabla',
   'las jornadas': 'Jornadas',
   'los logros': 'Logros',
+  'el parque': 'Parque',
+  'tu mascota': 'Mi mascota',
 };
 
 type Props = {
   /** Para las capturas: abre este torneo sin pasar por la lista. */
   forzarId?: string | null;
-  que: 'la tabla' | 'las jornadas' | 'los logros';
+  que: 'la tabla' | 'las jornadas' | 'los logros' | 'el parque' | 'tu mascota';
   /**
    * Salida del selector mismo, para cuando esto no es una pestaña sino una
    * pantalla apilada: sin ella no habría manera de volver.

@@ -4,6 +4,7 @@ import { Texto } from '../components/Texto';
 import { Avatar } from '../components/Avatar';
 import { Copas } from '../components/Copas';
 import { EtiquetaTitulo } from '../components/EtiquetaTitulo';
+import { SpriteMascota } from '../components/SpriteMascota';
 import { EmpatePendiente } from '../components/EmpatePendiente';
 import { eleccionValida, marcoDe, marcoDeTitulo, tituloPorId } from '../game/rangos';
 import type { FilaClasificacion } from '../tipos';
@@ -75,6 +76,7 @@ export function PantallaTabla({
     reglasDe,
     resumenes,
     cargarResumenes,
+    mascotasDe,
     decidirDesempate,
     copas,
     titulo: mioTitulo,
@@ -125,6 +127,7 @@ export function PantallaTabla({
   }
 
   const nombreDe = (id: string) => torneo.perfiles?.[id]?.nombre ?? 'Jugador';
+  const bichos = mascotasDe(torneo.id);
 
   /**
    * El título que se le pinta a una fila.
@@ -235,6 +238,17 @@ export function PantallaTabla({
                       <Texto style={estilos.nombre} numberOfLines={1}>
                         {fila.nombre}
                       </Texto>
+                      {bichos[fila.uid] && (
+                        <SpriteMascota
+                          especie={bichos[fila.uid].especie}
+                          estado="idle"
+                          lado={22}
+                          ritmo="lento"
+                          // Cada una en un fotograma: veinte bichos idénticos
+                          // moviéndose a la vez parecen un error de pintado.
+                          desfase={(fila.uid.charCodeAt(0) % 11) / 11}
+                        />
+                      )}
                       {fila.uid === uid && <Texto style={estilos.tu}>TÚ</Texto>}
                       <Copas copas={trofeosDe[fila.uid] ?? 0} />
                       {fila.uid === lider && reglas.penalizacionLider && (

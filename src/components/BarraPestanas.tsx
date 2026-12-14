@@ -4,7 +4,7 @@ import { CommonActions } from '@react-navigation/native';
 import type { BottomTabBarProps } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Texto } from './Texto';
-import { IconoCalendario, IconoJugar, IconoPersona, IconoTrofeo } from './Iconos';
+import { IconoCalendario, IconoHuella, IconoJugar, IconoPersona, IconoTrofeo } from './Iconos';
 import { fechaJuego } from '../game/fecha';
 import { faltaPorJugar } from '../game/pendientes';
 import { useApp } from '../estado/AppContext';
@@ -14,11 +14,12 @@ const ETIQUETA: Record<string, string> = {
   Jugar: 'Jugar',
   Tabla: 'Tabla',
   Jornadas: 'Jornadas',
+  Parque: 'Parque',
   Perfil: 'Perfil',
 };
 
 /**
- * Barra de la app: Jugar (la lista de torneos), Tabla, Jornadas y Perfil.
+ * Barra de la app: Jugar (la lista de torneos), Tabla, Jornadas, Parque y Perfil.
  *
  * El punto de Jugar cuenta los torneos en los que hoy todavía no se ha jugado.
  */
@@ -85,6 +86,7 @@ function icono(nombre: string, color: string) {
   if (nombre === 'Jugar') return <IconoJugar tamano={22} />;
   if (nombre === 'Tabla') return <IconoTrofeo color={color} />;
   if (nombre === 'Jornadas') return <IconoCalendario color={color} />;
+  if (nombre === 'Parque') return <IconoHuella color={color} />;
   return <IconoPersona color={color} />;
 }
 

@@ -121,3 +121,23 @@ export function IconoJugar({ tamano = 28 }: { tamano?: number }) {
     </Svg>
   );
 }
+
+/** La huella del parque: cuatro dedos y una almohadilla. */
+export function IconoHuella({ color, tamano = 22 }: Props) {
+  return (
+    <Svg width={tamano} height={tamano} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M12 13.2c2.5 0 4.4 1.9 4.4 3.9 0 1.5-1.1 2.6-2.6 2.6-.7 0-1.2-.2-1.8-.2s-1.1.2-1.8.2c-1.5 0-2.6-1.1-2.6-2.6 0-2 1.9-3.9 4.4-3.9Z"
+        stroke={color}
+        strokeWidth={1.7}
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M7.2 11.4c.9 0 1.5-1 1.3-2.2-.2-1.2-1-2.2-1.9-2.2s-1.5 1-1.3 2.2c.2 1.2 1 2.2 1.9 2.2ZM16.8 11.4c-.9 0-1.5-1-1.3-2.2.2-1.2 1-2.2 1.9-2.2s1.5 1 1.3 2.2c-.2 1.2-1 2.2-1.9 2.2ZM11 9.6c.9 0 1.6-1.1 1.4-2.4-.2-1.3-1-2.3-1.9-2.3s-1.6 1.1-1.4 2.4c.2 1.3 1 2.3 1.9 2.3Z"
+        stroke={color}
+        strokeWidth={1.7}
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}

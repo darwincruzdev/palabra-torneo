@@ -19,6 +19,8 @@ import { codigoDesdeUrl } from './src/game/invitacion';
 import { cargarCodigoPendiente, guardarCodigoPendiente } from './src/almacen/local';
 import { MAQUETA_ACTIVA } from './src/maqueta/datos';
 import { BarraPestanas } from './src/components/BarraPestanas';
+import { PantallaMascota } from './src/screens/PantallaMascota';
+import { PantallaParque } from './src/screens/PantallaParque';
 import { VistaTorneo } from './src/components/VistaTorneo';
 import { PantallaAcceso } from './src/screens/PantallaAcceso';
 import { PantallaBienvenida } from './src/screens/PantallaBienvenida';
@@ -46,6 +48,7 @@ export type RutasPestanas = {
   Jugar: NavigatorScreenParams<RutasJugar> | undefined;
   Tabla: undefined;
   Jornadas: undefined;
+  Parque: undefined;
   /** `abrirRangos` llega del aviso de copas: baja solo hasta las recompensas. */
   Perfil: { abrirRangos?: boolean } | undefined;
 };
@@ -55,6 +58,8 @@ export type RutasApp = {
   Ajustes: { torneoId: string };
   /** Sin torneo, se elige liga antes de entrar. */
   Logros: { torneoId?: string } | undefined;
+  /** Sin torneo, se elige liga antes de entrar, igual que los logros. */
+  Mascota: { torneoId?: string } | undefined;
   Normas: undefined;
   Arcade: undefined;
   Duelos: undefined;
@@ -83,11 +88,13 @@ const ENLACES: LinkingOptions<RutasApp> = {
           Jugar: { path: '', screens: { Lista: '', Partida: 'partida' } },
           Tabla: 'tabla',
           Jornadas: 'jornadas',
+          Parque: 'parque',
           Perfil: 'perfil',
         },
       },
       Ajustes: 'torneo/:torneoId/ajustes',
       Logros: 'logros',
+      Mascota: 'mascota',
       Normas: 'normas',
       Arcade: 'arcade',
       Duelos: 'duelos',
@@ -186,6 +193,8 @@ function Raiz() {
       else if (ver === 'jornadas') navegacion.navigate('Principal', { screen: 'Jornadas' });
       else if (ver === 'perfil') navegacion.navigate('Principal', { screen: 'Perfil' });
       else if (ver === 'ajustes') navegacion.navigate('Ajustes', { torneoId: 'familia-cruz' });
+      else if (ver === 'parque') navegacion.navigate('Principal', { screen: 'Parque' });
+      else if (ver === 'mascota') navegacion.navigate('Mascota', { torneoId: 'familia-cruz' });
       else if (ver === 'normas') navegacion.navigate('Normas');
       else if (ver === 'duelos') navegacion.navigate('Duelos');
       else if (ver === 'arcade') navegacion.navigate('Arcade');
@@ -316,6 +325,23 @@ function Raiz() {
                 )}
               </Pestanas.Screen>
 
+              <Pestanas.Screen name="Parque">
+                {({ navigation }) => (
+                  <VistaTorneo
+                    forzarId={vista.ver === 'parque' ? 'familia-cruz' : null}
+                    que="el parque"
+                  >
+                    {(torneoId, volver) => (
+                      <PantallaParque
+                        torneoId={torneoId}
+                        volver={volver}
+                        irAMiMascota={() => navigation.navigate('Mascota', { torneoId })}
+                      />
+                    )}
+                  </VistaTorneo>
+                )}
+              </Pestanas.Screen>
+
               <Pestanas.Screen name="Perfil">
                 {({ navigation, route }) => (
                   <PantallaPerfil
@@ -353,6 +379,23 @@ function Raiz() {
                 <PantallaLogros
                   torneoId={torneoId}
                   // Con una sola liga no hay selector al que volver: se sale.
+                  volver={volver ?? (() => navigation.goBack())}
+                />
+              )}
+            </VistaTorneo>
+          )}
+        </Pila.Screen>
+
+        <Pila.Screen name="Mascota" options={{ headerShown: false }}>
+          {({ navigation, route }) => (
+            <VistaTorneo
+              forzarId={route.params?.torneoId ?? null}
+              que="tu mascota"
+              salir={() => navigation.goBack()}
+            >
+              {(torneoId, volver) => (
+                <PantallaMascota
+                  torneoId={torneoId}
                   volver={volver ?? (() => navigation.goBack())}
                 />
               )}
