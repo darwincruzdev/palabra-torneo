@@ -1,0 +1,1290 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { AVATAR_POR_DEFECTO } from '../src/game/avatares';
+import { puntosDe } from '../src/game/evaluar';
+import { sumarDias } from '../src/game/fecha';
+import {
+  LOGROS,
+  MITICOS,
+  avisadosTrasVer,
+  claveDeMitico,
+  giroDelSpray,
+  indiceDeLiga,
+  logrosSinAvisar,
+  logrosVisiblesDe,
+  medirLiga,
+  medirLogros,
+  miticosSinAvisar,
+  pendientesPorCercania,
+  primerosMiticos,
+  resumenDeLogros,
+  sprayValido,
+  spraysDe,
+  type Medida,
+} from '../src/game/logros';
+import type { DiaTorneo, ReglasTorneo, ResultadoDia, Torneo } from '../src/tipos';
+
+/**
+ * El día en que se hacen las cuentas.
+ *
+ * Fijo, porque de él dependen qué meses están cerrados y por tanto los trofeos.
+ * Sin fijarlo, estos tests cambiarían de resultado cada mes que pasara.
+ */
+const HOY = '2026-08-15';
+
+/**
+ * Las faltas van apagadas en casi todos los casos a propósito.
+ *
+ * Con ellas, alguien que juega una jornada de un mes y se salta las otras
+ * treinta acaba con puntos negativos y no gana el mes, y entonces montar un
+ * trofeo para probar las copas exigiría rellenar meses enteros.
+ */
+const REGLAS: ReglasTorneo = {
+  penalizacionLider: true,
+  blueshells: true,
+  faltaPorNoJugar: false,
+  desempateManual: false,
+  sinVocalesAlAbrir: true,
+  ayudaAlUltimo: true,
+  ulti: true,
+};
+
+function liga(cambios: Partial<Torneo> = {}): Torneo {
+  return {
+    id: 't1',
+    nombre: 'Familia',
+    codigo: 'ABC123',
+    semilla: 'semilla-de-prueba',
+    propietario: 'ana',
+    miembros: ['ana', 'bea', 'caj'],
+    perfiles: {
+      ana: { nombre: 'Ana', avatar: AVATAR_POR_DEFECTO },
+      bea: { nombre: 'Bea', avatar: AVATAR_POR_DEFECTO },
+      caj: { nombre: 'Carlos', avatar: AVATAR_POR_DEFECTO },
+    },
+    reglas: REGLAS,
+    fechaInicio: '2026-01-01',
+    creado: 0,
+    ...cambios,
+  };
+}
+
+type Jugada = {
+  uid: string;
+  intentos?: number;
+  acertada?: boolean;
+  patron?: string;
+  hora?: number;
+  publicado?: number;
+};
+
+function res(jugada: Jugada): ResultadoDia {
+  const intentos = jugada.intentos ?? 3;
+  const acertada = jugada.acertada ?? true;
+  return {
+    uid: jugada.uid,
+    nombre: jugada.uid,
+    avatar: AVATAR_POR_DEFECTO,
+    intentos,
+    acertada,
+    puntos: puntosDe(intentos, acertada),
+    patron: jugada.patron ?? '',
+    ...(jugada.hora !== undefined ? { hora: jugada.hora } : {}),
+    ...(jugada.publicado !== undefined ? { publicado: jugada.publicado } : {}),
+  };
+}
+
+function dia(
+  fecha: string,
+  jugadas: Jugada[],
+  extra: Partial<DiaTorneo> = {}
+): DiaTorneo {
+  return {
+    fecha,
+    resultados: Object.fromEntries(jugadas.map((j) => [j.uid, res(j)])),
+    ...extra,
+  };
+}
+
+/** Días seguidos, con lo que juegue cada uno. */
+function seguidos(
+  desde: string,
+  cuantos: number,
+  jugadas: (n: number, fecha: string) => Jugada[]
+): DiaTorneo[] {
+  const dias: DiaTorneo[] = [];
+  for (let n = 0; n < cuantos; n += 1) {
+    const fecha = sumarDias(desde, n);
+    dias.push(dia(fecha, jugadas(n, fecha)));
+  }
+  return dias;
+}
+
+function medir(
+  dias: DiaTorneo[],
+  uid = 'ana',
+  torneo = liga(),
+  hoy = HOY
+): Map<string, Medida> {
+  return medirLogros(indiceDeLiga(torneo, dias, hoy), uid);
+}
+
+function tiene(
+  dias: DiaTorneo[],
+  id: string,
+  uid = 'ana',
+  torneo = liga(),
+  hoy = HOY
+): boolean {
+  return medir(dias, uid, torneo, hoy).get(id)?.desbloqueado === true;
+}
+
+function medida(dias: DiaTorneo[], id: string, uid = 'ana'): Medida {
+  const encontrada = medir(dias, uid).get(id);
+  assert.ok(encontrada, `no se ha medido ${id}`);
+  return encontrada;
+}
+
+/** Un mes entero que gana Ana, para fabricar copas. */
+function mesGanado(mes: string, uid = 'ana'): DiaTorneo {
+  return dia(`${mes}-05`, [{ uid, intentos: 1 }]);
+}
+
+/* ------------------------------------------------------------- básicos */
+
+describe('los sprays básicos', () => {
+  it('los tiene todo el mundo desde el primer día', () => {
+    const medido = medir([]);
+    for (const id of ['gg', 'ez', 'f']) {
+      assert.equal(medido.get(id)?.desbloqueado, true);
+    }
+  });
+
+  it('no traen fecha, porque no se consiguieron ningún día', () => {
+    assert.equal(medir([]).get('gg')?.fecha, null);
+  });
+
+  it('no cuentan para el recuento de logros', () => {
+    const resumen = resumenDeLogros(medir([]));
+    assert.equal(resumen.hechos, 0);
+    assert.equal(resumen.total, LOGROS.length - 3);
+  });
+});
+
+/* ---------------------------------------------------------- constancia */
+
+describe('constancia', () => {
+  it('novato: con la primera jornada, y antes no', () => {
+    assert.equal(tiene([dia('2026-02-01', [{ uid: 'ana' }])], 'novato'), true);
+    assert.equal(tiene([dia('2026-02-01', [{ uid: 'bea' }])], 'novato'), false);
+  });
+
+  it('novato: la fecha es la de su primera jornada, no la última', () => {
+    const dias = seguidos('2026-02-01', 5, () => [{ uid: 'ana' }]);
+    assert.equal(medida(dias, 'novato').fecha, '2026-02-01');
+  });
+
+  it('habitual: 30 jornadas sí, 29 no', () => {
+    const treinta = seguidos('2026-02-01', 30, () => [{ uid: 'ana' }]);
+    assert.equal(tiene(treinta, 'habitual'), true);
+    assert.equal(tiene(treinta.slice(0, 29), 'habitual'), false);
+  });
+
+  it('habitual: la fecha es el día en que llegó a 30', () => {
+    const dias = seguidos('2026-02-01', 40, () => [{ uid: 'ana' }]);
+    assert.equal(medida(dias, 'habitual').fecha, '2026-03-02');
+  });
+
+  it('veterano: 100 jornadas sí, 99 no', () => {
+    const cien = seguidos('2026-01-01', 100, () => [{ uid: 'ana' }]);
+    assert.equal(tiene(cien, 'veterano'), true);
+    assert.equal(tiene(cien.slice(0, 99), 'veterano'), false);
+  });
+
+  it('eterno: 365 jornadas sí, 364 no', () => {
+    const ano = seguidos('2026-01-01', 365, () => [{ uid: 'ana' }]);
+    assert.equal(tiene(ano, 'eterno'), true);
+    assert.equal(tiene(ano.slice(0, 364), 'eterno'), false);
+  });
+
+  it('las jornadas no tienen que ser seguidas para "de la casa"', () => {
+    const salteadas: DiaTorneo[] = [];
+    for (let n = 0; n < 30; n += 1) {
+      salteadas.push(dia(sumarDias('2026-02-01', n * 2), [{ uid: 'ana' }]));
+    }
+    assert.equal(tiene(salteadas, 'habitual'), true);
+    assert.equal(tiene(salteadas, 'racha7'), false);
+  });
+
+  it('racha7: siete seguidas sí, y con un hueco en medio no', () => {
+    assert.equal(
+      tiene(
+        seguidos('2026-02-01', 7, () => [{ uid: 'ana' }]),
+        'racha7'
+      ),
+      true
+    );
+    const conHueco = seguidos('2026-02-01', 8, () => [{ uid: 'ana' }]).filter(
+      (d) => d.fecha !== '2026-02-04'
+    );
+    assert.equal(tiene(conHueco, 'racha7'), false);
+  });
+
+  it('racha30: enseña la racha que lleva ahora, no los días sueltos', () => {
+    // Veintitrés seguidas que llegan hasta hoy.
+    const dias = seguidos(sumarDias(HOY, -22), 23, () => [{ uid: 'ana' }]);
+    const suya = medida(dias, 'racha30');
+    assert.equal(suya.desbloqueado, false);
+    assert.equal(suya.hechos, 23);
+    assert.equal(suya.meta, 30);
+  });
+
+  it('racha30: una racha vieja ya cortada no se enseña como progreso', () => {
+    const vieja = seguidos('2026-02-01', 23, () => [{ uid: 'ana' }]);
+    assert.equal(medida(vieja, 'racha30').hechos, 0);
+  });
+
+  it('madrugador: diez veces publicando el primero', () => {
+    const dias = seguidos('2026-02-01', 10, () => [
+      { uid: 'ana', publicado: 100 },
+      { uid: 'bea', publicado: 200 },
+    ]);
+    assert.equal(tiene(dias, 'madrugador'), true);
+    assert.equal(tiene(dias, 'madrugador', 'bea'), false);
+  });
+
+  it('madrugador: sin marca de tiempo no se lo lleva nadie', () => {
+    const dias = seguidos('2026-02-01', 20, () => [{ uid: 'ana' }, { uid: 'bea' }]);
+    assert.equal(tiene(dias, 'madrugador'), false);
+  });
+
+  it('madrugador: si a uno le falta la hora, esa jornada no cuenta', () => {
+    // Pasa con quien va con una versión vieja de la app: no se puede afirmar
+    // que otro fue el primero, así que la jornada se anula para este logro.
+    const dias = seguidos('2026-02-01', 15, () => [
+      { uid: 'ana', publicado: 100 },
+      { uid: 'bea' },
+    ]);
+    assert.equal(tiene(dias, 'madrugador'), false);
+  });
+
+  it('buho: diez jornadas a partir de las 23:00, y a las 22:00 no', () => {
+    const noctambulo = seguidos('2026-02-01', 10, () => [{ uid: 'ana', hora: 23 }]);
+    assert.equal(tiene(noctambulo, 'buho'), true);
+    const temprano = seguidos('2026-02-01', 20, () => [{ uid: 'ana', hora: 22 }]);
+    assert.equal(tiene(temprano, 'buho'), false);
+  });
+
+  it('buho: las jornadas viejas sin hora no cuentan', () => {
+    assert.equal(
+      tiene(
+        seguidos('2026-02-01', 20, () => [{ uid: 'ana' }]),
+        'buho'
+      ),
+      false
+    );
+  });
+
+  it('vuelta: siete días enteros fuera sí, seis no', () => {
+    const volvio = [
+      dia('2026-02-01', [{ uid: 'ana' }]),
+      dia('2026-02-09', [{ uid: 'ana' }]),
+    ];
+    assert.equal(tiene(volvio, 'vuelta'), true);
+    const nuncaSeFue = [
+      dia('2026-02-01', [{ uid: 'ana' }]),
+      dia('2026-02-08', [{ uid: 'ana' }]),
+    ];
+    assert.equal(tiene(nuncaSeFue, 'vuelta'), false);
+  });
+});
+
+/* ------------------------------------------------------------- hazañas */
+
+describe('hazañas en el tablero', () => {
+  it('primera: acertar en un intento, y en dos no', () => {
+    assert.equal(tiene([dia('2026-02-01', [{ uid: 'ana', intentos: 1 }])], 'primera'), true);
+    assert.equal(tiene([dia('2026-02-01', [{ uid: 'ana', intentos: 2 }])], 'primera'), false);
+  });
+
+  it('primera: fallar en el primer intento no cuenta', () => {
+    const fallada = [dia('2026-02-01', [{ uid: 'ana', intentos: 1, acertada: false }])];
+    assert.equal(tiene(fallada, 'primera'), false);
+  });
+
+  it('brujo: tres veces en dos intentos, con dos no', () => {
+    const tres = seguidos('2026-02-01', 3, () => [{ uid: 'ana', intentos: 2 }]);
+    assert.equal(tiene(tres, 'brujo'), true);
+    assert.equal(tiene(tres.slice(0, 2), 'brujo'), false);
+  });
+
+  it('cerebrito: diez veces en tres o menos; en cuatro no suma', () => {
+    const diez = seguidos('2026-02-01', 10, (n) => [
+      { uid: 'ana', intentos: (n % 3) + 1 },
+    ]);
+    assert.equal(tiene(diez, 'cerebrito'), true);
+    const enCuatro = seguidos('2026-02-01', 20, () => [{ uid: 'ana', intentos: 4 }]);
+    assert.equal(tiene(enCuatro, 'cerebrito'), false);
+  });
+
+  it('infarto: diez aciertos en el sexto; fallar en el sexto no cuenta', () => {
+    const diez = seguidos('2026-02-01', 10, () => [{ uid: 'ana', intentos: 6 }]);
+    assert.equal(tiene(diez, 'infarto'), true);
+    const fallados = seguidos('2026-02-01', 20, () => [
+      { uid: 'ana', intentos: 6, acertada: false },
+    ]);
+    assert.equal(tiene(fallados, 'infarto'), false);
+  });
+
+  it('remontada: primer intento todo gris y acierto en cuatro', () => {
+    const gris = [
+      dia('2026-02-01', [
+        { uid: 'ana', intentos: 4, patron: '⬛⬛⬛⬛⬛\n🟨⬛⬛⬛⬛\n🟩🟩⬛⬛🟨\n🟩🟩🟩🟩🟩' },
+      ]),
+    ];
+    assert.equal(tiene(gris, 'remontada'), true);
+  });
+
+  it('remontada: con una letra acertada de salida, no', () => {
+    const conPista = [
+      dia('2026-02-01', [
+        { uid: 'ana', intentos: 4, patron: '🟨⬛⬛⬛⬛\n🟨⬛⬛⬛⬛\n🟩🟩⬛⬛🟨\n🟩🟩🟩🟩🟩' },
+      ]),
+    ];
+    assert.equal(tiene(conPista, 'remontada'), false);
+  });
+
+  it('remontada: el gris viejo escrito en blanco también vale', () => {
+    // La cuadrícula se ha guardado con dos grises distintos. Dos partidas
+    // iguales no pueden dejar de serlo por el emoji que tocara ese día.
+    const blanco = [
+      dia('2026-02-01', [
+        { uid: 'ana', intentos: 3, patron: '⬜⬜⬜⬜⬜\n🟨⬛⬛⬛⬛\n🟩🟩🟩🟩🟩' },
+      ]),
+    ];
+    assert.equal(tiene(blanco, 'remontada'), true);
+  });
+
+  it('remontada: remontar pero acabar en cinco no cuenta', () => {
+    const tarde = [
+      dia('2026-02-01', [{ uid: 'ana', intentos: 5, patron: '⬛⬛⬛⬛⬛\n🟩🟩🟩🟩🟩' }]),
+    ];
+    assert.equal(tiene(tarde, 'remontada'), false);
+  });
+
+  it('unico: el único que acierta de tres que juegan', () => {
+    const solo = [
+      dia('2026-02-01', [
+        { uid: 'ana' },
+        { uid: 'bea', acertada: false, intentos: 6 },
+        { uid: 'caj', acertada: false, intentos: 6 },
+      ]),
+    ];
+    assert.equal(tiene(solo, 'unico'), true);
+  });
+
+  it('unico: si otro también acierta, no', () => {
+    const acompanado = [
+      dia('2026-02-01', [
+        { uid: 'ana' },
+        { uid: 'bea' },
+        { uid: 'caj', acertada: false, intentos: 6 },
+      ]),
+    ];
+    assert.equal(tiene(acompanado, 'unico'), false);
+  });
+
+  it('unico: jugando solo no sale gratis', () => {
+    assert.equal(tiene([dia('2026-02-01', [{ uid: 'ana' }])], 'unico'), false);
+    const dos = [
+      dia('2026-02-01', [{ uid: 'ana' }, { uid: 'bea', acertada: false, intentos: 6 }]),
+    ];
+    assert.equal(tiene(dos, 'unico'), false);
+  });
+
+  it('mejor: diez jornadas con el mejor resultado', () => {
+    const diez = seguidos('2026-02-01', 10, () => [
+      { uid: 'ana', intentos: 2 },
+      { uid: 'bea', intentos: 4 },
+      { uid: 'caj', intentos: 5 },
+    ]);
+    assert.equal(tiene(diez, 'mejor'), true);
+    assert.equal(tiene(diez, 'mejor', 'bea'), false);
+  });
+
+  it('mejor: empatados cuenta para todos los empatados', () => {
+    const diez = seguidos('2026-02-01', 10, () => [
+      { uid: 'ana', intentos: 2 },
+      { uid: 'bea', intentos: 2 },
+      { uid: 'caj', intentos: 5 },
+    ]);
+    assert.equal(tiene(diez, 'mejor'), true);
+    assert.equal(tiene(diez, 'mejor', 'bea'), true);
+    assert.equal(tiene(diez, 'mejor', 'caj'), false);
+  });
+
+  it('mejor: una jornada que no acierta nadie no tiene mejor resultado', () => {
+    const nadie = seguidos('2026-02-01', 20, () => [
+      { uid: 'ana', intentos: 6, acertada: false },
+      { uid: 'bea', intentos: 6, acertada: false },
+      { uid: 'caj', intentos: 6, acertada: false },
+    ]);
+    assert.equal(tiene(nadie, 'mejor'), false);
+  });
+
+  it('mejor: con menos de tres jugando tampoco', () => {
+    const dos = seguidos('2026-02-01', 20, () => [
+      { uid: 'ana', intentos: 1 },
+      { uid: 'bea', intentos: 5 },
+    ]);
+    assert.equal(tiene(dos, 'mejor'), false);
+  });
+
+  it('fallos: diez palabras falladas, y nueve no', () => {
+    const diez = seguidos('2026-02-01', 10, () => [
+      { uid: 'ana', intentos: 6, acertada: false },
+    ]);
+    assert.equal(tiene(diez, 'fallos'), true);
+    assert.equal(tiene(diez.slice(0, 9), 'fallos'), false);
+  });
+});
+
+/* -------------------------------------------------- rivalidad y caos */
+
+describe('rivalidad y caos', () => {
+  /** Una jornada con una concha que le cae a quien lidere. */
+  function conConcha(fecha: string, autor: string, extra: Partial<DiaTorneo> = {}) {
+    return dia(
+      fecha,
+      [{ uid: 'bea', intentos: 4 }],
+      {
+        blueshells: { [autor]: { palabra: 'cielo', lanzada: sumarDias(fecha, -1) } },
+        ...extra,
+      }
+    );
+  }
+
+  /** Bea lidera el mes porque es la única que puntúa el día anterior. */
+  function conLider(fecha: string): DiaTorneo {
+    return dia(sumarDias(fecha, -1), [{ uid: 'bea', intentos: 1 }]);
+  }
+
+  it('concha: cinco que le dan al líder', () => {
+    const dias: DiaTorneo[] = [];
+    for (let n = 0; n < 5; n += 1) {
+      const fecha = sumarDias('2026-02-02', n * 3);
+      dias.push(conLider(fecha), conConcha(fecha, 'ana'));
+    }
+    assert.equal(tiene(dias, 'concha'), true);
+    assert.equal(tiene(dias, 'concha', 'caj'), false);
+  });
+
+  it('concha: la que se pierde porque no hay líder claro no cuenta', () => {
+    // Un mes en el que no puntúa nadie no tiene líder, y la bala se pierde.
+    // Las jornadas van sin resultados a propósito: basta con que alguien sume
+    // un punto en el mes para que a partir de ahí haya a quién darle.
+    const dias: DiaTorneo[] = [];
+    for (let n = 0; n < 10; n += 1) {
+      const fecha = sumarDias('2026-02-02', n * 3);
+      dias.push(
+        dia(fecha, [], {
+          blueshells: { ana: { palabra: 'cielo', lanzada: sumarDias(fecha, -1) } },
+        })
+      );
+    }
+    assert.equal(tiene(dias, 'concha'), false);
+  });
+
+  it('concha: la que para un escudo no cuenta para quien la tiró', () => {
+    const dias: DiaTorneo[] = [];
+    for (let n = 0; n < 10; n += 1) {
+      const fecha = sumarDias('2026-02-02', n * 3);
+      dias.push(
+        conLider(fecha),
+        conConcha(fecha, 'ana', { protecciones: { bea: true } })
+      );
+    }
+    assert.equal(tiene(dias, 'concha'), false);
+  });
+
+  it('conchaSufrida: cinco comidas, y con escudo no se comen', () => {
+    const comidas: DiaTorneo[] = [];
+    const paradas: DiaTorneo[] = [];
+    for (let n = 0; n < 6; n += 1) {
+      const fecha = sumarDias('2026-02-02', n * 3);
+      comidas.push(conLider(fecha), conConcha(fecha, 'caj'));
+      paradas.push(
+        conLider(fecha),
+        conConcha(fecha, 'caj', { protecciones: { bea: true } })
+      );
+    }
+    assert.equal(tiene(comidas, 'conchaSufrida', 'bea'), true);
+    assert.equal(tiene(paradas, 'conchaSufrida', 'bea'), false);
+  });
+
+  it('ulti: la primera que lanza, y quien no lanza ninguna no', () => {
+    const conUlti = [
+      dia('2026-02-01', [{ uid: 'bea' }], {
+        ultis: { ana: { palabra: 'xilol', lanzada: '2026-02-01' } },
+      }),
+    ];
+    assert.equal(tiene(conUlti, 'ulti'), true);
+    assert.equal(tiene(conUlti, 'ulti', 'caj'), false);
+  });
+
+  it('ultiCruel: una ulti que no acierta nadie', () => {
+    const cruel = [
+      dia(
+        '2026-02-01',
+        [
+          { uid: 'bea', intentos: 6, acertada: false },
+          { uid: 'caj', intentos: 6, acertada: false },
+        ],
+        { ultis: { ana: { palabra: 'xilol', lanzada: '2026-02-01' } } }
+      ),
+    ];
+    assert.equal(tiene(cruel, 'ultiCruel'), true);
+  });
+
+  it('ultiCruel: si alguien la saca, no', () => {
+    const fallida = [
+      dia('2026-02-01', [{ uid: 'bea' }, { uid: 'caj', intentos: 6, acertada: false }], {
+        ultis: { ana: { palabra: 'xilol', lanzada: '2026-02-01' } },
+      }),
+    ];
+    assert.equal(tiene(fallida, 'ultiCruel'), false);
+  });
+
+  it('ultiCruel: que no la juegue nadie no es mérito', () => {
+    const sola = [
+      dia('2026-02-01', [{ uid: 'ana' }], {
+        ultis: { ana: { palabra: 'xilol', lanzada: '2026-02-01' } },
+      }),
+    ];
+    assert.equal(tiene(sola, 'ultiCruel'), false);
+  });
+
+  it('penalizado: cinco aciertos abriendo como líder', () => {
+    // Ana puntúa el día 1 y desde ahí lidera el mes en solitario.
+    const dias = [dia('2026-02-01', [{ uid: 'ana', intentos: 1 }])];
+    for (let n = 0; n < 5; n += 1) {
+      dias.push(dia(sumarDias('2026-02-02', n), [{ uid: 'ana', intentos: 3 }]));
+    }
+    assert.equal(tiene(dias, 'penalizado'), true);
+  });
+
+  it('penalizado: con la norma apagada no cuenta ninguna', () => {
+    const dias = [dia('2026-02-01', [{ uid: 'ana', intentos: 1 }])];
+    for (let n = 0; n < 10; n += 1) {
+      dias.push(dia(sumarDias('2026-02-02', n), [{ uid: 'ana', intentos: 3 }]));
+    }
+    const sinNorma = liga({ reglas: { ...REGLAS, penalizacionLider: false } });
+    assert.equal(tiene(dias, 'penalizado', 'ana', sinNorma), false);
+  });
+
+  it('lider: diez jornadas acabadas como líder, y el que va detrás no', () => {
+    const dias = seguidos('2026-02-01', 10, () => [
+      { uid: 'ana', intentos: 1 },
+      { uid: 'bea', intentos: 5 },
+      { uid: 'caj', intentos: 6, acertada: false },
+    ]);
+    assert.equal(tiene(dias, 'lider'), true);
+    assert.equal(tiene(dias, 'lider', 'bea'), false);
+  });
+});
+
+/* --------------------------------------------------------------- copas */
+
+describe('copas de la liga', () => {
+  const siete = [
+    '2026-01',
+    '2026-02',
+    '2026-03',
+    '2026-04',
+    '2026-05',
+    '2026-06',
+    '2026-07',
+  ].map((mes) => mesGanado(mes));
+
+  it('copa1 con una copa, y sin ninguna no', () => {
+    assert.equal(tiene([mesGanado('2026-02')], 'copa1'), true);
+    assert.equal(tiene([mesGanado('2026-02')], 'copa1', 'bea'), false);
+  });
+
+  it('copa3, copa5 y copa7 según cuántas lleve', () => {
+    assert.equal(tiene(siete.slice(0, 3), 'copa3'), true);
+    assert.equal(tiene(siete.slice(0, 2), 'copa3'), false);
+    assert.equal(tiene(siete.slice(0, 5), 'copa5'), true);
+    assert.equal(tiene(siete.slice(0, 4), 'copa5'), false);
+    assert.equal(tiene(siete, 'copa7'), true);
+    assert.equal(tiene(siete.slice(0, 6), 'copa7'), false);
+  });
+
+  it('la copa del mes en curso todavía no cuenta', () => {
+    const enCurso = [mesGanado('2026-08')];
+    assert.equal(tiene(enCurso, 'copa1'), false);
+  });
+
+  it('la fecha de la copa es el último día de ese mes', () => {
+    assert.equal(medida([mesGanado('2026-02')], 'copa1').fecha, '2026-02-28');
+  });
+
+  it('desempate: la copa que decide el fundador cuenta como duelo ganado', () => {
+    const torneo = liga({
+      reglas: { ...REGLAS, desempateManual: true },
+      desempates: { '2026-02': 'ana' },
+    });
+    const empate = [
+      dia('2026-02-05', [
+        { uid: 'ana', intentos: 1 },
+        { uid: 'bea', intentos: 1 },
+      ]),
+    ];
+    assert.equal(tiene(empate, 'desempate', 'ana', torneo), true);
+    assert.equal(tiene(empate, 'desempate', 'bea', torneo), false);
+    assert.equal(tiene(empate, 'copa1', 'ana', torneo), true);
+  });
+
+  it('desempate: una copa ganada sin empate no es un duelo', () => {
+    assert.equal(tiene([mesGanado('2026-02')], 'desempate'), false);
+  });
+
+  it('un empate pendiente de decidir no da copa a nadie', () => {
+    const torneo = liga({ reglas: { ...REGLAS, desempateManual: true } });
+    const empate = [
+      dia('2026-02-05', [
+        { uid: 'ana', intentos: 1 },
+        { uid: 'bea', intentos: 1 },
+      ]),
+    ];
+    assert.equal(tiene(empate, 'copa1', 'ana', torneo), false);
+  });
+});
+
+/* ------------------------------------------------------------ secretos */
+
+describe('secretos', () => {
+  const MISMA = '⬛🟨⬛⬛⬛\n🟩🟩⬛⬛🟨\n🟩🟩🟩🟩🟩';
+  const OTRA = '🟨⬛⬛⬛⬛\n🟩🟩⬛⬛🟨\n🟩🟩🟩🟩🟩';
+
+  it('telepatia: misma cuadrícula exacta que otro el mismo día', () => {
+    const iguales = [
+      dia('2026-02-01', [
+        { uid: 'ana', patron: MISMA },
+        { uid: 'bea', patron: MISMA },
+      ]),
+    ];
+    assert.equal(tiene(iguales, 'telepatia'), true);
+    assert.equal(tiene(iguales, 'telepatia', 'bea'), true);
+  });
+
+  it('telepatia: si cambia una sola casilla, no', () => {
+    const distintas = [
+      dia('2026-02-01', [
+        { uid: 'ana', patron: MISMA },
+        { uid: 'bea', patron: OTRA },
+      ]),
+    ];
+    assert.equal(tiene(distintas, 'telepatia'), false);
+  });
+
+  it('telepatia: los resultados viejos sin cuadrícula no coinciden entre sí', () => {
+    const vacias = [dia('2026-02-01', [{ uid: 'ana' }, { uid: 'bea' }])];
+    assert.equal(tiene(vacias, 'telepatia'), false);
+  });
+
+  it('dejavu: misma cuadrícula que uno mismo el día anterior', () => {
+    const repetida = [
+      dia('2026-02-01', [{ uid: 'ana', patron: MISMA }]),
+      dia('2026-02-02', [{ uid: 'ana', patron: MISMA }]),
+    ];
+    assert.equal(tiene(repetida, 'dejavu'), true);
+  });
+
+  it('dejavu: con un día de por medio ya no es el día anterior', () => {
+    const salteada = [
+      dia('2026-02-01', [{ uid: 'ana', patron: MISMA }]),
+      dia('2026-02-03', [{ uid: 'ana', patron: MISMA }]),
+    ];
+    assert.equal(tiene(salteada, 'dejavu'), false);
+  });
+
+  it('pi: acertar en tres un día 14, y el 15 no', () => {
+    assert.equal(
+      tiene([dia('2026-02-14', [{ uid: 'ana', intentos: 3 }])], 'pi'),
+      true
+    );
+    assert.equal(
+      tiene([dia('2026-02-15', [{ uid: 'ana', intentos: 3 }])], 'pi'),
+      false
+    );
+    assert.equal(
+      tiene([dia('2026-02-14', [{ uid: 'ana', intentos: 4 }])], 'pi'),
+      false
+    );
+  });
+
+  it('los secretos salen marcados como tales en el catálogo', () => {
+    for (const id of ['telepatia', 'dejavu', 'pi', 'coleccionista']) {
+      assert.equal(LOGROS.find((l) => l.id === id)?.secreto, true, id);
+    }
+  });
+
+  it('todos los secretos traen pista', () => {
+    for (const logro of LOGROS.filter((l) => l.secreto)) {
+      assert.ok(logro.pista, `${logro.id} no tiene pista`);
+    }
+  });
+});
+
+/* ------------------------------------------------------------- míticos */
+
+/**
+ * Cien jornadas seguidas ganadas en tres intentos, desde el 1 de enero.
+ *
+ * Da los tres míticos de una vez: enero, febrero y marzo salen perfectos, la
+ * racha llega justo a cien y los cuatro meses dan copa.
+ */
+function cienSeguidas(uid = 'ana'): DiaTorneo[] {
+  return seguidos('2026-01-01', 100, () => [{ uid, intentos: 3 }]);
+}
+
+describe('logros míticos', () => {
+  it('mesPerfecto: un mes natural entero en tres o menos', () => {
+    const marzo = seguidos('2026-03-01', 31, () => [{ uid: 'ana', intentos: 2 }]);
+    assert.equal(tiene(marzo, 'mesPerfecto'), true);
+  });
+
+  it('mesPerfecto: falla por un solo día sin jugar', () => {
+    const marzo = seguidos('2026-03-01', 31, () => [{ uid: 'ana', intentos: 2 }]).filter(
+      (d) => d.fecha !== '2026-03-15'
+    );
+    assert.equal(tiene(marzo, 'mesPerfecto'), false);
+  });
+
+  it('mesPerfecto: falla por una sola palabra en cuatro intentos', () => {
+    const marzo = seguidos('2026-03-01', 31, (n) => [
+      { uid: 'ana', intentos: n === 20 ? 4 : 2 },
+    ]);
+    assert.equal(tiene(marzo, 'mesPerfecto'), false);
+  });
+
+  it('mesPerfecto: un día que no jugó nadie también lo rompe', () => {
+    // Ese día no deja documento, y es justo el que hay que exigir: si se
+    // miraran sólo los documentos, saltárselo saldría gratis.
+    const marzo = seguidos('2026-03-01', 31, () => [{ uid: 'ana', intentos: 2 }]);
+    marzo.splice(14, 1);
+    assert.equal(tiene(marzo, 'mesPerfecto'), false);
+  });
+
+  it('mesPerfecto: el mes en curso no cuenta aunque vaya perfecto', () => {
+    const agosto = seguidos('2026-08-01', 15, () => [{ uid: 'ana', intentos: 2 }]);
+    assert.equal(tiene(agosto, 'mesPerfecto'), false);
+  });
+
+  it('centenario: cien seguidas ganadas, y noventa y nueve no', () => {
+    assert.equal(tiene(cienSeguidas(), 'centenario'), true);
+    assert.equal(tiene(cienSeguidas().slice(0, 99), 'centenario'), false);
+  });
+
+  it('centenario: un solo fallo por el medio lo rompe', () => {
+    const conFallo = seguidos('2026-01-01', 100, (n) =>
+      n === 50
+        ? [{ uid: 'ana', intentos: 6, acertada: false }]
+        : [{ uid: 'ana', intentos: 3 }]
+    );
+    assert.equal(tiene(conFallo, 'centenario'), false);
+  });
+
+  it('centenario: un solo día sin jugar lo rompe', () => {
+    const conHueco = cienSeguidas().filter((d) => d.fecha !== '2026-02-20');
+    assert.equal(tiene(conHueco, 'centenario'), false);
+  });
+
+  it('dinastia: tres meses seguidos de copa, y dos no', () => {
+    const tres = [mesGanado('2026-02'), mesGanado('2026-03'), mesGanado('2026-04')];
+    assert.equal(tiene(tres, 'dinastia'), true);
+    assert.equal(tiene(tres.slice(0, 2), 'dinastia'), false);
+  });
+
+  it('dinastia: tres copas salteadas no son una dinastía', () => {
+    const salteadas = [mesGanado('2026-02'), mesGanado('2026-04'), mesGanado('2026-06')];
+    const suya = medida(salteadas, 'dinastia');
+    assert.equal(suya.desbloqueado, false);
+    assert.equal(suya.hechos, 1);
+    assert.equal(suya.meta, 3);
+  });
+
+  it('dinastia: una copa decidida a mano no vale para la dinastía', () => {
+    const torneo = liga({
+      reglas: { ...REGLAS, desempateManual: true },
+      desempates: { '2026-03': 'ana' },
+    });
+    const tres = [
+      mesGanado('2026-02'),
+      dia('2026-03-05', [
+        { uid: 'ana', intentos: 1 },
+        { uid: 'bea', intentos: 1 },
+      ]),
+      mesGanado('2026-04'),
+    ];
+    assert.equal(tiene(tres, 'copa3', 'ana', torneo), true);
+    assert.equal(tiene(tres, 'dinastia', 'ana', torneo), false);
+  });
+
+  it('inmortal: con los tres míticos', () => {
+    const medido = medir(cienSeguidas());
+    for (const id of MITICOS) {
+      assert.equal(medido.get(id)?.desbloqueado, true, id);
+    }
+    assert.equal(medido.get('inmortal')?.desbloqueado, true);
+  });
+
+  it('inmortal: con dos de tres, no', () => {
+    // Un mes perfecto y una dinastía, pero sin los cien seguidos.
+    const dias = [
+      ...seguidos('2026-03-01', 31, () => [{ uid: 'ana', intentos: 2 }]),
+      mesGanado('2026-04'),
+      mesGanado('2026-05'),
+    ];
+    const medido = medir(dias);
+    assert.equal(medido.get('mesPerfecto')?.desbloqueado, true);
+    assert.equal(medido.get('dinastia')?.desbloqueado, true);
+    assert.equal(medido.get('centenario')?.desbloqueado, false);
+    assert.equal(medido.get('inmortal')?.desbloqueado, false);
+  });
+
+  it('inmortal: la fecha es la del último de los tres', () => {
+    const medido = medir(cienSeguidas());
+    const fechas = MITICOS.map((id) => medido.get(id)?.fecha as string);
+    assert.equal(medido.get('inmortal')?.fecha, fechas.sort().pop());
+  });
+});
+
+/* --------------------------------------------------- el #1 de cada liga */
+
+describe('el primero de la liga en cada mítico', () => {
+  /** Un mes perfecto para quien se le diga, con la hora que se le diga. */
+  function marzoPerfecto(jugadas: (fecha: string) => Jugada[]): DiaTorneo[] {
+    return seguidos('2026-03-01', 31, (_n, fecha) => jugadas(fecha));
+  }
+
+  it('lo tiene quien llegó antes por fecha', () => {
+    const dias = [
+      ...seguidos('2026-02-01', 28, () => [{ uid: 'ana', intentos: 2 }]),
+      ...marzoPerfecto(() => [
+        { uid: 'ana', intentos: 2 },
+        { uid: 'bea', intentos: 2 },
+      ]),
+    ];
+    const indice = indiceDeLiga(liga(), dias, HOY);
+    const primeros = primerosMiticos(indice, medirLiga(indice));
+    const perfecto = primeros.find((p) => p.logro === 'mesPerfecto');
+    assert.deepEqual(perfecto?.uids, ['ana']);
+    assert.equal(perfecto?.fecha, '2026-02-28');
+  });
+
+  it('empate el mismo día y sin hora: se comparte', () => {
+    const dias = marzoPerfecto(() => [
+      { uid: 'ana', intentos: 2 },
+      { uid: 'bea', intentos: 2 },
+    ]);
+    const indice = indiceDeLiga(liga(), dias, HOY);
+    const primeros = primerosMiticos(indice, medirLiga(indice));
+    const perfecto = primeros.find((p) => p.logro === 'mesPerfecto');
+    assert.deepEqual(perfecto?.uids.sort(), ['ana', 'bea']);
+  });
+
+  it('empate el mismo día y con hora: gana quien terminó antes', () => {
+    const dias = marzoPerfecto((fecha) => [
+      { uid: 'ana', intentos: 2, publicado: fecha === '2026-03-31' ? 500 : 100 },
+      { uid: 'bea', intentos: 2, publicado: fecha === '2026-03-31' ? 200 : 100 },
+    ]);
+    const indice = indiceDeLiga(liga(), dias, HOY);
+    const primeros = primerosMiticos(indice, medirLiga(indice));
+    assert.deepEqual(
+      primeros.find((p) => p.logro === 'mesPerfecto')?.uids,
+      ['bea']
+    );
+  });
+
+  it('nadie lo tiene: no sale en el salón de la fama', () => {
+    const indice = indiceDeLiga(liga(), [dia('2026-02-01', [{ uid: 'ana' }])], HOY);
+    assert.deepEqual(primerosMiticos(indice, medirLiga(indice)), []);
+  });
+});
+
+/* ------------------------------------------------- retroactividad y ligas */
+
+describe('retroactividad', () => {
+  it('el historial viejo cuenta entero, con la fecha real', () => {
+    // Treinta jornadas de hace medio año: al abrir la versión nueva ya las
+    // tiene, y con el día en que las cumplió, no con el de hoy.
+    const viejas = seguidos('2026-02-01', 30, () => [{ uid: 'ana', intentos: 2 }]);
+    const suya = medida(viejas, 'habitual');
+    assert.equal(suya.desbloqueado, true);
+    assert.equal(suya.fecha, '2026-03-02');
+  });
+
+  it('lo anterior a la fundación de la liga no cuenta', () => {
+    // Es la misma frontera que usan la tabla y los trofeos: reiniciar la
+    // competición reinicia también los logros.
+    const dias = seguidos('2026-01-01', 40, () => [{ uid: 'ana' }]);
+    const reiniciada = liga({ fechaInicio: '2026-02-01' });
+    assert.equal(tiene(dias, 'habitual'), true);
+    assert.equal(tiene(dias, 'habitual', 'ana', reiniciada), false);
+  });
+});
+
+describe('cada liga va por su cuenta', () => {
+  it('lo desbloqueado en una no vale en la otra', () => {
+    const treinta = seguidos('2026-02-01', 30, () => [{ uid: 'ana' }]);
+    const otra = liga({ id: 't2', nombre: 'Trabajo' });
+
+    assert.equal(tiene(treinta, 'habitual'), true);
+    // La otra liga tiene su propio historial, y está vacío.
+    assert.equal(tiene([], 'habitual', 'ana', otra), false);
+  });
+});
+
+/* -------------------------------------------------------------- sprays */
+
+describe('qué spray se pinta', () => {
+  const treinta = seguidos('2026-02-01', 30, () => [{ uid: 'ana' }]);
+
+  it('uno desbloqueado se pinta', () => {
+    assert.equal(sprayValido(medir(treinta), 'habitual')?.id, 'habitual');
+  });
+
+  it('un básico se pinta siempre', () => {
+    assert.equal(sprayValido(medir([]), 'gg')?.id, 'gg');
+  });
+
+  it('uno que no le corresponde no se pinta', () => {
+    assert.equal(sprayValido(medir(treinta), 'eterno'), null);
+  });
+
+  it('un resultado viejo sin spray no pinta nada', () => {
+    assert.equal(sprayValido(medir(treinta), undefined), null);
+    assert.equal(sprayValido(medir(treinta), null), null);
+  });
+
+  it('un id inventado no pinta nada', () => {
+    assert.equal(sprayValido(medir(treinta), 'spray-que-no-existe'), null);
+  });
+
+  it('la colección son los básicos más lo ganado', () => {
+    const sprays = spraysDe(medir(treinta));
+    assert.ok(sprays.includes('gg'));
+    assert.ok(sprays.includes('novato'));
+    assert.ok(sprays.includes('habitual'));
+    assert.ok(!sprays.includes('eterno'));
+  });
+});
+
+/* ----------------------------------------------------- pantalla de logros */
+
+describe('lo que se enseña en la pantalla', () => {
+  const treinta = seguidos('2026-02-01', 30, () => [{ uid: 'ana', intentos: 2 }]);
+
+  it('el resumen cuenta los conseguidos sobre el total', () => {
+    const resumen = resumenDeLogros(medir(treinta));
+    assert.ok(resumen.hechos > 0);
+    assert.equal(resumen.total, LOGROS.length - 3);
+    assert.ok(resumen.hechos < resumen.total);
+  });
+
+  it('el resumen dice cuál fue el último', () => {
+    const resumen = resumenDeLogros(medir(treinta));
+    assert.ok(resumen.ultimo);
+    // Ninguno posterior puede tener fecha más reciente.
+    for (const logro of logrosVisiblesDe(medir(treinta))) {
+      const fecha = medir(treinta).get(logro.id)?.fecha;
+      if (fecha) assert.ok(fecha <= (resumen.ultimo as { fecha: string }).fecha);
+    }
+  });
+
+  it('los pendientes salen del más cerca al más lejos', () => {
+    const medido = medir(treinta);
+    const pendientes = pendientesPorCercania(medido);
+    const visibles = pendientes.filter((l) => !l.secreto);
+    for (let n = 1; n < visibles.length; n += 1) {
+      const antes = medido.get(visibles[n - 1].id) as Medida;
+      const despues = medido.get(visibles[n].id) as Medida;
+      assert.ok(
+        antes.hechos / antes.meta >= despues.hechos / despues.meta,
+        `${visibles[n - 1].id} debería ir antes que ${visibles[n].id}`
+      );
+    }
+  });
+
+  it('los secretos pendientes van los últimos', () => {
+    const pendientes = pendientesPorCercania(medir(treinta));
+    const primerSecreto = pendientes.findIndex((l) => l.secreto);
+    if (primerSecreto >= 0) {
+      assert.ok(pendientes.slice(primerSecreto).every((l) => l.secreto));
+    }
+  });
+
+  it('ningún pendiente está desbloqueado', () => {
+    const medido = medir(treinta);
+    for (const logro of pendientesPorCercania(medido)) {
+      assert.equal(medido.get(logro.id)?.desbloqueado, false, logro.id);
+    }
+  });
+
+  it('de otro jugador sólo se ven los conseguidos', () => {
+    const medido = medir(treinta);
+    const visibles = logrosVisiblesDe(medido);
+    for (const logro of visibles) {
+      assert.equal(medido.get(logro.id)?.desbloqueado, true, logro.id);
+    }
+    // Ni pendientes ni básicos.
+    assert.ok(!visibles.some((l) => l.categoria === 'basico'));
+    const pendientes = new Set(pendientesPorCercania(medido).map((l) => l.id));
+    assert.ok(!visibles.some((l) => pendientes.has(l.id)));
+  });
+
+  it('de otro jugador no se ve ningún secreto que no tenga', () => {
+    const medido = medir(treinta);
+    const secretosVisibles = logrosVisiblesDe(medido).filter((l) => l.secreto);
+    for (const logro of secretosVisibles) {
+      assert.equal(medido.get(logro.id)?.desbloqueado, true);
+    }
+  });
+
+  it('el progreso parcial se enseña con su meta', () => {
+    const suya = medida(treinta, 'veterano');
+    assert.equal(suya.desbloqueado, false);
+    assert.equal(suya.hechos, 30);
+    assert.equal(suya.meta, 100);
+  });
+
+  it('el progreso nunca se pasa de la meta', () => {
+    const muchas = seguidos('2026-01-01', 200, () => [{ uid: 'ana', intentos: 2 }]);
+    const medido = medir(muchas);
+    for (const logro of LOGROS) {
+      const suya = medido.get(logro.id) as Medida;
+      assert.ok(suya.hechos <= suya.meta, `${logro.id}: ${suya.hechos}/${suya.meta}`);
+    }
+  });
+});
+
+/* ------------------------------------------------------- coleccionista */
+
+describe('coleccionista', () => {
+  /**
+   * Los ids que cuentan para la colección, en el orden del catálogo.
+   *
+   * Reunir veinte logros de verdad pide un historial de años, así que el
+   * desbloqueo se prueba contra lo ya medido, que es justo lo que mira: es la
+   * única función del catálogo que depende de las otras.
+   */
+  const contables = LOGROS.filter(
+    (l) => l.categoria !== 'basico' && l.id !== 'coleccionista' && l.id !== 'inmortal'
+  ).map((l) => l.id);
+
+  function medidoFalso(cuantos: number): Map<string, Medida> {
+    return new Map(
+      contables.slice(0, cuantos).map((id, n) => [
+        id,
+        {
+          hechos: 1,
+          meta: 1,
+          desbloqueado: true,
+          fecha: sumarDias('2026-01-01', n),
+        },
+      ])
+    );
+  }
+
+  const coleccionista = LOGROS.find((l) => l.id === 'coleccionista');
+
+  it('con veinte se desbloquea, y con diecinueve no', () => {
+    assert.ok(coleccionista?.cuando);
+    const indice = indiceDeLiga(liga(), [], HOY);
+    const veinte = coleccionista.cuando(indice, 'ana', medidoFalso(20));
+    const diecinueve = coleccionista.cuando(indice, 'ana', medidoFalso(19));
+    assert.equal(veinte.length, 20);
+    assert.equal(diecinueve.length, 19);
+  });
+
+  it('la fecha es la del vigésimo, no la del último que consiguiera', () => {
+    assert.ok(coleccionista?.cuando);
+    const indice = indiceDeLiga(liga(), [], HOY);
+    const fechas = coleccionista.cuando(indice, 'ana', medidoFalso(25));
+    // Las fechas falsas van una por día desde el 1 de enero.
+    assert.equal(fechas[19], '2026-01-20');
+  });
+
+  it('cuenta los sprays ganados, sin los básicos ni él mismo', () => {
+    const medido = medir(cienSeguidas());
+    const ganados = LOGROS.filter(
+      (l) =>
+        l.categoria !== 'basico' &&
+        l.id !== 'coleccionista' &&
+        l.id !== 'inmortal' &&
+        medido.get(l.id)?.desbloqueado
+    ).length;
+    assert.equal(medido.get('coleccionista')?.desbloqueado, ganados >= 20);
+  });
+
+  it('con pocos logros va a medias y dice cuántos lleva', () => {
+    const medido = medir(seguidos('2026-02-01', 30, () => [{ uid: 'ana', intentos: 2 }]));
+    const suya = medido.get('coleccionista') as Medida;
+    const ganados = LOGROS.filter(
+      (l) =>
+        l.categoria !== 'basico' &&
+        l.id !== 'coleccionista' &&
+        l.id !== 'inmortal' &&
+        medido.get(l.id)?.desbloqueado
+    ).length;
+    assert.equal(suya.desbloqueado, false);
+    assert.equal(suya.hechos, ganados);
+    assert.equal(suya.meta, 20);
+  });
+});
+
+/* -------------------------------------------------------------- avisos */
+
+describe('avisos', () => {
+  const treinta = seguidos('2026-02-01', 30, () => [{ uid: 'ana', intentos: 2 }]);
+
+  it('al estrenar, se cuenta de una vez todo lo que ya tenía', () => {
+    const medido = medir(treinta);
+    const nuevos = logrosSinAvisar(medido, []);
+    assert.ok(nuevos.length > 0);
+    assert.ok(nuevos.some((l) => l.id === 'habitual'));
+    // Los básicos no se "desbloquean", así que no se avisan.
+    assert.ok(!nuevos.some((l) => l.categoria === 'basico'));
+  });
+
+  it('después de verlo no se repite', () => {
+    const medido = medir(treinta);
+    const avisados = avisadosTrasVer([], medido);
+    assert.deepEqual(logrosSinAvisar(medido, avisados), []);
+  });
+
+  it('un logro nuevo avisa, y sólo él', () => {
+    const medido = medir(treinta);
+    const avisados = avisadosTrasVer([], medido);
+
+    const masLargo = seguidos('2026-02-01', 100, () => [{ uid: 'ana', intentos: 2 }]);
+    const nuevos = logrosSinAvisar(medir(masLargo), avisados);
+    assert.ok(nuevos.some((l) => l.id === 'veterano'));
+    assert.ok(!nuevos.some((l) => l.id === 'habitual'));
+  });
+
+  it('si no desbloquea nada, no sale aviso', () => {
+    const medido = medir(treinta);
+    const avisados = avisadosTrasVer([], medido);
+    // Un día más que no desbloquea nada nuevo.
+    const unoMas = [...treinta, dia('2026-03-03', [{ uid: 'ana', intentos: 2 }])];
+    assert.deepEqual(logrosSinAvisar(medir(unoMas), avisados), []);
+  });
+
+  it('lo avisado nunca se encoge, aunque el logro se pierda', () => {
+    const medido = medir(treinta);
+    const avisados = avisadosTrasVer([], medido);
+    // Una jornada corregida que deja la liga en nada: lo avisado sigue ahí, y
+    // por eso recuperarlo no vuelve a avisar.
+    const encogido = avisadosTrasVer(avisados, medir([]));
+    assert.deepEqual(encogido, avisados);
+  });
+
+  it('los míticos avisan al resto de la liga, pero no a quien los logra', () => {
+    const dias = cienSeguidas('bea');
+    const indice = indiceDeLiga(liga(), dias, HOY);
+    const porJugador = medirLiga(indice);
+
+    const paraAna = miticosSinAvisar(porJugador, [], 'ana');
+    assert.ok(paraAna.length > 0);
+    assert.ok(paraAna.every((aviso) => aviso.uid === 'bea'));
+
+    const paraBea = miticosSinAvisar(porJugador, [], 'bea');
+    assert.deepEqual(paraBea, []);
+  });
+
+  it('un mítico ajeno ya avisado no se repite', () => {
+    const dias = cienSeguidas('bea');
+    const indice = indiceDeLiga(liga(), dias, HOY);
+    const porJugador = medirLiga(indice);
+
+    const avisados = miticosSinAvisar(porJugador, [], 'ana').map((aviso) =>
+      claveDeMitico(aviso.uid, aviso.logro)
+    );
+    assert.deepEqual(miticosSinAvisar(porJugador, avisados, 'ana'), []);
+  });
+});
+
+/* -------------------------------------------------------- el catálogo */
+
+describe('el catálogo', () => {
+  it('son 39 sprays: 3 básicos y 36 por ganar', () => {
+    assert.equal(LOGROS.length, 39);
+    assert.equal(LOGROS.filter((l) => l.categoria === 'basico').length, 3);
+  });
+
+  it('no hay dos con el mismo id', () => {
+    assert.equal(new Set(LOGROS.map((l) => l.id)).size, LOGROS.length);
+  });
+
+  it('todos tienen emoji, texto y descripción', () => {
+    for (const logro of LOGROS) {
+      assert.ok(logro.emoji, logro.id);
+      assert.ok(logro.texto, logro.id);
+      assert.ok(logro.descripcion, logro.id);
+    }
+  });
+
+  it('sólo los básicos no tienen nada que cumplir', () => {
+    for (const logro of LOGROS) {
+      assert.equal(!logro.cuando, logro.categoria === 'basico', logro.id);
+    }
+  });
+
+  it('los compuestos van detrás de lo que miran', () => {
+    // Recorren el catálogo en orden, así que subirlos de sitio los dejaría
+    // contando de menos sin que ningún otro test se enterase.
+    const sitio = (id: string) => LOGROS.findIndex((l) => l.id === id);
+    const dependientes = LOGROS.filter(
+      (l) => l.categoria !== 'basico' && l.id !== 'coleccionista' && l.id !== 'inmortal'
+    );
+    for (const logro of dependientes) {
+      assert.ok(sitio('coleccionista') > sitio(logro.id), logro.id);
+    }
+    for (const id of MITICOS) {
+      assert.ok(sitio('inmortal') > sitio(id), id);
+    }
+  });
+
+  it('los tres míticos son los que dicen serlo', () => {
+    const miticos = LOGROS.filter((l) => l.rareza === 'mitico').map((l) => l.id);
+    assert.deepEqual(miticos.sort(), ['centenario', 'dinastia', 'inmortal', 'mesPerfecto']);
+  });
+
+  it('sólo los dos que no se pueden calcular hacia atrás van marcados', () => {
+    const desdeElParche = LOGROS.filter((l) => l.desdeElParche).map((l) => l.id);
+    assert.deepEqual(desdeElParche.sort(), ['buho', 'madrugador']);
+  });
+});
+
+/* ------------------------------------------------------------ pegatina */
+
+describe('el giro de la pegatina', () => {
+  it('se queda entre -8 y 8 grados', () => {
+    for (let n = 0; n < 200; n += 1) {
+      const giro = giroDelSpray(`jugador${n}`, sumarDias('2026-01-01', n));
+      assert.ok(giro >= -8 && giro <= 8, `${giro}`);
+    }
+  });
+
+  it('es siempre el mismo para la misma persona y día', () => {
+    assert.equal(giroDelSpray('ana', '2026-02-01'), giroDelSpray('ana', '2026-02-01'));
+  });
+
+  it('cambia de un día a otro y de una persona a otra', () => {
+    assert.notEqual(giroDelSpray('ana', '2026-02-01'), giroDelSpray('ana', '2026-02-02'));
+    assert.notEqual(giroDelSpray('ana', '2026-02-01'), giroDelSpray('bea', '2026-02-01'));
+  });
+});

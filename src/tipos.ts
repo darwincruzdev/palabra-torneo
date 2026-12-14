@@ -29,6 +29,30 @@ export type ResultadoDia = {
   puntos: number;
   /** Cuadrícula de emojis, para enseñarla sin destripar la palabra. */
   patron: string;
+  /**
+   * Cuándo se publicó, en milisegundos y **con la hora del servidor**.
+   *
+   * Es la única marca de tiempo del juego y por eso no la pone el móvil: la
+   * regla de Firestore exige que valga exactamente `request.time`, así que
+   * adelantar el reloj del teléfono no sirve de nada. Con ella se sabe quién
+   * terminó antes una jornada, que es lo que decide "el primero" y el #1 de los
+   * logros míticos.
+   *
+   * Opcional: las jornadas anteriores al parche no la traen, y lo que dependa
+   * de ella empieza a contar desde ahí.
+   */
+  publicado?: number;
+  /**
+   * La hora local de quien jugó, de 0 a 23.
+   *
+   * Ésta sí la pone el móvil, porque el servidor va en UTC y aquí somos UTC+1 o
+   * UTC+2 según el mes: la hora de verdad sólo la sabe el aparato. Se puede
+   * falsear cambiando el reloj, y se asume: lo único que se gana con eso es un
+   * spray común.
+   *
+   * Opcional, por lo mismo que `publicado`.
+   */
+  hora?: number;
 };
 
 /**
@@ -66,6 +90,20 @@ export type DiaTorneo = {
   protecciones?: Record<string, true>;
   /** uid del que la gasta -> la palabra que le pone al resto ese día. */
   ultis?: Record<string, Ulti>;
+  /**
+   * uid -> el id del spray que lleva puesto ese día.
+   *
+   * Va en su propio mapa y no dentro del resultado a propósito. El resultado se
+   * escribe una vez y no se toca más —es lo que impide repetir la jornada desde
+   * otro aparato hasta que salga bien—, y el spray tiene que poder cambiarse
+   * mientras dure el día. Aquí se cambia las veces que haga falta sin rozar la
+   * puntuación.
+   *
+   * Que el jugador tenga ese spray desbloqueado no lo puede comprobar el
+   * servidor: haría falta recorrer el historial entero de la liga. Se comprueba
+   * al pintarlo, igual que los títulos.
+   */
+  sprays?: Record<string, string>;
 };
 
 /**
