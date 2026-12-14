@@ -6,6 +6,7 @@ import * as Linking from 'expo-linking';
 import {
   DarkTheme,
   NavigationContainer,
+  type LinkingOptions,
   NavigatorScreenParams,
   createNavigationContainerRef,
 } from '@react-navigation/native';
@@ -58,6 +59,41 @@ export type RutasApp = {
   Arcade: undefined;
   Duelos: undefined;
   Duelo: { dueloId: string };
+};
+
+/**
+ * Las direcciones de cada pantalla.
+ *
+ * Sin esto, en la web el botón atrás del navegador se salía de la app en vez de
+ * retroceder una pantalla, porque la navegación no tocaba el historial. En el
+ * móvil el botón atrás de Android ya funcionaba solo.
+ *
+ * El enlace de invitación no entra aquí: va a `/unirse.html`, que es una página
+ * estática aparte y la sirve el hosting, no la app. El código llega por la
+ * query (`?t=`), que se lee al arrancar y se guarda, así que sigue valiendo
+ * aunque la dirección cambie al navegar.
+ */
+const ENLACES: LinkingOptions<RutasApp> = {
+  prefixes: [Linking.createURL('/')],
+  config: {
+    screens: {
+      Principal: {
+        path: '',
+        screens: {
+          Jugar: { path: '', screens: { Lista: '', Partida: 'partida' } },
+          Tabla: 'tabla',
+          Jornadas: 'jornadas',
+          Perfil: 'perfil',
+        },
+      },
+      Ajustes: 'torneo/:torneoId/ajustes',
+      Logros: 'logros',
+      Normas: 'normas',
+      Arcade: 'arcade',
+      Duelos: 'duelos',
+      Duelo: 'duelo/:dueloId',
+    },
+  },
 };
 
 const Pila = createNativeStackNavigator<RutasApp>();
@@ -177,7 +213,7 @@ function Raiz() {
   }
 
   return (
-    <NavigationContainer ref={navegacion} theme={temaNavegacion}>
+    <NavigationContainer ref={navegacion} theme={temaNavegacion} linking={ENLACES}>
       <Pila.Navigator
         screenOptions={({ navigation }) => ({
           headerStyle: { backgroundColor: colores.fondo },

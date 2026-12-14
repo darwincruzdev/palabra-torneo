@@ -3,10 +3,18 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Texto } from './Texto';
 import { Emblema } from './Emblema';
+import { CabeceraTorneo } from './CabeceraTorneo';
 import { Sutil } from './ui';
 import { colorDeTorneo } from '../game/emblema';
 import { useApp } from '../estado/AppContext';
 import { colores, espaciado, fuentes, texto as escala } from '../tema';
+
+/** El titular de la cabecera cuando el selector es una pantalla propia. */
+const TITULOS: Record<Props['que'], string> = {
+  'la tabla': 'Tabla',
+  'las jornadas': 'Jornadas',
+  'los logros': 'Logros',
+};
 
 type Props = {
   /** Para las capturas: abre este torneo sin pasar por la lista. */
@@ -30,9 +38,18 @@ export function VistaTorneo({ forzarId, que, salir, children }: Props) {
   const { torneos } = useApp();
   const insets = useSafeAreaInsets();
   const [elegido, setElegido] = useState<string | null>(forzarId ?? null);
+  /**
+   * Si la liga la eligió aquí el jugador, la vuelta atrás trae de nuevo a esta
+   * lista. Si llegó con una liga puesta —el botón de logros de un torneo, por
+   * ejemplo—, no: volver tiene que llevar al sitio del que vino, no a un
+   * selector que nunca vio.
+   */
+  const [deLaLista, setDeLaLista] = useState(false);
 
   useEffect(() => {
-    if (forzarId) setElegido(forzarId);
+    if (!forzarId) return;
+    setElegido(forzarId);
+    setDeLaLista(false);
   }, [forzarId]);
 
   if (torneos.length === 0) {
@@ -50,34 +67,43 @@ export function VistaTorneo({ forzarId, que, salir, children }: Props) {
 
   if (!id) {
     return (
-      <ScrollView contentContainerStyle={[estilos.contenido, { paddingTop: insets.top + espaciado.lg }]}>
+      <>
         {salir && (
-          <Pressable onPress={salir} accessibilityRole="button" accessibilityLabel="Volver">
-            <Texto style={estilos.ver}>‹ Volver</Texto>
-          </Pressable>
+          <CabeceraTorneo nombre={TITULOS[que]} detalle="Elige un torneo" volver={salir} />
         )}
-        <Texto style={estilos.rotulo}>Elige un torneo</Texto>
-        <Sutil>Para ver {que}.</Sutil>
-        {torneos.map((torneo) => (
-          <Pressable
-            key={torneo.id}
-            onPress={() => setElegido(torneo.id)}
-            accessibilityRole="button"
-            accessibilityLabel={`Ver ${que} de ${torneo.nombre}`}
-            style={[estilos.tarjeta, { borderColor: colorDeTorneo(torneo.id) }]}
-          >
-            <Emblema nombre={torneo.nombre} id={torneo.id} lado={40} />
-            <Texto style={estilos.nombre} numberOfLines={1}>
-              {torneo.nombre}
-            </Texto>
-            <Texto style={[estilos.ver, { color: colorDeTorneo(torneo.id) }]}>Ver ›</Texto>
-          </Pressable>
-        ))}
-      </ScrollView>
+        <ScrollView
+          contentContainerStyle={[
+            estilos.contenido,
+            // Con cabecera, el hueco de arriba ya lo pone ella.
+            { paddingTop: salir ? espaciado.lg : insets.top + espaciado.lg },
+          ]}
+        >
+          {!salir && <Texto style={estilos.rotulo}>Elige un torneo</Texto>}
+          <Sutil>Para ver {que}.</Sutil>
+          {torneos.map((torneo) => (
+            <Pressable
+              key={torneo.id}
+              onPress={() => {
+                setElegido(torneo.id);
+                setDeLaLista(true);
+              }}
+              accessibilityRole="button"
+              accessibilityLabel={`Ver ${que} de ${torneo.nombre}`}
+              style={[estilos.tarjeta, { borderColor: colorDeTorneo(torneo.id) }]}
+            >
+              <Emblema nombre={torneo.nombre} id={torneo.id} lado={40} />
+              <Texto style={estilos.nombre} numberOfLines={1}>
+                {torneo.nombre}
+              </Texto>
+              <Texto style={[estilos.ver, { color: colorDeTorneo(torneo.id) }]}>Ver ›</Texto>
+            </Pressable>
+          ))}
+        </ScrollView>
+      </>
     );
   }
 
-  return <>{children(id, unico ? undefined : () => setElegido(null))}</>;
+  return <>{children(id, unico || !deLaLista ? undefined : () => setElegido(null))}</>;
 }
 
 const estilos = StyleSheet.create({
