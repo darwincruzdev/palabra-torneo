@@ -1,0 +1,526 @@
+import type { Especie, Estado } from './mascotas';
+
+/**
+ * El cerebro de las mascotas del parque.
+ *
+ * Aquí no hay nada de React ni de React Native: sólo decisiones. Qué le
+ * apetece hacer a cada una, adónde va, con quién se cruza y qué pasa cuando se
+ * cruzan. La pantalla se limita a obedecer y a pintar.
+ *
+ * Está separado por lo de siempre —se puede probar sin montar nada— y por una
+ * razón más: es la parte que se va a tocar mucho. Que un bicho se mueva raro
+ * se arregla cambiando un peso de esta tabla, no destripando la pantalla.
+ *
+ * **Nada de esto se guarda.** El parque es decoración: lo que una mascota haga
+ * mientras la miras no deja rastro en Firestore ni cambia sus barras. Por eso
+ * puede permitirse ser caprichoso.
+ */
+
+/* ----------------------------------------------------------------- el azar */
+
+/**
+ * Un dado por mascota, no uno para todas.
+ *
+ * Con `Math.random()` compartido, doce bichos preguntando a la vez se
+ * reparten la misma racha y acaban sincronizándose a ojo: todos quietos, todos
+ * andando. Con una semilla propia cada uno lleva su propia suerte y el parque
+ * parece lo que tiene que parecer, doce bichos a lo suyo.
+ */
+export function dadoDe(semilla: string): () => number {
+  let a = 0;
+  for (let i = 0; i < semilla.length; i += 1) {
+    a = (a * 31 + semilla.charCodeAt(i)) >>> 0;
+  }
+  // mulberry32: corto, rápido y de sobra para esto.
+  return function dado() {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+/** Un número entre los dos, con el dado que le toque. */
+export function entre(dado: () => number, min: number, max: number): number {
+  return min + dado() * (max - min);
+}
+
+/* ---------------------------------------------------------------- el humor */
+
+/**
+ * Cómo está de ánimo, que es lo que tuerce todo lo demás.
+ *
+ * El orden es el mismo que el de los sprites: lo que peor está manda. Una
+ * mascota enferma y sucia se comporta como enferma, porque es lo gordo.
+ */
+export type Humor = 'enferma' | 'hambrienta' | 'sucia' | 'triste' | 'radiante' | 'normal';
+
+export function humorDe(estado: Estado, reluciente: boolean): Humor {
+  if (estado.enferma) return 'enferma';
+  if (estado.hambre < 25) return 'hambrienta';
+  if (estado.limpieza < 35) return 'sucia';
+  if (estado.felicidad < 25) return 'triste';
+  if (reluciente) return 'radiante';
+  return 'normal';
+}
+
+/* --------------------------------------------------------- lo que hace sola */
+
+export type Accion =
+  | 'quieta'
+  | 'deambular'
+  | 'olisquear'
+  | 'saltar'
+  | 'correr'
+  | 'jugar'
+  | 'siesta'
+  | 'rascarse'
+  | 'celebrar';
+
+export const ACCIONES: readonly Accion[] = [
+  'quieta',
+  'deambular',
+  'olisquear',
+  'saltar',
+  'correr',
+  'jugar',
+  'siesta',
+  'rascarse',
+  'celebrar',
+];
+
+/** Lo que haría una mascota sin nada que la condicione. */
+const BASE: Record<Accion, number> = {
+  quieta: 14,
+  deambular: 34,
+  olisquear: 10,
+  saltar: 6,
+  correr: 8,
+  jugar: 8,
+  siesta: 3,
+  rascarse: 0,
+  celebrar: 0,
+};
+
+/**
+ * Lo que cambia según cómo esté.
+ *
+ * Multiplicadores, no valores: así una rana enferma sigue siendo más saltarina
+ * que un panda enfermo. Lo que no está puesto se queda como estaba.
+ */
+const POR_HUMOR: Record<Humor, Partial<Record<Accion, number>>> = {
+  // Se mueve poco y se sienta. Correr y saltar, ni de broma.
+  enferma: { correr: 0, saltar: 0, celebrar: 0, deambular: 0.35, quieta: 2.6, siesta: 2.6 },
+  // Busca comida: husmea mucho más y gasta mucho menos.
+  hambrienta: { olisquear: 2.6, deambular: 0.6, correr: 0.3, jugar: 0.4, quieta: 1.6 },
+  // Se rasca, que es lo único que puede hacer al respecto.
+  sucia: { rascarse: 16, jugar: 0.6 },
+  triste: { siesta: 2.2, jugar: 0.25, correr: 0.5, celebrar: 0, quieta: 1.5 },
+  // Bien cuidada: más activa, y a veces lo celebra porque sí.
+  radiante: { correr: 1.5, saltar: 1.6, jugar: 1.5, celebrar: 5, siesta: 0.4 },
+  normal: {},
+};
+
+/** Y lo que cambia según qué bicho sea. */
+const POR_ESPECIE: Record<Especie, Partial<Record<Accion, number>>> = {
+  rana: { saltar: 3.2, deambular: 0.7, correr: 0.6 },
+  conejo: { saltar: 2.4, correr: 1.3 },
+  hamster: { correr: 2.4, quieta: 0.6, olisquear: 1.5 },
+  panda: { correr: 0.3, quieta: 1.7, deambular: 0.9, saltar: 0.4 },
+  gatito: { quieta: 1.7, correr: 1.7, jugar: 1.4 },
+};
+
+type Circunstancias = {
+  humor: Humor;
+  especie: Especie;
+  estado: Estado;
+  /** Si no, el peso de la siesta se pone a cero: ya duermen bastantes. */
+  puedeDormir: boolean;
+  /** Hoy ha quedado arriba en la jornada. */
+  destacada: boolean;
+};
+
+export function pesosDe(c: Circunstancias): Record<Accion, number> {
+  const pesos = { ...BASE };
+  for (const [accion, factor] of Object.entries(POR_HUMOR[c.humor])) {
+    pesos[accion as Accion] =
+      accion === 'rascarse' || accion === 'celebrar'
+        ? (factor as number)
+        : pesos[accion as Accion] * (factor as number);
+  }
+  for (const [accion, factor] of Object.entries(POR_ESPECIE[c.especie])) {
+    pesos[accion as Accion] *= factor as number;
+  }
+
+  /**
+   * Cuanto peor está, más duerme. Es la forma de que un parque de bichos
+   * descuidados se vea apagado sin tener que decirlo con un cartel.
+   */
+  pesos.siesta *=
+    1 + (100 - c.estado.felicidad) / 55 + (100 - c.estado.salud) / 55;
+  if (!c.puedeDormir) pesos.siesta = 0;
+
+  if (c.destacada) pesos.celebrar += 7;
+
+  for (const accion of ACCIONES) {
+    if (!Number.isFinite(pesos[accion]) || pesos[accion] < 0) pesos[accion] = 0;
+  }
+  return pesos;
+}
+
+/**
+ * Elige una de la tabla, con la probabilidad que le toque a cada una.
+ *
+ * `sorteo` va de 0 a 1 y entra desde fuera para que las pruebas puedan fijar
+ * el resultado en vez de tirar el dado y cruzar los dedos.
+ */
+export function elegirPorPeso<T extends string>(
+  pesos: Record<T, number>,
+  sorteo: number
+): T {
+  const entradas = (Object.entries(pesos) as [T, number][]).filter(
+    ([, peso]) => peso > 0
+  );
+  if (entradas.length === 0) throw new Error('No hay nada que elegir');
+
+  const total = entradas.reduce((suma, [, peso]) => suma + peso, 0);
+  let resto = Math.min(Math.max(sorteo, 0), 0.999999) * total;
+  for (const [cual, peso] of entradas) {
+    resto -= peso;
+    if (resto < 0) return cual;
+  }
+  return entradas[entradas.length - 1][0];
+}
+
+/* --------------------------------------------------------------- la siesta */
+
+/**
+ * Cuántas pueden estar dormidas a la vez.
+ *
+ * Como mucho un tercio: si no, llegas al parque y te lo encuentras apagado,
+ * que es justo lo contrario de lo que tiene que dar. El mínimo de una es a
+ * propósito —en una liga de dos nadie echaría una cabezada nunca, y perder la
+ * siesta por ser pocos no tiene sentido—.
+ */
+export function topeDormidas(total: number): number {
+  if (total <= 0) return 0;
+  return Math.max(1, Math.floor(total / 3));
+}
+
+export function cabeOtraDormida(dormidas: number, total: number): boolean {
+  return dormidas < topeDormidas(total);
+}
+
+export const SIESTA_MS = { min: 20_000, max: 60_000 };
+
+/* ---------------------------------------------------- cómo anda cada especie */
+
+export type Estilo = 'normal' | 'brincos' | 'tirones' | 'torpe' | 'acecho';
+
+export const ESTILO: Record<Especie, Estilo> = {
+  rana: 'brincos',
+  conejo: 'brincos',
+  hamster: 'tirones',
+  panda: 'torpe',
+  gatito: 'acecho',
+};
+
+/** Puntos por segundo andando. Correr multiplica. */
+export const VELOCIDAD: Record<Especie, number> = {
+  panda: 17,
+  conejo: 30,
+  gatito: 26,
+  hamster: 34,
+  rana: 22,
+};
+
+export const CORRIENDO = 2.8;
+
+/** Lo que recorre de una tirada, y lo que descansa entre tirada y tirada. */
+export const TRAMO: Record<Estilo, [number, number]> = {
+  normal: [60, 170],
+  // A saltos: tiradas cortas y muchas paradas.
+  brincos: [35, 85],
+  // A tirones: arranca, corre un poco y se para.
+  tirones: [28, 75],
+  // Lento y torpe: pocas tiradas y largas.
+  torpe: [85, 210],
+  // Acecha y se lanza: se queda parado y luego cruce largo.
+  acecho: [50, 150],
+};
+
+export const PAUSA: Record<Estilo, [number, number]> = {
+  normal: [400, 1700],
+  brincos: [250, 900],
+  tirones: [180, 650],
+  torpe: [900, 2800],
+  acecho: [700, 2400],
+};
+
+/* ----------------------------------------------------------- moverse en 2D */
+
+export type Punto = { x: number; y: number };
+
+/** El trozo de parque por el que se puede pisar. */
+export type Suelo = { x0: number; y0: number; x1: number; y1: number };
+
+export function dentroDelSuelo(punto: Punto, suelo: Suelo): Punto {
+  return {
+    x: Math.min(suelo.x1, Math.max(suelo.x0, punto.x)),
+    y: Math.min(suelo.y1, Math.max(suelo.y0, punto.y)),
+  };
+}
+
+/**
+ * Hacia qué lado mira mientras va de un punto a otro.
+ *
+ * Si va casi en vertical no hay lado al que mirar, así que conserva el
+ * anterior. Sin esto, una mascota subiendo en línea recta se da la vuelta en
+ * cada tramo por culpa de un píxel de diferencia.
+ */
+export function direccionHacia(
+  desde: Punto,
+  hasta: Punto,
+  ultima: 'izq' | 'der'
+): 'izq' | 'der' {
+  const dx = hasta.x - desde.x;
+  if (Math.abs(dx) < 6) return ultima;
+  return dx > 0 ? 'der' : 'izq';
+}
+
+export function distancia(a: Punto, b: Punto): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
+}
+
+/** Un destino al que ir, del largo que acostumbre esa especie. */
+export function destinoDesde(
+  desde: Punto,
+  estilo: Estilo,
+  suelo: Suelo,
+  dado: () => number
+): Punto {
+  const [corto, largo] = TRAMO[estilo];
+  const avance = entre(dado, corto, largo);
+  const angulo = dado() * Math.PI * 2;
+  // El suelo se ve en escorzo, así que moverse en vertical cunde menos que en
+  // horizontal: sin achatarlo, cruzarlo de arriba abajo parece teletransporte.
+  return dentroDelSuelo(
+    {
+      x: desde.x + Math.cos(angulo) * avance,
+      y: desde.y + Math.sin(angulo) * avance * 0.55,
+    },
+    suelo
+  );
+}
+
+/**
+ * Lo mismo, pero sin plantarse encima de otra.
+ *
+ * Se prueban unos cuantos destinos y se coge el primero libre; si ninguno lo
+ * está, el que más lejos quede del estorbo. Nunca devuelve nada: quedarse sin
+ * destino dejaría al bicho clavado hasta que cambiara el parque entero.
+ *
+ * Y si está metida en un corrillo, no prueba suerte: se aparta. Esto hace
+ * falta porque las interacciones sólo saben juntar —saludarse, seguirse,
+ * dormir al lado— y sin nada que empuje en el otro sentido el parque entero
+ * acaba apelotonado en una esquina y el resto del suelo vacío.
+ */
+export function destinoLibre(
+  desde: Punto,
+  estilo: Estilo,
+  suelo: Suelo,
+  ocupados: Punto[],
+  dado: () => number,
+  separacion = 42
+): Punto {
+  const [corto, largo] = TRAMO[estilo];
+
+  const corrillo = ocupados.filter((otra) => distancia(desde, otra) < separacion * 1.7);
+  if (corrillo.length >= 2) {
+    const centro = {
+      x: corrillo.reduce((s, o) => s + o.x, 0) / corrillo.length,
+      y: corrillo.reduce((s, o) => s + o.y, 0) / corrillo.length,
+    };
+    const dx = desde.x - centro.x;
+    const dy = desde.y - centro.y;
+    const fuerza = Math.hypot(dx, dy);
+    // Justo en el centro del corrillo no hay hacia dónde huir: se tira para
+    // un lado cualquiera, que ya se irá despejando.
+    const angulo = fuerza < 1 ? dado() * Math.PI * 2 : Math.atan2(dy, dx);
+    const avance = entre(dado, corto, largo) * 1.6;
+    return dentroDelSuelo(
+      {
+        x: desde.x + Math.cos(angulo) * avance,
+        y: desde.y + Math.sin(angulo) * avance * 0.55,
+      },
+      suelo
+    );
+  }
+
+  let mejor: Punto | null = null;
+  let mejorHueco = -1;
+
+  for (let intento = 0; intento < 6; intento += 1) {
+    const candidato = destinoDesde(desde, estilo, suelo, dado);
+    const hueco = ocupados.length
+      ? Math.min(...ocupados.map((otro) => distancia(candidato, otro)))
+      : Infinity;
+    if (hueco >= separacion) return candidato;
+    if (hueco > mejorHueco) {
+      mejorHueco = hueco;
+      mejor = candidato;
+    }
+  }
+  return mejor ?? desde;
+}
+
+/**
+ * Lo lejos que se ve una mascota, de 0 (al fondo) a 1 (delante del todo).
+ *
+ * De aquí salen a la vez el tamaño y el orden de pintado, que es lo que hace
+ * que el suelo parezca tener profundidad en vez de ser una pared.
+ */
+export function cercania(y: number, suelo: Suelo): number {
+  if (suelo.y1 <= suelo.y0) return 1;
+  return Math.min(1, Math.max(0, (y - suelo.y0) / (suelo.y1 - suelo.y0)));
+}
+
+export const ESCALA = { fondo: 0.62, frente: 1.1 };
+
+export function escalaPorCercania(cerca: number): number {
+  return ESCALA.fondo + cerca * (ESCALA.frente - ESCALA.fondo);
+}
+
+/* ------------------------------------------------------ lo que hacen juntas */
+
+export type Interaccion =
+  | 'saludar'
+  | 'pillar'
+  | 'huir'
+  | 'jugarJuntas'
+  | 'seguir'
+  | 'dormirJunto'
+  | 'enfadarse';
+
+/** Lo lejos que se fijan la una en la otra. */
+export const RADIO_ENCUENTRO = 120;
+
+export type Candidata = {
+  uid: string;
+  punto: Punto;
+  humor: Humor;
+  durmiendo: boolean;
+  /** Ya está a lo suyo con otra, o la está cuidando su dueño. */
+  ocupada: boolean;
+  especie: Especie;
+};
+
+/**
+ * Qué pasa cuando estas dos se encuentran.
+ *
+ * El orden de las comprobaciones es el de lo que pesa más: dormir manda sobre
+ * todo —a una dormida no se la saluda—, y dos amargadas que se cruzan se
+ * enfadan antes que ponerse a jugar.
+ */
+export function queHacenJuntas(
+  una: Candidata,
+  otra: Candidata,
+  dado: () => number
+): Interaccion | null {
+  if (una.uid === otra.uid) return null;
+  if (una.ocupada || otra.ocupada) return null;
+
+  // A una que duerme sólo se la acompaña.
+  if (otra.durmiendo) return una.durmiendo ? null : 'dormirJunto';
+  if (una.durmiendo) return null;
+
+  const amargadas = esAmarga(una.humor) && esAmarga(otra.humor);
+  if (amargadas) return dado() < 0.45 ? 'enfadarse' : null;
+
+  // Enferma o hambrienta no está para correr detrás de nadie.
+  const flojas = esFloja(una.humor) || esFloja(otra.humor);
+  if (flojas) return dado() < 0.6 ? 'saludar' : null;
+
+  const suerte = dado();
+  if (suerte < 0.3) return 'saludar';
+  if (suerte < 0.55) return 'jugarJuntas';
+  if (suerte < 0.8) return 'pillar';
+  return 'seguir';
+}
+
+function esAmarga(humor: Humor): boolean {
+  return humor === 'triste';
+}
+
+function esFloja(humor: Humor): boolean {
+  return humor === 'enferma' || humor === 'hambrienta';
+}
+
+export type Pareja = {
+  una: string;
+  otra: string;
+  que: Interaccion;
+};
+
+/**
+ * Empareja a las que estén cerca, cada una con una sola.
+ *
+ * Se recorre en orden y las ya emparejadas se apartan, así que nadie acaba
+ * saludando a dos a la vez ni persiguiéndose a sí misma. Devuelve parejas, no
+ * las modifica: quien decide qué hacer con ellas es la pantalla.
+ */
+export function emparejar(
+  candidatas: Candidata[],
+  dado: () => number,
+  radio = RADIO_ENCUENTRO
+): Pareja[] {
+  const cogidas = new Set<string>();
+  const parejas: Pareja[] = [];
+
+  for (let i = 0; i < candidatas.length; i += 1) {
+    const una = candidatas[i];
+    if (cogidas.has(una.uid) || una.ocupada) continue;
+
+    for (let j = i + 1; j < candidatas.length; j += 1) {
+      const otra = candidatas[j];
+      if (cogidas.has(otra.uid) || otra.ocupada) continue;
+      if (distancia(una.punto, otra.punto) > radio) continue;
+
+      const que = queHacenJuntas(una, otra, dado);
+      if (!que) continue;
+
+      cogidas.add(una.uid);
+      cogidas.add(otra.uid);
+      parejas.push({ una: una.uid, otra: otra.uid, que });
+      break;
+    }
+  }
+  return parejas;
+}
+
+/* ------------------------------------------------------------- bocadillos */
+
+/**
+ * Lo que se le pasa por la cabeza, de vez en cuando.
+ *
+ * Sale poco a propósito: doce bocadillos a la vez tapan el parque y dejan de
+ * contar nada. Devuelve null casi siempre, y eso está bien.
+ */
+export function burbujaDe(
+  humor: Humor,
+  accion: Accion | Interaccion,
+  dado: () => number
+): string | null {
+  if (accion === 'siesta' || accion === 'dormirJunto') return '💤';
+  if (accion === 'jugarJuntas') return '❤️';
+  if (accion === 'enfadarse') return '💢';
+  if (accion === 'jugar') return '🎾';
+
+  // Lo demás, sólo a ratos.
+  if (dado() > 0.22) return null;
+  if (humor === 'hambrienta') return '🍎';
+  if (humor === 'sucia') return '🫧';
+  if (humor === 'radiante') return '✨';
+  return null;
+}
