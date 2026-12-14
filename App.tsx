@@ -26,6 +26,8 @@ import { PantallaJuego } from './src/screens/PantallaJuego';
 import { PantallaHistorial } from './src/screens/PantallaHistorial';
 import { PantallaPerfil } from './src/screens/PantallaPerfil';
 import { AvisoRangos } from './src/components/AvisoRangos';
+import { AvisoLogros } from './src/components/AvisoLogros';
+import { PantallaLogros } from './src/screens/PantallaLogros';
 import { PantallaArcade } from './src/screens/PantallaArcade';
 import { PantallaTorneos } from './src/screens/PantallaTorneos';
 import { PantallaAjustesTorneo } from './src/screens/PantallaAjustesTorneo';
@@ -50,6 +52,8 @@ export type RutasPestanas = {
 export type RutasApp = {
   Principal: NavigatorScreenParams<RutasPestanas> | undefined;
   Ajustes: { torneoId: string };
+  /** Sin torneo, se elige liga antes de entrar. */
+  Logros: { torneoId?: string } | undefined;
   Normas: undefined;
   Arcade: undefined;
   Duelos: undefined;
@@ -254,6 +258,7 @@ function Raiz() {
                         torneoId={torneoId}
                         volver={volver}
                         irAAjustes={(id) => navigation.navigate('Ajustes', { torneoId: id })}
+                        irALogros={(id) => navigation.navigate('Logros', { torneoId: id })}
                         invitarInicial={vista.hoja === 'invitar'}
                         arsenalInicial={vista.hoja === 'arsenal'}
                       />
@@ -280,6 +285,7 @@ function Raiz() {
                   <PantallaPerfil
                     abrirRangos={route.params?.abrirRangos === true}
                     irANormas={() => navigation.navigate('Normas')}
+                    irALogros={() => navigation.navigate('Logros')}
                     irATorneo={(torneoId) => {
                       elegirTorneo(torneoId);
                       navigation.navigate('Jugar', { screen: 'Partida' });
@@ -297,6 +303,24 @@ function Raiz() {
               torneoId={route.params.torneoId}
               volver={() => navigation.goBack()}
             />
+          )}
+        </Pila.Screen>
+
+        <Pila.Screen name="Logros" options={{ headerShown: false }}>
+          {({ navigation, route }) => (
+            <VistaTorneo
+              forzarId={route.params?.torneoId ?? null}
+              que="los logros"
+              salir={() => navigation.goBack()}
+            >
+              {(torneoId, volver) => (
+                <PantallaLogros
+                  torneoId={torneoId}
+                  // Con una sola liga no hay selector al que volver: se sale.
+                  volver={volver ?? (() => navigation.goBack())}
+                />
+              )}
+            </VistaTorneo>
           )}
         </Pila.Screen>
 
@@ -336,6 +360,7 @@ function Raiz() {
           })
         }
       />
+      <AvisoLogros irALogros={(torneoId) => navegacion.navigate('Logros', { torneoId })} />
     </NavigationContainer>
   );
 }

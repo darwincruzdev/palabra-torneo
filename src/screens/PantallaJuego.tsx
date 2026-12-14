@@ -9,6 +9,7 @@ import { Tablero } from '../components/Tablero';
 import { TECLA_BORRAR, TECLA_ENTER, Teclado } from '../components/Teclado';
 import { BotonCabecera, CabeceraTorneo } from '../components/CabeceraTorneo';
 import { Emblema } from '../components/Emblema';
+import { TiraSpray } from '../components/SelectorSpray';
 import { IconoTrofeo } from '../components/Iconos';
 import { Boton } from '../components/ui';
 import { PALABRAS_PENALIZACION, PUNTOS_POR_INTENTO } from '../game/constantes';
@@ -323,6 +324,8 @@ export function PantallaJuego({ irATorneos, irATabla }: Props) {
               : undefined
           }
           yaPublicada={Boolean(yaHecha)}
+          torneoId={activo.tipo === 'torneo' ? activo.id : null}
+          fecha={fechaJuego()}
         />
       ) : (
         <Teclado estado={juego.teclado} onTecla={pulsar} destello={destello} />
@@ -345,6 +348,8 @@ function Resultado({
   onTabla,
   onSiguiente,
   yaPublicada,
+  torneoId,
+  fecha,
 }: {
   nombreTorneo: string;
   esLibre: boolean;
@@ -359,6 +364,9 @@ function Resultado({
   onTabla: () => void;
   onSiguiente?: () => void;
   yaPublicada: boolean;
+  /** Null en La diaria, que no tiene liga ni pegatinas. */
+  torneoId: string | null;
+  fecha: string;
 }) {
   const top = filas.slice(0, 3);
   const liderAhora = filas[0]?.uid ?? null;
@@ -415,6 +423,9 @@ function Resultado({
           })}
         </View>
       )}
+
+      {/* La pegatina del día, que es lo único de los logros que ven los demás. */}
+      {!esLibre && torneoId && <TiraSpray torneoId={torneoId} fecha={fecha} />}
 
       <View style={estilos.botones}>
         <Boton titulo="Compartir" onPress={onCompartir} estilo={{ flex: 1 }} />

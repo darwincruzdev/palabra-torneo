@@ -49,6 +49,7 @@ type Props = {
   /** Vuelve al selector. Sin ella, sólo hay un torneo y no hay a dónde volver. */
   volver?: () => void;
   irAAjustes: (torneoId: string) => void;
+  irALogros: (torneoId: string) => void;
   /** Abre la hoja de invitar al entrar. Sólo capturas. */
   invitarInicial?: boolean;
   arsenalInicial?: boolean;
@@ -59,7 +60,14 @@ type Vista = 'mes' | 'hoy' | 'palmares';
 const COLOR_PUESTO = [colores.oro, colores.presente, colores.bronce];
 
 /** La clasificación, y nada más: mes, hoy y palmarés. */
-export function PantallaTabla({ torneoId, volver, irAAjustes, invitarInicial, arsenalInicial }: Props) {
+export function PantallaTabla({
+  torneoId,
+  volver,
+  irAAjustes,
+  irALogros,
+  invitarInicial,
+  arsenalInicial,
+}: Props) {
   const {
     torneos,
     jornadas,
@@ -149,6 +157,9 @@ export function PantallaTabla({ torneoId, volver, irAAjustes, invitarInicial, ar
           <>
             <BotonCabecera etiqueta="Invitar" onPress={() => setInvitar(true)}>
               <IconoCompartir color={colores.texto} tamano={16} />
+            </BotonCabecera>
+            <BotonCabecera etiqueta="Logros y sprays" onPress={() => irALogros(torneo.id)}>
+              <Texto style={estilos.engranaje}>🏅</Texto>
             </BotonCabecera>
             <BotonCabecera etiqueta="Ajustes del torneo" onPress={() => irAAjustes(torneo.id)}>
               <Texto style={estilos.engranaje}>⚙</Texto>

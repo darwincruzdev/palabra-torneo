@@ -1,5 +1,5 @@
 import React, { useEffect } from 'react';
-import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
+import { Animated, StyleSheet, View } from 'react-native';
 import {
   AVATARES_ESPECIALES,
   COLORES_AVATAR,
@@ -7,6 +7,7 @@ import {
   type Avatar as DatosAvatar,
 } from '../game/avatares';
 import type { Marco } from '../game/rangos';
+import { arrancarReloj, reloj } from './reloj';
 import { colores, radio } from '../tema';
 
 type Props = {
@@ -21,40 +22,6 @@ type Props = {
    */
   marco?: Marco;
 };
-
-/**
- * Un solo reloj para todos los avatares animados de la pantalla.
- *
- * Con un `Animated.Value` por avatar, una tabla de veinte jugadores llevaría
- * veinte animaciones corriendo a la vez. Con este, lleva una: cada ficha
- * interpola del mismo reloj con su propio desfase, así que da igual cuántos
- * avatares haya en pantalla. Y como van sincronizados, además queda mejor.
- *
- * Arranca la primera vez que alguien lo pide y ya no se para: pararlo exigiría
- * contar cuántos avatares siguen vivos, y un `timing` en bucle con el driver
- * nativo no cuesta nada aunque no se vea.
- */
-const reloj = new Animated.Value(0);
-let relojEnMarcha = false;
-
-function arrancarReloj() {
-  if (relojEnMarcha) return;
-  relojEnMarcha = true;
-  Animated.loop(
-    Animated.timing(reloj, {
-      toValue: 1,
-      duration: 2600,
-      easing: Easing.linear,
-      /**
-       * En el móvil el driver nativo saca la animación del hilo de JavaScript,
-       * que es lo que hace que una tabla llena de avatares no vaya a tirones
-       * mientras se desplaza. En web no lo gasta: ahí las interpolaciones
-       * nativas no llegan a tocar el DOM y los avatares se quedan quietos.
-       */
-      useNativeDriver: Platform.OS !== 'web',
-    })
-  ).start();
-}
 
 /** Las cuatro fichas, en el orden en que se recorren para el efecto de giro. */
 const VUELTA = [0, 1, 3, 2];

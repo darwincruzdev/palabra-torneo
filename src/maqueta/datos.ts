@@ -91,6 +91,9 @@ export function construirMaqueta(hoy: string): {
     };
     if (atras % 4 !== 0) resultados.paco = resultado('paco', 6, false);
     const dia: DiaTorneo = { fecha, resultados };
+    // Unas cuantas pegatinas puestas, para ver cómo quedan junto a las rejillas.
+    if (atras % 3 === 0) dia.sprays = { darwin: 'cerebrito', lucia: 'ez', mama: 'concha' };
+    else if (atras % 3 === 1) dia.sprays = { darwin: 'gg', papa: 'lider', carmen: 'copa1' };
     if (atras === 8) dia.protecciones = { darwin: true };
     diasFamilia.push(dia);
   }
@@ -104,6 +107,7 @@ export function construirMaqueta(hoy: string): {
       papa: resultado('papa', 5, true),
       carmen: resultado('carmen', 2, true),
     },
+    sprays: { lucia: 'brujo', carmen: 'copa3' },
   });
 
   diasFamilia.push({

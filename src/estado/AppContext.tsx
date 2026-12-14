@@ -66,6 +66,20 @@ import {
 import { avatarInicial, normalizarAvatar } from '../game/avatares';
 import { avisadasTrasVer, copasSonFiables, hayQueApuntarCopas } from '../game/rangos';
 import {
+  avisadosTrasVer,
+  claveDeMitico,
+  indiceDeLiga,
+  logrosSinAvisar,
+  medirLiga,
+  miticosSinAvisar,
+  primerosMiticos,
+  sprayValido,
+  type AvisoMitico,
+  type Logro,
+  type Medida,
+  type PrimerMitico,
+} from '../game/logros';
+import {
   borrarTodoLoLocal,
   cargarPerfilLocal,
   cargarRecordArcade,
@@ -161,6 +175,25 @@ type Estado = {
   /** Hasta cuántas copas se le avisó de lo que desbloqueaba. */
   rangosAvisados: number | null;
   marcarRangosAvisados: () => Promise<void>;
+  /**
+   * Lo que lleva hecho cada jugador de esa liga, o null si falta el historial.
+   *
+   * Se calcula en la misma pasada que los resúmenes de meses, así que no cuesta
+   * ni una lectura más: lo que hacía falta ya se bajaba.
+   */
+  logrosDe: (torneoId: string, uid: string) => Map<string, Medida> | null;
+  /** Quién fue el primero de la liga en cada mítico. */
+  primerosDe: (torneoId: string) => PrimerMitico[];
+  /** El spray que lleva alguien ese día, ya comprobado. Null si no le toca. */
+  sprayDe: (torneoId: string, fecha: string, uid: string) => Logro | null;
+  /** Se pone o se quita el spray del día. Se puede cambiar mientras dure. */
+  elegirSpray: (torneoId: string, fecha: string, spray: string | null) => Promise<void>;
+  /** Los logros nuevos de esa liga que todavía no se le han contado. */
+  logrosNuevosDe: (torneoId: string) => Logro[];
+  /** Los míticos que han conseguido otros y aún no ha visto. */
+  miticosNuevosDe: (torneoId: string) => AvisoMitico[];
+  marcarLogrosAvisados: (torneoId: string) => Promise<void>;
+  marcarMiticosAvisados: (torneoId: string) => Promise<void>;
   /** Modo de letra grande: agranda todo el texto de la app. */
   letraGrande: boolean;
   cambiarLetraGrande: (valor: boolean) => Promise<void>;
@@ -265,6 +298,21 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
    * perfil a cero aunque llevara meses jugando.
    */
   const [partidasViejas, setPartidasViejas] = useState<Record<string, PartidaHecha[]>>({});
+  /**
+   * Los logros de cada liga, medidos de una pasada.
+   *
+   * Se llena a la vez que `resumenes`, en la misma lectura del historial: para
+   * saber quién tiene qué hace falta el historial completo, y ya se estaba
+   * bajando. Guardar la medición y no los días es lo mismo que se hace con los
+   * meses cerrados, por lo mismo.
+   */
+  const [logrosPorLiga, setLogrosPorLiga] = useState<
+    Record<string, { porJugador: Map<string, Map<string, Medida>>; primeros: PrimerMitico[] }>
+  >({});
+  /** Lo ya contado en cada liga, por id de logro. */
+  const [logrosAvisados, setLogrosAvisados] = useState<Record<string, string[]>>({});
+  /** Los míticos ajenos ya contados, como "uid:logro". */
+  const [miticosAvisados, setMiticosAvisados] = useState<Record<string, string[]>>({});
   const [activoId, setActivoId] = useState<string>(TORNEO_LIBRE.id);
   /**
    * El último torneo de verdad que se eligió.
@@ -314,6 +362,8 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
           // El del servidor manda: es el que sabe si ya se le avisó desde otro
           // aparato. Sin él, lo que hubiera en el móvil.
           setRangosAvisados((previo) => perfil.rangosAvisados ?? previo);
+          setLogrosAvisados(perfil.logrosAvisados);
+          setMiticosAvisados(perfil.miticosAvisados);
           setCopasCache(perfil.copas);
           setLetraGrande(perfil.letraGrande);
           setConfigurado(true);
@@ -355,6 +405,22 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     setTorneos(inventados.torneos);
     setJornadas(inventados.jornadas);
     setResumenes(inventados.resumenes);
+    /**
+     * Los logros de la maqueta se miden de sus jornadas inventadas.
+     *
+     * La maqueta no pasa por `cargarResumenes` —no hay servidor del que bajar
+     * nada—, así que sin esto las pantallas de logros saldrían vacías justo en
+     * el modo que sirve para mirarlas.
+     */
+    setLogrosPorLiga(
+      Object.fromEntries(
+        inventados.torneos.map((torneo) => {
+          const indice = indiceDeLiga(torneo, inventados.jornadas[torneo.id] ?? [], fechaJuego());
+          const porJugador = medirLiga(indice);
+          return [torneo.id, { porJugador, primeros: primerosMiticos(indice, porJugador) }];
+        })
+      )
+    );
     setRecordArcade(inventados.record);
   }, [sesion.usuario]);
 
@@ -437,6 +503,19 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         setResumenes((previo) => ({
           ...previo,
           [torneoId]: resumirMeses(torneo, historial, hoy),
+        }));
+        /**
+         * Los logros, del mismo historial y antes de tirarlo.
+         *
+         * Se miden los de todos los miembros y no sólo los míos porque hacen
+         * falta para dos cosas: comprobar que el spray que lleva otro le
+         * corresponde, y saber quién tiene el #1 de cada mítico.
+         */
+        const indice = indiceDeLiga(torneo, historial, hoy);
+        const porJugador = medirLiga(indice);
+        setLogrosPorLiga((previo) => ({
+          ...previo,
+          [torneoId]: { porJugador, primeros: primerosMiticos(indice, porJugador) },
         }));
         // De todo el historial sólo se conservan mis partidas: son las que
         // alimentan las estadísticas, y son treinta al mes en vez de todas.
@@ -1001,6 +1080,116 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     [uid, nombre, avatar]
   );
 
+  /* ------------------------------------------------------------ logros */
+
+  const logrosDe = useCallback(
+    (torneoId: string, deQuien: string) =>
+      logrosPorLiga[torneoId]?.porJugador.get(deQuien) ?? null,
+    [logrosPorLiga]
+  );
+
+  const primerosDe = useCallback(
+    (torneoId: string) => logrosPorLiga[torneoId]?.primeros ?? [],
+    [logrosPorLiga]
+  );
+
+  /**
+   * El spray que de verdad se le pinta a alguien ese día.
+   *
+   * Se comprueba aquí y no al guardarlo porque el servidor no puede: contar
+   * logros pide el historial entero de la liga. Mientras ese historial no esté
+   * cargado no se pinta nada, que es preferible a enseñar un spray que luego
+   * resulte que no le tocaba.
+   */
+  const sprayDe = useCallback(
+    (torneoId: string, fecha: string, deQuien: string) => {
+      const dia = (jornadas[torneoId] ?? []).find((d) => d.fecha === fecha);
+      const elegido = dia?.sprays?.[deQuien];
+      if (!elegido) return null;
+      const medido = logrosPorLiga[torneoId]?.porJugador.get(deQuien);
+      return medido ? sprayValido(medido, elegido) : null;
+    },
+    [jornadas, logrosPorLiga]
+  );
+
+  /**
+   * Pone o quita el spray del día.
+   *
+   * La jornada en memoria se parchea a mano porque la escucha del servidor
+   * tarda un instante en volver, y una pegatina que tarda en aparecer al
+   * elegirla parece que no se ha guardado.
+   */
+  const elegirSpray = useCallback(
+    async (torneoId: string, fecha: string, spray: string | null) => {
+      if (!uid) return;
+      setJornadas((previo) => {
+        const lista = previo[torneoId];
+        if (!lista) return previo;
+        return {
+          ...previo,
+          [torneoId]: lista.map((dia) => {
+            if (dia.fecha !== fecha) return dia;
+            const sprays = { ...(dia.sprays ?? {}) };
+            if (spray) sprays[uid] = spray;
+            else delete sprays[uid];
+            return { ...dia, sprays };
+          }),
+        };
+      });
+      if (!datos.hayFirebase) return;
+      await datos.guardarSpray(torneoId, fecha, uid, spray).catch(() => {});
+    },
+    [uid]
+  );
+
+  const logrosNuevosDe = useCallback(
+    (torneoId: string) => {
+      const medido = uid ? logrosPorLiga[torneoId]?.porJugador.get(uid) : null;
+      if (!medido) return [];
+      return logrosSinAvisar(medido, logrosAvisados[torneoId] ?? []);
+    },
+    [uid, logrosPorLiga, logrosAvisados]
+  );
+
+  const miticosNuevosDe = useCallback(
+    (torneoId: string) => {
+      const liga = logrosPorLiga[torneoId];
+      if (!liga || !uid) return [];
+      return miticosSinAvisar(liga.porJugador, miticosAvisados[torneoId] ?? [], uid);
+    },
+    [uid, logrosPorLiga, miticosAvisados]
+  );
+
+  /** Da por contado lo de esa liga, para que no se repita en cada arranque. */
+  const marcarLogrosAvisados = useCallback(
+    async (torneoId: string) => {
+      const medido = uid ? logrosPorLiga[torneoId]?.porJugador.get(uid) : null;
+      if (!medido) return;
+      const hasta = avisadosTrasVer(logrosAvisados[torneoId] ?? [], medido);
+      setLogrosAvisados((previo) => ({ ...previo, [torneoId]: hasta }));
+      if (!uid || !datos.hayFirebase) return;
+      await datos.guardarLogrosAvisados(uid, torneoId, hasta).catch(() => {});
+    },
+    [uid, logrosPorLiga, logrosAvisados]
+  );
+
+  const marcarMiticosAvisados = useCallback(
+    async (torneoId: string) => {
+      const nuevos = miticosNuevosDe(torneoId);
+      if (nuevos.length === 0) return;
+      const hasta = [
+        ...new Set([
+          ...(miticosAvisados[torneoId] ?? []),
+          ...nuevos.map((aviso) => claveDeMitico(aviso.uid, aviso.logro)),
+        ]),
+      ].sort();
+      setMiticosAvisados((previo) => ({ ...previo, [torneoId]: hasta }));
+      if (!uid || !datos.hayFirebase) return;
+      await datos.guardarMiticosAvisados(uid, torneoId, hasta).catch(() => {});
+    },
+    [uid, miticosAvisados, miticosNuevosDe]
+  );
+
   const valor: Estado = {
     sesion,
     hayFirebase: datos.hayFirebase,
@@ -1045,6 +1234,14 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     reiniciarTorneo,
     decidirDesempate,
     publicar,
+    logrosDe,
+    primerosDe,
+    sprayDe,
+    elegirSpray,
+    logrosNuevosDe,
+    miticosNuevosDe,
+    marcarLogrosAvisados,
+    marcarMiticosAvisados,
   };
 
   return (

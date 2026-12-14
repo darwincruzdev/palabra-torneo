@@ -24,13 +24,14 @@ import { colores, espaciado, fuentes, texto as escala } from '../tema';
 
 type Props = {
   irANormas: () => void;
+  irALogros: () => void;
   irATorneo: (torneoId: string) => void;
   /** Llega a true cuando se entra desde el aviso de rangos: hay que bajar hasta ahí. */
   abrirRangos?: boolean;
 };
 
 /** Tus números, tus torneos y la cuenta. Las normas viven en su propia pantalla. */
-export function PantallaPerfil({ irANormas, irATorneo, abrirRangos }: Props) {
+export function PantallaPerfil({ irANormas, irALogros, irATorneo, abrirRangos }: Props) {
   const {
     nombre,
     avatar,
@@ -258,6 +259,10 @@ export function PantallaPerfil({ irANormas, irATorneo, abrirRangos }: Props) {
         </>
       )}
 
+      <Pressable onPress={irALogros} style={estilos.entrada} accessibilityRole="button">
+        <Texto style={estilos.entradaTexto}>Logros y sprays</Texto>
+        <Texto style={estilos.flecha}>›</Texto>
+      </Pressable>
       <Pressable onPress={irANormas} style={estilos.entrada} accessibilityRole="button">
         <Texto style={estilos.entradaTexto}>Cómo se juega y normas</Texto>
         <Texto style={estilos.flecha}>›</Texto>

@@ -11,7 +11,12 @@ import { colores, espaciado, fuentes, texto as escala } from '../tema';
 type Props = {
   /** Para las capturas: abre este torneo sin pasar por la lista. */
   forzarId?: string | null;
-  que: 'la tabla' | 'las jornadas';
+  que: 'la tabla' | 'las jornadas' | 'los logros';
+  /**
+   * Salida del selector mismo, para cuando esto no es una pestaña sino una
+   * pantalla apilada: sin ella no habría manera de volver.
+   */
+  salir?: () => void;
   children: (torneoId: string, volver?: () => void) => React.ReactNode;
 };
 
@@ -21,7 +26,7 @@ type Props = {
  * Con uno solo no hay nada que elegir: se abre directamente y sin flecha de
  * vuelta. Con varios, la flecha de la cabecera regresa a estas tarjetas.
  */
-export function VistaTorneo({ forzarId, que, children }: Props) {
+export function VistaTorneo({ forzarId, que, salir, children }: Props) {
   const { torneos } = useApp();
   const insets = useSafeAreaInsets();
   const [elegido, setElegido] = useState<string | null>(forzarId ?? null);
@@ -46,6 +51,11 @@ export function VistaTorneo({ forzarId, que, children }: Props) {
   if (!id) {
     return (
       <ScrollView contentContainerStyle={[estilos.contenido, { paddingTop: insets.top + espaciado.lg }]}>
+        {salir && (
+          <Pressable onPress={salir} accessibilityRole="button" accessibilityLabel="Volver">
+            <Texto style={estilos.ver}>‹ Volver</Texto>
+          </Pressable>
+        )}
         <Texto style={estilos.rotulo}>Elige un torneo</Texto>
         <Sutil>Para ver {que}.</Sutil>
         {torneos.map((torneo) => (

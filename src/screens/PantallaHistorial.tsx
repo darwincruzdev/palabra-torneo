@@ -4,6 +4,8 @@ import { Texto } from '../components/Texto';
 import { Avatar } from '../components/Avatar';
 import { Ficha } from '../components/Ficha';
 import { RejillaMini } from '../components/RejillaMini';
+import { Spray } from '../components/Spray';
+import { tieneElPrimero } from '../game/logros';
 import { CabeceraTorneo } from '../components/CabeceraTorneo';
 import { Sutil, Tarjeta } from '../components/ui';
 import { fechaCorta, fechaJuego, fechaLarga } from '../game/fecha';
@@ -123,6 +125,8 @@ function Jornada({
   abierta: boolean;
   alternar: () => void;
 }) {
+  const { sprayDe, primerosDe } = useApp();
+  const primeros = primerosDe(torneo.id);
   const esHoy = dia.fecha === hoy;
   const tapada = esHoy && !yaJugueHoy;
   const palabra = solucionDe(dia.fecha, torneo.semilla);
@@ -175,16 +179,32 @@ function Jornada({
           {torneo.miembros.map((miembro) => {
             const resultado = dia.resultados?.[miembro];
             const mostrar = Boolean(resultado?.patron) && verRejillas && !(tapada && miembro !== uid);
+            const pegatina = sprayDe(torneo.id, dia.fecha, miembro);
             return (
               <View key={miembro} style={estilos.fila}>
                 <Avatar
                   avatar={normalizarAvatar(torneo.perfiles?.[miembro]?.avatar)}
                   lado={26}
                 />
-                <Texto style={estilos.nombre} numberOfLines={1}>
-                  {torneo.perfiles?.[miembro]?.nombre ?? 'Jugador'}
-                  {miembro === uid ? ' (tú)' : ''}
-                </Texto>
+                <View style={estilos.quien}>
+                  <Texto style={estilos.nombre} numberOfLines={1}>
+                    {torneo.perfiles?.[miembro]?.nombre ?? 'Jugador'}
+                    {miembro === uid ? ' (tú)' : ''}
+                  </Texto>
+                  {/*
+                    La pegatina se destapa con las mismas reglas que las
+                    cuadrículas: antes de jugar lo tuyo no se ve nada de nadie.
+                  */}
+                  {mostrar && pegatina ? (
+                    <Spray
+                      logro={pegatina}
+                      uid={miembro}
+                      fecha={dia.fecha}
+                      mini
+                      numerada={tieneElPrimero(primeros, pegatina.id, miembro)}
+                    />
+                  ) : null}
+                </View>
                 {mostrar && resultado?.patron ? <RejillaMini patron={resultado.patron} lado={7} /> : null}
                 <Texto style={resultado ? estilos.puntos : estilos.meta}>
                   {resultado
@@ -238,8 +258,8 @@ const estilos = StyleSheet.create({
   },
   lista: { marginTop: espaciado.sm, gap: 8 },
   fila: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  quien: { flex: 1, gap: 4 },
   nombre: {
-    flex: 1,
     color: colores.texto,
     fontFamily: fuentes.cuerpo,
     fontSize: escala.pequeno,
