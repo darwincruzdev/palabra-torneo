@@ -92,14 +92,22 @@ import { useSesionGoogle, type EstadoSesion } from '../firebase/sesion';
 import { FACTOR_LETRA_GRANDE, ProveedorEscala } from './escala';
 import * as datos from '../firebase/datos';
 import { construirMaqueta, MAQUETA_ACTIVA, UID_MAQUETA } from '../maqueta/datos';
-
+import {
+  adoptar,
+  comidaGanada,
+  type Accion,
+  type Especie,
+  type Mascota,
+  hacer,
+  impedimento,
+  saldo,
+} from '../game/mascotas';
 export const TORNEO_LIBRE: TorneoActivo = {
   tipo: 'libre',
   id: 'libre',
   nombre: 'La diaria',
   semilla: undefined,
 };
-
 type Estado = {
   sesion: EstadoSesion;
   hayFirebase: boolean;
@@ -189,6 +197,15 @@ type Estado = {
   /** Se pone o se quita el spray del día. Se puede cambiar mientras dure. */
   elegirSpray: (torneoId: string, fecha: string, spray: string | null) => Promise<void>;
   /** Los logros nuevos de esa liga que todavía no se le han contado. */
+  /** Las mascotas de la liga, por uid. Vacío mientras no hayan llegado. */
+  mascotasDe: (torneoId: string) => Record<string, Mascota>;
+  /** La mía en esa liga, o null si aún no he adoptado ninguna. */
+  miMascota: (torneoId: string) => Mascota | null;
+  /** La comida que me queda por gastar en esa liga. */
+  comidaDe: (torneoId: string) => number;
+  adoptarMascota: (torneoId: string, especie: Especie, nombre: string) => Promise<void>;
+  /** Hacerle algo. Devuelve por qué no se ha podido, o null si se hizo. */
+  cuidar: (torneoId: string, accion: Accion) => Promise<string | null>;
   logrosNuevosDe: (torneoId: string) => Logro[];
   /** Los míticos que han conseguido otros y aún no ha visto. */
   miticosNuevosDe: (torneoId: string) => AvisoMitico[];
@@ -218,7 +235,6 @@ type Estado = {
     resultado: Omit<ResultadoDia, 'uid' | 'nombre' | 'avatar'>
   ) => Promise<void>;
 };
-
 /** La foto de la ulti de un torneo para la persona que mira. */
 export type EstadoUlti = {
   /** La norma está encendida en este torneo. */
@@ -237,7 +253,6 @@ export type EstadoUlti = {
   /** Cuándo vuelve: el día 1 del mes que viene. */
   recargaEl: string;
 };
-
 /** La foto de las blueshells de un torneo para la persona que mira. */
 export type EstadoBlueshell = {
   /** La norma está encendida en este torneo. */
@@ -264,14 +279,11 @@ export type EstadoBlueshell = {
    */
   enJuego: { hoy: BalaResuelta[]; manana: BlueshellLanzada[] };
 };
-
 const Contexto = createContext<Estado | null>(null);
-
 export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const sesion = useSesionGoogle();
   const uid = sesion.usuario?.uid ?? (MAQUETA_ACTIVA ? UID_MAQUETA : null);
   const [recordArcade, setRecordArcade] = useState<RecordArcade | null>(null);
-
   const [nombre, setNombre] = useState('');
   const [avatar, setAvatar] = useState<Avatar>(() => normalizarAvatar(null));
   const [titulo, setTitulo] = useState<string | null>(null);
@@ -281,6 +293,15 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const [torneosCargados, setTorneosCargados] = useState(false);
   const [torneos, setTorneos] = useState<Torneo[]>([]);
   const [jornadas, setJornadas] = useState<Record<string, DiaTorneo[]>>({});
+  /** Las mascotas de cada liga, por uid. Se escuchan en vivo: el parque las saca juntas. */
+  const [mascotas, setMascotas] = useState<Record<string, Record<string, Mascota>>>({});
+  /**
+   * La comida ganada en los meses ya cerrados de cada liga.
+   *
+   * Sólo lo viejo. Lo de este mes se suma al vuelo de `jornadas`, que sí está
+   * en vivo: si no, la comida del día no aparecería hasta recargar la app.
+   */
+  const [comidaVieja, setComidaVieja] = useState<Record<string, number>>({});
   /**
    * Los meses cerrados, ya reducidos a cómo quedaron.
    *
@@ -323,7 +344,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const [cabeceraId, setCabeceraId] = useState<string | null>(null);
   const [configurado, setConfigurado] = useState<boolean | null>(null);
   const [letraGrande, setLetraGrande] = useState(false);
-
   // Perfil: primero lo que haya en el móvil, para no parpadear, y luego lo que
   // diga el servidor, que es lo que ven los demás.
   useEffect(() => {
@@ -343,7 +363,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       if (guardado) setRecordArcade((previa) => (esMejor(guardado, previa) ? guardado : previa));
     });
   }, []);
-
   useEffect(() => {
     if (!uid || !datos.hayFirebase) return;
     datos
@@ -394,7 +413,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         console.warn('No se ha podido leer el perfil', fallo);
       });
   }, [uid, sesion.usuario]);
-
   // Datos inventados para las capturas. No tocan Firebase ni salen en una build normal.
   useEffect(() => {
     if (!MAQUETA_ACTIVA || sesion.usuario) return;
@@ -404,6 +422,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     setConfigurado(true);
     setTorneos(inventados.torneos);
     setJornadas(inventados.jornadas);
+    setMascotas(inventados.mascotas);
     setResumenes(inventados.resumenes);
     /**
      * Los logros de la maqueta se miden de sus jornadas inventadas.
@@ -423,7 +442,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     );
     setRecordArcade(inventados.record);
   }, [sesion.usuario]);
-
   // Mis torneos.
   useEffect(() => {
     // La maqueta trae sus propios torneos y no debe pisarlos con la red.
@@ -437,9 +455,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       setTorneosCargados(true);
     });
   }, [uid, sesion.usuario]);
-
   const hoy = fechaJuego();
-
   /**
    * Una escucha por torneo, pero sólo de la temporada en curso.
    *
@@ -455,15 +471,16 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     const finDeMes = ultimoDiaDelMes(mes);
     const manana = sumarDias(hoy, 1);
     const hasta = manana > finDeMes ? manana : finDeMes;
-
-    const cancelaciones = torneos.map((torneo) =>
+    const cancelaciones = torneos.flatMap((torneo) => [
       datos.observarJornadas(torneo.id, desde, hasta, (dias) =>
         setJornadas((previo) => ({ ...previo, [torneo.id]: dias }))
-      )
-    );
+      ),
+      datos.observarMascotas(torneo.id, (bichos) =>
+        setMascotas((previo) => ({ ...previo, [torneo.id]: bichos }))
+      ),
+    ]);
     return () => cancelaciones.forEach((cancelar) => cancelar());
   }, [torneos, hoy, sesion.usuario]);
-
   const activo: TorneoActivo = useMemo(() => {
     const torneo = torneos.find((t) => t.id === activoId);
     if (!torneo) return TORNEO_LIBRE;
@@ -475,7 +492,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       torneo,
     };
   }, [torneos, activoId]);
-
   /**
    * La penalización se calcula con la clasificación cerrada a ayer: quien
    * terminó la jornada anterior primero en solitario abre la de hoy con una de
@@ -496,7 +512,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       if (cargandoResumenes.current.has(torneoId)) return;
       const torneo = torneos.find((t) => t.id === torneoId);
       if (!torneo) return;
-
       cargandoResumenes.current.add(torneoId);
       try {
         const historial = await datos.obtenerJornadas(torneoId);
@@ -511,6 +526,21 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
          * falta para dos cosas: comprobar que el spray que lleva otro le
          * corresponde, y saber quién tiene el #1 de cada mítico.
          */
+        /**
+         * La comida de los meses cerrados, del mismo historial.
+         *
+         * Se corta por el primer día de este mes porque de ahí en adelante
+         * manda la escucha en vivo, y sumar las dos cosas contaría dos veces
+         * las jornadas de este mes.
+         */
+        const desdeEsteMes = primerDiaDelMes(mesDe(hoy));
+        if (uid) {
+          const viejas = historial.filter((d) => d.fecha < desdeEsteMes);
+          setComidaVieja((previo) => ({
+            ...previo,
+            [torneoId]: comidaGanada(viejas, uid),
+          }));
+        }
         const indice = indiceDeLiga(torneo, historial, hoy);
         const porJugador = medirLiga(indice);
         setLogrosPorLiga((previo) => ({
@@ -532,20 +562,17 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [torneos, hoy, uid, sesion.usuario]
   );
-
   /** Lo del mes en curso llega en vivo; lo viejo, de lo que se haya cargado. */
   const misPartidasPublicadas = useMemo(() => {
     if (!uid) return [];
     const delMes = torneos.flatMap((t) => misPartidas(t.id, jornadas[t.id] ?? [], uid));
     return [...Object.values(partidasViejas).flat(), ...delMes];
   }, [torneos, jornadas, partidasViejas, uid]);
-
   const reglasDe = useCallback(
     (torneoId: string) =>
       normalizarReglas(torneos.find((t) => t.id === torneoId)?.reglas),
     [torneos]
   );
-
   const penalizadoEn = useCallback(
     (torneoId: string) => {
       if (!uid) return false;
@@ -557,7 +584,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [torneos, jornadas, uid, hoy]
   );
-
   const miResultado = useCallback(
     (torneoId: string, fecha: string): ResultadoDia | null => {
       if (!uid) return null;
@@ -566,7 +592,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [jornadas, uid]
   );
-
   /**
    * La ayuda al colista se decide con la clasificación cerrada a ayer, igual
    * que la penalización del líder: si se recalculara con la jornada de hoy,
@@ -583,7 +608,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [torneos, jornadas, uid, hoy]
   );
-
   const obligacionesHoy = useCallback(
     (torneoId: string): Obligacion[] => {
       if (!uid) return [];
@@ -603,7 +627,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [torneos, jornadas, uid, hoy]
   );
-
   /**
    * El líder al que se le puede disparar es el que va primero *ahora*, con la
    * jornada de hoy incluida, que es el que se ve arriba en la tabla. No es el
@@ -626,7 +649,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         enJuego: { hoy: [], manana: [] },
       };
       if (!torneo || !uid) return vacio;
-
       const activas = normalizarReglas(torneo.reglas).blueshells;
       const dias = jornadas[torneoId] ?? [];
       const diaHoy = dias.find((d) => d.fecha === hoy);
@@ -635,7 +657,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       const mes = mesDe(hoy);
       const balas = balasQueLeQuedan(dias, torneo.fechaInicio, mes, uid);
       const escudos = escudosQueLeQuedan(dias, torneo.fechaInicio, mes, uid);
-
       /**
        * Ya no hace falta que haya un líder para disparar.
        *
@@ -648,7 +669,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         : balas === 0
           ? 'Te has quedado sin balas este mes.'
           : null;
-
       return {
         activas,
         puedoLanzar: activas && impedimento === null,
@@ -667,7 +687,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [torneos, jornadas, uid, hoy]
   );
-
   /**
    * La ulti de un torneo.
    *
@@ -690,7 +709,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       };
       const torneo = torneos.find((t) => t.id === torneoId);
       if (!torneo || !uid) return vacio;
-
       const reglas = normalizarReglas(torneo.reglas);
       const dias = jornadas[torneoId] ?? [];
       const laDeHoy = ultiDe(dias.find((d) => d.fecha === hoy), reglas);
@@ -701,7 +719,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         quedan,
         ocupada: laDeManana !== null,
       });
-
       return {
         activa: reglas.ulti,
         hoy: laDeHoy,
@@ -715,7 +732,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [torneos, jornadas, uid, hoy]
   );
-
   const lanzarUlti = useCallback(
     async (torneoId: string, palabra: string) => {
       if (!uid) throw new Error('Hay que entrar con Google para gastar la ulti');
@@ -726,7 +742,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       const limpia = normalizar(palabra);
       const problema = problemaConLaPalabra(limpia);
       if (problema) throw new Error(problema);
-
       const ulti: Ulti = { palabra: limpia, lanzada: hoy };
       try {
         // Afecta a mañana: la jornada de hoy ya la está jugando gente.
@@ -744,7 +759,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, hoy, ultisDe]
   );
-
   const cambiarReglas = useCallback(
     async (torneoId: string, reglas: ReglasTorneo) => {
       if (!uid || !datos.hayFirebase) return;
@@ -752,7 +766,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid]
   );
-
   const lanzarBlueshell = useCallback(
     async (torneoId: string, palabra: string) => {
       if (!uid) throw new Error('Hay que entrar con Google para disparar');
@@ -780,7 +793,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, hoy, blueshellsDe]
   );
-
   const usarProteccion = useCallback(
     async (torneoId: string) => {
       if (!uid) return;
@@ -789,23 +801,19 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, hoy, blueshellsDe]
   );
-
   const elegirTorneo = useCallback((torneoId: string) => {
     setActivoId(torneoId);
     guardarTorneoActivo(torneoId);
     if (torneoId !== TORNEO_LIBRE.id) setCabeceraId(torneoId);
   }, []);
-
   // Al recuperar el torneo guardado, la cabecera tiene que seguirle.
   useEffect(() => {
     if (activoId !== TORNEO_LIBRE.id) setCabeceraId(activoId);
   }, [activoId]);
-
   const torneoCabecera = useMemo(() => {
     if (!cabeceraId) return null;
     return torneos.find((t) => t.id === cabeceraId) ?? null;
   }, [torneos, cabeceraId]);
-
   /**
    * Las copas de todos los torneos juntas, que es de lo que salen los rangos.
    *
@@ -822,7 +830,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       0
     );
   }, [torneos, resumenes, uid]);
-
   /**
    * ¿Está el historial de todos sus torneos, o faltan por cargar?
    *
@@ -841,7 +848,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       }),
     [torneos, resumenes, uid, torneosCargados]
   );
-
   /**
    * Las copas que se dan por buenas ahora mismo.
    *
@@ -851,7 +857,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
    * documento más, que es lo que costaría contar las copas de verdad.
    */
   const copas = copasFiables ? copasCalculadas : copasCache ?? copasCalculadas;
-
   /** En cuanto se cuentan de verdad, se deja apuntado para el próximo arranque. */
   useEffect(() => {
     if (!uid || !datos.hayFirebase) return;
@@ -872,7 +877,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       console.warn('No se han podido apuntar las copas', fallo);
     });
   }, [uid, copasFiables, copasCalculadas, copasCache, configurado]);
-
   const cambiarPerfil = useCallback(
     async (nuevoNombre: string, nuevoAvatar: Avatar, nuevoTitulo?: string | null) => {
       const limpio = nuevoNombre.trim().slice(0, 20);
@@ -909,7 +913,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, torneos, titulo, rangosAvisados]
   );
-
   /**
    * Da por avisado lo que lleva ganado, para no repetirle el mismo aviso.
    *
@@ -931,7 +934,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     if (!uid || !datos.hayFirebase) return;
     await datos.guardarRangosAvisados(uid, hasta).catch(() => {});
   }, [uid, copas, rangosAvisados, nombre, avatar, titulo]);
-
   const cambiarLetraGrande = useCallback(
     async (valor: boolean) => {
       setLetraGrande(valor);
@@ -947,7 +949,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, nombre, avatar]
   );
-
   /**
    * Borra la cuenta: primero el rastro, después el acceso.
    *
@@ -967,7 +968,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     await borrarTodoLoLocal();
     return sesion.borrarAcceso();
   }, [uid, torneos, sesion]);
-
   /**
    * Anota una ronda de arcade terminada.
    *
@@ -986,12 +986,10 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid]
   );
-
   const recordArcadeDe = useCallback(async (otro: string) => {
     if (!datos.hayFirebase) return null;
     return datos.leerRecordArcade(otro).catch(() => null);
   }, []);
-
   const crearTorneo = useCallback(
     async (nombreTorneo: string) => {
       if (!uid) throw new Error('Hay que entrar con Google para crear un torneo');
@@ -1001,7 +999,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, nombre, avatar, elegirTorneo]
   );
-
   const unirsePorCodigo = useCallback(
     async (codigo: string) => {
       if (!uid) throw new Error('Hay que entrar con Google para unirse a un torneo');
@@ -1016,7 +1013,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, nombre, avatar, torneos, elegirTorneo]
   );
-
   const salir = useCallback(
     async (torneoId: string) => {
       if (!uid) return;
@@ -1025,7 +1021,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, activoId, elegirTorneo]
   );
-
   /**
    * Reinicia la competición desde la jornada siguiente.
    *
@@ -1042,7 +1037,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, hoy]
   );
-
   const decidirDesempate = useCallback(
     async (torneoId: string, mes: string, jugador: string) => {
       if (!uid || !datos.hayFirebase) throw new Error('Hay que entrar con Google');
@@ -1062,7 +1056,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, torneos]
   );
-
   const publicar = useCallback(
     async (
       torneoId: string,
@@ -1079,20 +1072,16 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, nombre, avatar]
   );
-
   /* ------------------------------------------------------------ logros */
-
   const logrosDe = useCallback(
     (torneoId: string, deQuien: string) =>
       logrosPorLiga[torneoId]?.porJugador.get(deQuien) ?? null,
     [logrosPorLiga]
   );
-
   const primerosDe = useCallback(
     (torneoId: string) => logrosPorLiga[torneoId]?.primeros ?? [],
     [logrosPorLiga]
   );
-
   /**
    * El spray que de verdad se le pinta a alguien ese día.
    *
@@ -1111,7 +1100,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [jornadas, logrosPorLiga]
   );
-
   /**
    * Pone o quita el spray del día.
    *
@@ -1148,7 +1136,73 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid]
   );
-
+  /* ---------------------------------------------------------------- mascotas */
+  const mascotasDe = useCallback(
+    (torneoId: string) => mascotas[torneoId] ?? {},
+    [mascotas]
+  );
+  const miMascota = useCallback(
+    (torneoId: string) => (uid ? mascotas[torneoId]?.[uid] ?? null : null),
+    [mascotas, uid]
+  );
+  /**
+   * La comida que me queda en esa liga.
+   *
+   * Lo ganado sale de los puntos de todo el historial, así que hasta que
+   * `cargarResumenes` haya pasado sólo se cuenta este mes. Es menos de lo que
+   * toca, nunca más: preferible quedarse corto un instante que dejar gastar
+   * comida que luego resulte que no estaba.
+   */
+  const comidaDe = useCallback(
+    (torneoId: string) => {
+      if (!uid) return 0;
+      const bicho = mascotas[torneoId]?.[uid];
+      if (!bicho) return 0;
+      const ganada =
+        (comidaVieja[torneoId] ?? 0) + comidaGanada(jornadas[torneoId] ?? [], uid);
+      return saldo(ganada, bicho);
+    },
+    [uid, mascotas, comidaVieja, jornadas]
+  );
+  const adoptarMascota = useCallback(
+    async (torneoId: string, especie: Especie, nombre: string) => {
+      if (!uid) return;
+      const bicho = adoptar(especie, nombre, Date.now(), hoy);
+      setMascotas((previo) => ({
+        ...previo,
+        [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: bicho },
+      }));
+      if (!datos.hayFirebase) return;
+      await datos.guardarMascota(torneoId, uid, bicho).catch(() => {});
+    },
+    [uid, hoy]
+  );
+  /**
+   * Cuidarla. Devuelve el motivo si no se ha podido, o null si sí.
+   *
+   * El tope de comida se comprueba aquí porque el servidor no puede: sumar lo
+   * ganado pide el historial entero de la liga. Lo que sí impide la regla es
+   * que lo gastado baje, que es lo que haría inútil esta comprobación.
+   */
+  const cuidar = useCallback(
+    async (torneoId: string, accion: Accion) => {
+      if (!uid) return 'No has entrado.';
+      const bicho = mascotas[torneoId]?.[uid];
+      if (!bicho) return 'Aún no has adoptado ninguna.';
+      const motivo = impedimento(accion, comidaDe(torneoId));
+      if (motivo) return motivo;
+      const despues = hacer(bicho, accion, Date.now(), hoy);
+      setMascotas((previo) => ({
+        ...previo,
+        [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: despues },
+      }));
+      if (datos.hayFirebase) {
+        await datos.guardarMascota(torneoId, uid, despues).catch(() => {});
+      }
+      return null;
+    },
+    [uid, mascotas, comidaDe, hoy]
+  );
   const logrosNuevosDe = useCallback(
     (torneoId: string) => {
       const medido = uid ? logrosPorLiga[torneoId]?.porJugador.get(uid) : null;
@@ -1157,7 +1211,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, logrosPorLiga, logrosAvisados]
   );
-
   const miticosNuevosDe = useCallback(
     (torneoId: string) => {
       const liga = logrosPorLiga[torneoId];
@@ -1166,7 +1219,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, logrosPorLiga, miticosAvisados]
   );
-
   /** Da por contado lo de esa liga, para que no se repita en cada arranque. */
   const marcarLogrosAvisados = useCallback(
     async (torneoId: string) => {
@@ -1179,7 +1231,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, logrosPorLiga, logrosAvisados]
   );
-
   const marcarMiticosAvisados = useCallback(
     async (torneoId: string) => {
       const nuevos = miticosNuevosDe(torneoId);
@@ -1196,7 +1247,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, miticosAvisados, miticosNuevosDe]
   );
-
   const valor: Estado = {
     sesion,
     hayFirebase: datos.hayFirebase,
@@ -1245,12 +1295,15 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     primerosDe,
     sprayDe,
     elegirSpray,
-    logrosNuevosDe,
-    miticosNuevosDe,
+    mascotasDe,
+    miMascota,
+    comidaDe,
+    adoptarMascota,
+    cuidar,
+    logrosNuevosDe,    miticosNuevosDe,
     marcarLogrosAvisados,
     marcarMiticosAvisados,
   };
-
   return (
     <Contexto.Provider value={valor}>
       <ProveedorEscala factor={letraGrande ? FACTOR_LETRA_GRANDE : 1}>
@@ -1259,7 +1312,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     </Contexto.Provider>
   );
 }
-
 export function useApp(): Estado {
   const valor = useContext(Contexto);
   if (!valor) throw new Error('useApp fuera de ProveedorApp');

@@ -430,6 +430,77 @@ service cloud.firestore {
 
         allow delete: if false;
       }
+
+      // La mascota de cada uno: un documento por jugador y liga.
+      //
+      // No va dentro de la jornada porque no es de un día: es un bicho que
+      // envejece. Y las barras que guarda son las de la última vez que alguien
+      // la tocó, no las de ahora: lo que se ve en pantalla se calcula restando
+      // el tiempo pasado desde `medida`. Por eso aquí no hay nada que caduque
+      // ni nada que haga falta ejecutar a su hora.
+      match /mascotas/{duenyo} {
+        // Las ven todos los de la liga: en el parque salen juntas.
+        allow read: if esMiembro(torneoId);
+
+        function esMia() {
+          return esMiembro(torneoId) && duenyo == request.auth.uid;
+        }
+
+        function barra(campo) {
+          let v = request.resource.data.get(campo, -1);
+          return v is number && v >= 0 && v <= 100;
+        }
+
+        function datosCreibles() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(['especie', 'nombre', 'adoptada', 'hambre',
+                 'limpieza', 'felicidad', 'salud', 'peso', 'medida', 'gastado',
+                 'ultimoDia', 'racha', 'etapa'])
+            && d.especie in ['conejo', 'gatito', 'hamster', 'panda', 'rana']
+            && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 12
+            && barra('hambre') && barra('limpieza')
+            && barra('felicidad') && barra('salud')
+            && d.peso is number && d.peso >= 55 && d.peso <= 150
+            && d.adoptada is number && d.medida is number
+            && d.gastado is number && d.gastado >= 0
+            && d.ultimoDia is string && d.ultimoDia.size() == 10
+            && d.racha is int && d.racha >= 0
+            && d.etapa is int && d.etapa >= 0 && d.etapa <= 3;
+        }
+
+        // Cuánta comida te has ganado no lo puede saber el servidor: habría
+        // que sumar los puntos de todo el historial de la liga, y una regla no
+        // puede recorrer una colección. El tope se comprueba en el cliente y
+        // en los tests.
+        //
+        // Lo que sí se cierra aquí es el agujero que convertiría ese tope en
+        // un adorno: que lo gastado baje. Sin esto bastaría con gastar, poner
+        // el contador a cero y volver a gastar, y ya daría igual lo que
+        // dijera el cliente. Sólo puede subir, y empieza en cero.
+        function gastoSoloSube() {
+          return request.resource.data.gastado >= resource.data.gastado;
+        }
+
+        // La etapa tampoco baja nunca, igual que en el cliente: crecer es
+        // crecer, y una mascota mayor no vuelve a ser una cría.
+        function etapaSoloSube() {
+          return request.resource.data.etapa >= resource.data.etapa;
+        }
+
+        allow create: if esMia() && datosCreibles()
+          && request.resource.data.gastado == 0;
+
+        // La especie y la fecha de adopción no se tocan: cambiarlas sería
+        // adoptar otra sin perder la racha de la primera.
+        allow update: if esMia() && datosCreibles()
+          && gastoSoloSube() && etapaSoloSube()
+          && request.resource.data.especie == resource.data.especie
+          && request.resource.data.adoptada == resource.data.adoptada;
+
+        // Borrarla es renunciar a ella: se pierden la racha, la etapa y el
+        // nombre. Hace falta para que borrar la cuenta no deje rastro.
+        allow delete: if esMia();
+      }
     }
   }
 }

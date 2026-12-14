@@ -29,6 +29,7 @@ import type {
   Ulti,
 } from '../tipos';
 import { fechaJuego } from '../game/fecha';
+import type { Mascota } from '../game/mascotas';
 import { generarSemilla } from '../game/semilla';
 import { normalizarAvatar } from '../game/avatares';
 import { REGLAS_POR_DEFECTO } from '../game/reglas';
@@ -404,6 +405,9 @@ export async function salirDeTorneo(torneoId: string, uid: string): Promise<void
  * justo lo que hay que quitar.
  */
 export async function salirYBorrarPerfil(torneoId: string, uid: string): Promise<void> {
+  // La mascota primero: una vez fuera de `miembros` las reglas ya no dejan
+  // tocarla, y se quedaría ahí para siempre con el nombre de quien se fue.
+  await borrarMascota(torneoId, uid).catch(() => {});
   await updateDoc(doc(baseDatos(), 'torneos', torneoId), {
     miembros: arrayRemove(uid),
     [`perfiles.${uid}`]: deleteField(),
@@ -668,6 +672,49 @@ export async function guardarSpray(
     { fecha, sprays: { [uid]: spray ?? deleteField() } },
     { merge: true }
   );
+}
+
+/* ------------------------------------------------------------------ mascotas */
+
+/**
+ * Las mascotas de la liga, todas, en vivo.
+ *
+ * Se escuchan juntas y no una a una porque el parque las saca a todas a la vez,
+ * y porque son pocas: una por miembro. Mientras alguien cuida la suya, los
+ * demás la ven cambiar sin recargar nada.
+ */
+export function observarMascotas(
+  torneoId: string,
+  callback: (mascotas: Record<string, Mascota>) => void
+): Unsubscribe {
+  return onSnapshot(
+    collection(baseDatos(), 'torneos', torneoId, 'mascotas'),
+    (instantanea) => {
+      const mascotas: Record<string, Mascota> = {};
+      for (const d of instantanea.docs) mascotas[d.id] = d.data() as Mascota;
+      callback(mascotas);
+    },
+    () => callback({})
+  );
+}
+
+/**
+ * Guarda la mascota entera.
+ *
+ * Va de una pieza y no campo a campo porque sus números están atados entre
+ * sí: las barras valen lo que valen *en* `medida`, y escribir una sin la otra
+ * dejaría un bicho que ha envejecido de mentira.
+ */
+export async function guardarMascota(
+  torneoId: string,
+  uid: string,
+  mascota: Mascota
+): Promise<void> {
+  await setDoc(doc(baseDatos(), 'torneos', torneoId, 'mascotas', uid), mascota);
+}
+
+export async function borrarMascota(torneoId: string, uid: string): Promise<void> {
+  await deleteDoc(doc(baseDatos(), 'torneos', torneoId, 'mascotas', uid));
 }
 
 /* ------------------------------------------------------------ borrar cuenta */
