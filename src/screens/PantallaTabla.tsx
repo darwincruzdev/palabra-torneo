@@ -5,6 +5,7 @@ import { Avatar } from '../components/Avatar';
 import { Copas } from '../components/Copas';
 import { EtiquetaTitulo } from '../components/EtiquetaTitulo';
 import { SpriteMascota } from '../components/SpriteMascota';
+import { SprayIcono } from '../components/Spray';
 import { EmpatePendiente } from '../components/EmpatePendiente';
 import { eleccionValida, marcoDe, marcoDeTitulo, tituloPorId } from '../game/rangos';
 import type { FilaClasificacion } from '../tipos';
@@ -58,6 +59,15 @@ type Props = {
 
 type Vista = 'mes' | 'hoy' | 'palmares';
 
+/**
+ * Lo que mide la pegatina del día en la tabla.
+ *
+ * Como la corona y el escudo que lleva al lado, no como la de la jornada: la
+ * fila del mes ya carga con avatar, nombre, título, mascota, copas y
+ * distintivos, y a tamaño de jornada la pegatina parte la línea en dos.
+ */
+const LADO_PEGATINA = 18;
+
 const COLOR_PUESTO = [colores.oro, colores.presente, colores.bronce];
 
 /** La clasificación, y nada más: mes, hoy y palmarés. */
@@ -77,6 +87,7 @@ export function PantallaTabla({
     resumenes,
     cargarResumenes,
     mascotasDe,
+    sprayDe,
     decidirDesempate,
     copas,
     titulo: mioTitulo,
@@ -210,6 +221,7 @@ export function PantallaTabla({
               const recibidas = torneo
                 ? balasContra(jornadaHoy, torneo, dias, fila.uid).length
                 : 0;
+              const pegatina = sprayDe(torneo.id, hoy, fila.uid);
               return (
                 <Pressable
                   key={fila.uid}
@@ -249,6 +261,15 @@ export function PantallaTabla({
                           desfase={(fila.uid.charCodeAt(0) % 11) / 11}
                         />
                       )}
+                      {/*
+                        La pegatina que se ha puesto hoy, del tamaño de los
+                        demás distintivos de la fila. Quien hoy no se haya
+                        puesto ninguna no deja hueco: la línea del nombre se
+                        reparte entre lo que hay, y un sitio vacío reservado
+                        para una pegatina que casi nunca está descolocaría los
+                        nombres de toda la tabla.
+                      */}
+                      {pegatina && <SprayIcono logro={pegatina} lado={LADO_PEGATINA} />}
                       {fila.uid === uid && <Texto style={estilos.tu}>TÚ</Texto>}
                       <Copas copas={trofeosDe[fila.uid] ?? 0} />
                       {fila.uid === lider && reglas.penalizacionLider && (

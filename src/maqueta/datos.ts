@@ -112,8 +112,8 @@ export function construirMaqueta(hoy: string): {
     if (atras % 4 !== 0) resultados.paco = resultado('paco', 6, false);
     const dia: DiaTorneo = { fecha, resultados };
     // Unas cuantas pegatinas puestas, para ver cómo quedan junto a las rejillas.
-    if (atras % 3 === 0) dia.sprays = { darwin: 'cerebrito', lucia: 'ez', mama: 'concha' };
-    else if (atras % 3 === 1) dia.sprays = { darwin: 'gg', papa: 'lider', carmen: 'copa1' };
+    if (atras % 3 === 0) dia.sprays = { darwin: 'mejor', lucia: 'ez', mama: 'novato' };
+    else if (atras % 3 === 1) dia.sprays = { darwin: 'gg', papa: 'f', carmen: 'dejavu' };
     if (atras === 8) dia.protecciones = { darwin: true };
     diasFamilia.push(dia);
   }
@@ -127,7 +127,13 @@ export function construirMaqueta(hoy: string): {
       papa: resultado('papa', 5, true),
       carmen: resultado('carmen', 2, true),
     },
-    sprays: { lucia: 'brujo', carmen: 'copa3' },
+    /*
+      Pegatinas de las que esta gente tiene de verdad: `sprayDe` sólo pinta la
+      que el jugador se ha ganado, así que una elección inventada no se ve en
+      ninguna pantalla y la maqueta dejaba de enseñar lo que venía a enseñar.
+      Van de tres rarezas distintas para que se vean los tres cantos.
+    */
+    sprays: { lucia: 'telepatia', mama: 'racha7', papa: 'gg', carmen: 'dejavu' },
   });
 
   diasFamilia.push({
