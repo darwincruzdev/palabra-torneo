@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import { Animated, Easing, Image, Platform, StyleSheet, View } from 'react-native';
 import type { Especie } from '../game/mascotas';
 import { FOTOGRAMAS, HOJAS, type EstadoSprite } from './hojasMascota';
+import { arrancarReloj, reloj } from './reloj';
 
 /**
  * Un bicho animado, de una hoja de seis fotogramas.
@@ -21,26 +22,49 @@ import { FOTOGRAMAS, HOJAS, type EstadoSprite } from './hojasMascota';
  * medio camino, con dos poses partidas por la mitad en la misma ventana.
  */
 
-export type Ritmo = 'lento' | 'normal' | 'rapido';
+export type Ritmo =
+  | 'lento'
+  | 'normal'
+  | 'andar'
+  | 'andarPesado'
+  | 'correr'
+  | 'correrPesado';
 
+/**
+ * Lo que tarda cada ritmo en pasar los seis fotogramas.
+ *
+ * Puestas en milisegundos y no en fotogramas por segundo porque es lo que
+ * pide `timing`, pero la cuenta es `6000 / fps`: andar a ocho, correr a doce
+ * y los pesados un punto por debajo, que una gordita no mueve las patas tan
+ * deprisa. `normal` es la de estar a lo suyo —respirar, parpadear, poner
+ * caras— y `lento` la de dormir.
+ */
 const DURACION: Record<Ritmo, number> = {
   lento: 1800,
   normal: 1000,
-  rapido: 560,
+  andar: 750,
+  andarPesado: 1000,
+  correr: 500,
+  correrPesado: 640,
 };
 
 const relojes: Record<Ritmo, Animated.Value> = {
   lento: new Animated.Value(0),
   normal: new Animated.Value(0),
-  rapido: new Animated.Value(0),
+  andar: new Animated.Value(0),
+  andarPesado: new Animated.Value(0),
+  correr: new Animated.Value(0),
+  correrPesado: new Animated.Value(0),
 };
+
+const RITMOS = Object.keys(relojes) as Ritmo[];
 
 let arrancados = false;
 
 export function arrancarRelojesMascota() {
   if (arrancados) return;
   arrancados = true;
-  for (const ritmo of Object.keys(relojes) as Ritmo[]) {
+  for (const ritmo of RITMOS) {
     Animated.loop(
       Animated.timing(relojes[ritmo], {
         toValue: 1,
@@ -51,6 +75,45 @@ export function arrancarRelojesMascota() {
       })
     ).start();
   }
+}
+
+/**
+ * Las anclas de los relojes. Van una vez, arriba del todo, y no se ven.
+ *
+ * `Animated` da por muerto un valor en cuanto se queda sin quien lo use:
+ * `__removeChild` ve que ya no le quedan hijos, llama a `__detach` y eso hace
+ * un `stopAnimation` del que no se vuelve. El reloj de correr sólo tiene
+ * clientes mientras alguien corre, y el de dormir mientras alguien duerme, así
+ * que a los pocos segundos de abrir el parque estaban los dos parados: el
+ * siguiente bicho que echaba a correr se encontraba el reloj muerto y cruzaba
+ * el parque clavado en el fotograma en el que se quedó.
+ *
+ * Estas vistas no se desmontan nunca, así que ningún reloj se queda sin hijos
+ * y ninguno se detiene. Miden cero y no pintan nada.
+ */
+export function AnclaRelojes() {
+  arrancarRelojesMascota();
+  arrancarReloj();
+  return (
+    <>
+      {RITMOS.map((ritmo) => (
+        <Animated.View
+          key={ritmo}
+          pointerEvents="none"
+          style={[styles.ancla, { transform: [{ translateX: relojes[ritmo] }] }]}
+        />
+      ))}
+      {/*
+        El reloj de todo lo demás —el contoneo al andar, las moscas, los
+        avatares, el holográfico de los míticos— se moría por lo mismo en
+        cuanto no se veía ninguno en pantalla.
+      */}
+      <Animated.View
+        pointerEvents="none"
+        style={[styles.ancla, { transform: [{ translateX: reloj }] }]}
+      />
+    </>
+  );
 }
 
 /**
@@ -150,6 +213,7 @@ export function SpriteMascota({
 }
 
 const styles = StyleSheet.create({
+  ancla: { position: 'absolute', width: 0, height: 0, opacity: 0 },
   ventana: { overflow: 'hidden' },
   // Pixel art: al escalar queremos cuadrados, no manchas difuminadas. En web
   // lo entiende el navegador; en el móvil se ignora y a este tamaño no se nota.

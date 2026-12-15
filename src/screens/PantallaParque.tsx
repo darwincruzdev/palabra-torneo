@@ -13,6 +13,7 @@ import { CabeceraTorneo } from '../components/CabeceraTorneo';
 import { Hoja } from '../components/Hoja';
 import { Texto } from '../components/Texto';
 import { Boton, Sutil } from '../components/ui';
+import type { Ritmo } from '../components/SpriteMascota';
 import { VistaMascota } from '../components/VistaMascota';
 import type { EstadoSprite } from '../components/hojasMascota';
 import { Cuidados, type Mando } from '../components/Cuidados';
@@ -367,6 +368,20 @@ type BichoProps = {
 };
 
 /**
+ * A qué velocidad pasa los fotogramas.
+ *
+ * Andar y correr tienen su propio reloj para que el ciclo de patas cuadre con
+ * lo que se desplaza: a seis por segundo parecía que patinaba. Las gorditas
+ * van por el suyo, más lento, que es parte de que se les note el peso.
+ */
+function ritmoDe(pose: EstadoSprite, hechura: Hechura, durmiendo: boolean): Ritmo {
+  const pesada = hechura === 'gordita';
+  if (pose.startsWith('run')) return pesada ? 'correrPesado' : 'correr';
+  if (pose.startsWith('walk')) return pesada ? 'andarPesado' : 'andar';
+  return durmiendo ? 'lento' : 'normal';
+}
+
+/**
  * Una mascota en el escenario.
  *
  * Memorizada a conciencia: en un latido normal cambia la pose de una o dos, y
@@ -448,7 +463,7 @@ const Bicho = memo(function Bicho({
             estado={vivo.estado}
             lado={LADO}
             sprite={pose}
-            ritmo={pose.startsWith('run') ? 'rapido' : vivo.durmiendo ? 'lento' : 'normal'}
+            ritmo={ritmoDe(pose, vivo.hechura, vivo.durmiendo)}
             desfase={vivo.desfase}
             conEtapa={false}
             brillo={reluce(vivo.estado)}

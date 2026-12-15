@@ -17,6 +17,7 @@ import { ProveedorApp, useApp } from './src/estado/AppContext';
 import { useTipografia } from './src/tipografia';
 import { codigoDesdeUrl } from './src/game/invitacion';
 import { cargarCodigoPendiente, guardarCodigoPendiente } from './src/almacen/local';
+import { AnclaRelojes } from './src/components/SpriteMascota';
 import { MAQUETA_ACTIVA } from './src/maqueta/datos';
 import { BarraPestanas } from './src/components/BarraPestanas';
 import { PantallaMascota } from './src/screens/PantallaMascota';
@@ -478,6 +479,12 @@ export default function App() {
     <SafeAreaProvider>
       <ProveedorApp>
         <StatusBar style="light" />
+        {/*
+          Montadas aquí y para siempre: los relojes compartidos se paran solos
+          en cuanto nadie los usa, y el de correr o el de dormir se quedan sin
+          clientes cada dos por tres.
+        */}
+        <AnclaRelojes />
         <Columna>
           <Raiz />
         </Columna>
