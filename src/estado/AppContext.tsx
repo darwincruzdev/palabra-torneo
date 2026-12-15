@@ -95,6 +95,7 @@ import { construirMaqueta, MAQUETA_ACTIVA, UID_MAQUETA } from '../maqueta/datos'
 import {
   adoptar,
   alDia,
+  LARGO_NOMBRE,
   cerrarDias,
   despensaDe,
   ganadoPorDia,
@@ -210,6 +211,7 @@ type Estado = {
   /** La comida que me queda por gastar en esa liga. */
   comidaDe: (torneoId: string) => number;
   adoptarMascota: (torneoId: string, especie: Especie, nombre: string) => Promise<void>;
+  renombrarMascota: (torneoId: string, nombre: string) => Promise<void>;
   /** Hacerle algo. Devuelve por qué no se ha podido, o null si se hizo. */
   cuidar: (torneoId: string, accion: Accion, detalle?: Detalle) => Promise<string | null>;
   /**
@@ -1208,6 +1210,23 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, hoy]
   );
+  /** Cambiarle el nombre. Lo demás se queda como estaba. */
+  const renombrarMascota = useCallback(
+    async (torneoId: string, nombre: string) => {
+      if (!uid) return;
+      const crudo = mascotas[torneoId]?.[uid];
+      const limpio = nombre.trim().slice(0, LARGO_NOMBRE);
+      if (!crudo || !limpio || limpio === crudo.nombre) return;
+      const bicho = { ...alDia(crudo, hoy), nombre: limpio };
+      setMascotas((previo) => ({
+        ...previo,
+        [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: bicho },
+      }));
+      if (!datos.hayFirebase) return;
+      await datos.guardarMascota(torneoId, uid, bicho).catch(() => {});
+    },
+    [uid, mascotas, hoy]
+  );
   /**
    * Cuidarla. Devuelve el motivo si no se ha podido, o null si sí.
    *
@@ -1371,6 +1390,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     miMascota,
     comidaDe,
     adoptarMascota,
+    renombrarMascota,
     cuidar,
     cuidarAjena,
     logrosNuevosDe,    miticosNuevosDe,

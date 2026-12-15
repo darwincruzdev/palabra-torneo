@@ -89,8 +89,16 @@ function Visita({ visita, quien }: { visita: DatosVisita; quien: string }) {
  * números de la última acción, y lo que se enseña se calcula al vuelo.
  */
 export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
-  const { torneos, miMascota, comidaDe, adoptarMascota, cargarResumenes, jornadas, uid } =
-    useApp();
+  const {
+    torneos,
+    miMascota,
+    comidaDe,
+    adoptarMascota,
+    renombrarMascota,
+    cargarResumenes,
+    jornadas,
+    uid,
+  } = useApp();
   const insets = useSafeAreaInsets();
   const torneo = torneos.find((t) => t.id === torneoId) ?? null;
   const mascota = miMascota(torneoId);
@@ -144,7 +152,10 @@ export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
         scrollEnabled={!cuidando}
         contentContainerStyle={[estilos.cuerpo, { paddingBottom: insets.bottom + espaciado.lg }]}
       >
-        <Texto style={estilos.nombre}>{mascota.nombre}</Texto>
+        <Nombre
+          nombre={mascota.nombre}
+          renombrar={(nuevo) => renombrarMascota(torneoId, nuevo)}
+        />
         <Sutil>
           {NOMBRE_ESPECIE[mascota.especie]} · {tallaDe(tamanoDe(mascota))}
         </Sutil>
@@ -225,6 +236,68 @@ export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
           parque.
         </Sutil>
       </ScrollView>
+    </View>
+  );
+}
+
+/** Su nombre. Tocándolo se cambia. */
+function Nombre({
+  nombre,
+  renombrar,
+}: {
+  nombre: string;
+  renombrar: (nuevo: string) => void;
+}) {
+  const [nuevo, setNuevo] = useState<string | null>(null);
+
+  if (nuevo === null) {
+    return (
+      <Pressable
+        onPress={() => setNuevo(nombre)}
+        accessibilityRole="button"
+        accessibilityLabel={`${nombre}. Cambiar nombre`}
+        style={estilos.nombreFila}
+      >
+        <Texto style={estilos.nombre}>{nombre}</Texto>
+        <Texto style={estilos.lapiz}>✎</Texto>
+      </Pressable>
+    );
+  }
+
+  const listo = nuevo.trim().length > 0;
+  const guardar = () => {
+    if (!listo) return;
+    renombrar(nuevo);
+    setNuevo(null);
+  };
+  return (
+    <View style={estilos.renombrar}>
+      <TextInput
+        value={nuevo}
+        onChangeText={setNuevo}
+        onSubmitEditing={guardar}
+        maxLength={LARGO_NOMBRE}
+        autoFocus
+        selectTextOnFocus
+        placeholder={nombre}
+        placeholderTextColor={colores.textoTenue}
+        style={estilos.campo}
+        accessibilityLabel="Nuevo nombre"
+      />
+      <View style={estilos.botones}>
+        <Boton
+          titulo="Guardar"
+          onPress={guardar}
+          deshabilitado={!listo}
+          estilo={estilos.boton}
+        />
+        <Boton
+          titulo="Cancelar"
+          variante="secundario"
+          onPress={() => setNuevo(null)}
+          estilo={estilos.boton}
+        />
+      </View>
     </View>
   );
 }
@@ -346,8 +419,8 @@ function Adopcion({
         deshabilitado={!listo}
       />
       <Sutil>
-        Es tuya para esta liga y no se puede cambiar después. En otra liga puedes tener
-        otra distinta.
+        Es tuya para esta liga y no se puede cambiar por otra; el nombre sí. En otra
+        liga puedes tener otra distinta.
       </Sutil>
     </ScrollView>
   );
@@ -362,6 +435,14 @@ const estilos = StyleSheet.create({
     color: colores.texto,
     textAlign: 'center',
   },
+  nombreFila: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: espaciado.sm,
+  },
+  lapiz: { color: colores.textoTenue, fontSize: escala.pequeno },
+  renombrar: { gap: espaciado.sm },
   escenario: { alignItems: 'center', justifyContent: 'center', paddingVertical: espaciado.sm },
   comentario: { color: colores.presente, textAlign: 'center' },
   aviso: { color: colores.peligro, textAlign: 'center' },
