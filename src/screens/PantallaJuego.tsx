@@ -39,7 +39,7 @@ type Props = {
  */
 export function PantallaJuego({ irATorneos, irATabla }: Props) {
   const juego = useJuego();
-  const { activo, torneos, jornadas, uid, elegirTorneo } = useApp();
+  const { activo, torneos, jornadas, uid, elegirTorneo, miMascota } = useApp();
   const [detalle, setDetalle] = useState<{ id: string; texto: string } | null>(null);
   const [hueco, setHueco] = useState({ ancho: 300, alto: 380 });
   const cuentaAtras = useCuentaAtras();
@@ -361,6 +361,7 @@ export function PantallaJuego({ irATorneos, irATabla }: Props) {
           yaPublicada={Boolean(yaHecha)}
           torneoId={activo.tipo === 'torneo' ? activo.id : null}
           fecha={fechaJuego()}
+          mascota={activo.tipo === 'torneo' ? miMascota(activo.id) : null}
         />
       ) : (
         <Teclado estado={juego.teclado} onTecla={pulsar} destello={destello} />
@@ -374,6 +375,7 @@ export function PantallaJuego({ irATorneos, irATabla }: Props) {
             intentos: resultadoLocal.intentos,
             acertada: resultadoLocal.acertada,
           }}
+          ganadoHoy={resultadoLocal.puntos}
           visible={eligiendo}
           cerrar={() => setEligiendo(false)}
         />
@@ -398,6 +400,7 @@ function Resultado({
   yaPublicada,
   torneoId,
   fecha,
+  mascota,
 }: {
   nombreTorneo: string;
   esLibre: boolean;
@@ -415,6 +418,8 @@ function Resultado({
   /** Null en La diaria, que no tiene liga ni pegatinas. */
   torneoId: string | null;
   fecha: string;
+  /** La mascota de esta liga, si tengo. */
+  mascota: { nombre: string } | null;
 }) {
   const top = filas.slice(0, 3);
   const liderAhora = filas[0]?.uid ?? null;
@@ -442,6 +447,17 @@ function Resultado({
           </View>
         )}
       </View>
+
+      {/*
+        De dónde sale la comida, dicho justo donde se gana. Es la única pista
+        de que jugar bien y tener la mascota sana son la misma cosa, y tiene
+        que estar aquí: en la ficha de la mascota ya es tarde.
+      */}
+      {!esLibre && mascota && resultado.puntos > 0 && (
+        <Texto style={estilos.comida}>
+          +{resultado.puntos} 🍎 para {mascota.nombre}
+        </Texto>
+      )}
 
       {ultiPropia && (
         <Texto style={estilos.nota}>Tu ulti: el resto del torneo ha jugado otra.</Texto>
@@ -478,6 +494,7 @@ function Resultado({
           torneoId={torneoId}
           fecha={fecha}
           partida={{ intentos: resultado.intentos, acertada: resultado.acertada }}
+          ganadoHoy={resultado.puntos}
         />
       )}
 
@@ -620,6 +637,12 @@ const estilos = StyleSheet.create({
     color: colores.fondo,
     fontFamily: fuentes.titularNegro,
     fontSize: escala.grande,
+  },
+  comida: {
+    color: colores.correcta,
+    fontFamily: fuentes.cuerpoFuerte,
+    fontSize: escala.pequeno,
+    textAlign: 'center',
   },
   puntosEtiqueta: {
     color: colores.fondo,

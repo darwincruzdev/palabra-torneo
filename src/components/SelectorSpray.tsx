@@ -25,6 +25,7 @@ export function HojaSpray({
   torneoId,
   fecha,
   partida,
+  ganadoHoy,
   visible,
   cerrar,
 }: {
@@ -32,13 +33,28 @@ export function HojaSpray({
   fecha: string;
   /** Cómo le fue hoy, para proponer algo que no desentone. */
   partida: Partida | null;
+  /**
+   * La comida que acaba de ganar, si viene de terminar la palabra.
+   *
+   * Se pasa de fuera porque el resultado recién jugado tarda en estar en las
+   * jornadas: quien acaba de puntuar lo sabe antes que la lista.
+   */
+  ganadoHoy?: number;
   visible: boolean;
   cerrar: () => void;
 }) {
-  const { uid, logrosDe, sprayDe, elegirSpray, primerosDe } = useApp();
+  const { uid, logrosDe, sprayDe, elegirSpray, primerosDe, miMascota, jornadas } = useApp();
   const medido = uid ? logrosDe(torneoId, uid) : null;
   const puesto = uid ? sprayDe(torneoId, fecha, uid) : null;
   const primeros = primerosDe(torneoId);
+  const mascota = miMascota(torneoId);
+  const ganado = Math.max(
+    0,
+    ganadoHoy ??
+      (uid
+        ? jornadas[torneoId]?.find((d) => d.fecha === fecha)?.resultados?.[uid]?.puntos ?? 0
+        : 0)
+  );
 
   const suyos = useMemo(
     () => (medido ? LOGROS.filter((logro) => medido.get(logro.id)?.desbloqueado) : []),
@@ -73,6 +89,17 @@ export function HojaSpray({
     <Hoja visible={visible} cerrar={cerrar} titulo="Tu pegatina de hoy">
       <View style={estilos.contenido}>
         <Sutil>La verán los demás cuando hayan jugado.</Sutil>
+
+        {/*
+          Si la pegatina se elige nada más terminar, esta hoja tapa el panel
+          del resultado: la comida ganada tiene que decirse también aquí o no
+          se ve nunca.
+        */}
+        {ganado > 0 && mascota && (
+          <Texto style={estilos.comida}>
+            +{ganado} 🍎 para {mascota.nombre}
+          </Texto>
+        )}
 
         {recomendado && (
           <View style={estilos.bloque}>
@@ -174,10 +201,13 @@ export function TiraSpray({
   torneoId,
   fecha,
   partida,
+  ganadoHoy,
 }: {
   torneoId: string;
   fecha: string;
   partida: Partida | null;
+  /** La comida ganada hoy, que la hoja enseña porque tapa el resultado. */
+  ganadoHoy?: number;
 }) {
   const { uid, logrosDe, sprayDe, primerosDe } = useApp();
   const [abierto, setAbierto] = useState(false);
@@ -213,6 +243,7 @@ export function TiraSpray({
         torneoId={torneoId}
         fecha={fecha}
         partida={partida}
+        ganadoHoy={ganadoHoy}
         visible={abierto}
         cerrar={() => setAbierto(false)}
       />
@@ -226,6 +257,12 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
     gap: espaciado.sm,
     paddingVertical: espaciado.xs,
+  },
+  comida: {
+    color: colores.correcta,
+    fontFamily: fuentes.cuerpoFuerte,
+    fontSize: escala.pequeno,
+    textAlign: 'center',
   },
   rotulo: {
     color: colores.textoSuave,
