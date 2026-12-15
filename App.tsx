@@ -48,7 +48,7 @@ export type RutasPestanas = {
   Jugar: NavigatorScreenParams<RutasJugar> | undefined;
   Tabla: undefined;
   Jornadas: undefined;
-  Parque: undefined;
+  Parque: { torneoId?: string } | undefined;
   /** `abrirRangos` llega del aviso de copas: baja solo hasta las recompensas. */
   Perfil: { abrirRangos?: boolean } | undefined;
 };
@@ -326,9 +326,18 @@ function Raiz() {
               </Pestanas.Screen>
 
               <Pestanas.Screen name="Parque">
-                {({ navigation }) => (
+                {({ navigation, route }) => (
                   <VistaTorneo
-                    forzarId={vista.ver === 'parque' ? 'familia-cruz' : null}
+                    /*
+                      Quien llega desde la ficha de su mascota viene a por esa
+                      liga: volver de una pantalla apilada reinicia la pestaña,
+                      y sin esto aterrizaría en el selector de ligas.
+                    */
+                    forzarId={
+                      route.params?.torneoId ??
+                      (vista.ver === 'parque' ? 'familia-cruz' : null)
+                    }
+                    seguirAlActivo
                     que="el parque"
                   >
                     {(torneoId, volver) => (
@@ -397,7 +406,12 @@ function Raiz() {
                 <PantallaMascota
                   torneoId={torneoId}
                   volver={volver ?? (() => navigation.goBack())}
-                  irAlParque={() => navigation.navigate('Principal', { screen: 'Parque' })}
+                  irAlParque={() =>
+                    navigation.navigate('Principal', {
+                      screen: 'Parque',
+                      params: { torneoId },
+                    })
+                  }
                 />
               )}
             </VistaTorneo>

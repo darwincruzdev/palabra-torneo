@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Texto } from './Texto';
@@ -21,6 +21,17 @@ const TITULOS: Record<Props['que'], string> = {
 type Props = {
   /** Para las capturas: abre este torneo sin pasar por la lista. */
   forzarId?: string | null;
+  /**
+   * Que siga a la liga en la que estás.
+   *
+   * La tabla y las jornadas no lo hacen a propósito: mirar la clasificación
+   * de otra liga mientras juegas la tuya es normal. Con la mascota no: "mi
+   * mascota" es la de la liga en la que estoy, y sin esto el parque se
+   * quedaba clavado en la liga que elegiste la última vez en esta pestaña,
+   * que es justo lo que hacía parecer que la mascota de una liga salía en
+   * otra.
+   */
+  seguirAlActivo?: boolean;
   que: 'la tabla' | 'las jornadas' | 'los logros' | 'el parque' | 'tu mascota';
   /**
    * Salida del selector mismo, para cuando esto no es una pestaña sino una
@@ -36,8 +47,8 @@ type Props = {
  * Con uno solo no hay nada que elegir: se abre directamente y sin flecha de
  * vuelta. Con varios, la flecha de la cabecera regresa a estas tarjetas.
  */
-export function VistaTorneo({ forzarId, que, salir, children }: Props) {
-  const { torneos } = useApp();
+export function VistaTorneo({ forzarId, seguirAlActivo, que, salir, children }: Props) {
+  const { torneos, activo } = useApp();
   const insets = useSafeAreaInsets();
   const [elegido, setElegido] = useState<string | null>(forzarId ?? null);
   /**
@@ -53,6 +64,31 @@ export function VistaTorneo({ forzarId, que, salir, children }: Props) {
     setElegido(forzarId);
     setDeLaLista(false);
   }, [forzarId]);
+
+  /*
+    Cuando te metes en otra liga, esto se va con ella.
+
+    Se mira el cambio y no el valor: mientras sigas en la misma liga, la que
+    hayas elegido aquí a mano se respeta —ver el parque de otra liga sin
+    cambiarte a ella es una cosa que se hace—, pero en cuanto entras en otra,
+    "mi mascota" pasa a ser la de esa otra. Sin esto, la pestaña se quedaba
+    clavada para siempre en la primera liga que elegiste en ella, que es lo
+    que hacía parecer que la mascota de una salía en la otra.
+  */
+  const activoId = activo.tipo === 'torneo' ? activo.id : null;
+  /*
+    Arranca vacía a propósito. La pestaña del parque se monta la primera vez
+    que la abres, que suele ser *después* de haberte metido en una liga: si
+    naciera ya igualada a la liga activa no vería ese cambio y te dejaría en
+    el selector.
+  */
+  const ultimoActivo = useRef<string | null>(null);
+  useEffect(() => {
+    if (!seguirAlActivo || !activoId) return;
+    if (activoId === ultimoActivo.current) return;
+    ultimoActivo.current = activoId;
+    setElegido(activoId);
+  }, [seguirAlActivo, activoId]);
 
   if (torneos.length === 0) {
     return (
