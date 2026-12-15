@@ -4,7 +4,7 @@ import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import {
   anchuraPorPeso,
   animo,
-  escalaDeEtapa,
+  tamanoDe,
   reluce,
   suciedad,
   type Estado,
@@ -219,7 +219,7 @@ export function VistaMascota({
 }: Props) {
   const mugre = suciedad(estado);
   const brilla = brillo ?? (reluce(estado) && !sprite);
-  const escala = conEtapa ? escalaDeEtapa(mascota.etapa) : 1;
+  const escala = conEtapa ? tamanoDe(mascota) : 1;
 
   const pose: EstadoSprite = sprite ?? (animo(estado) as EstadoSprite);
   /*

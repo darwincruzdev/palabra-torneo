@@ -12,7 +12,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CabeceraTorneo } from '../components/CabeceraTorneo';
 import { Hoja } from '../components/Hoja';
 import { Texto } from '../components/Texto';
-import { Sutil } from '../components/ui';
+import { Boton, Sutil } from '../components/ui';
 import { VistaMascota } from '../components/VistaMascota';
 import type { EstadoSprite } from '../components/hojasMascota';
 import { Cuidados, type Mando } from '../components/Cuidados';
@@ -22,6 +22,8 @@ import { colorDeTorneo } from '../game/emblema';
 import { fechaJuego } from '../game/fecha';
 import {
   estadoAhora,
+  tallaDe,
+  tamanoDe,
   hechuraDe,
   reluce,
   type Especie,
@@ -340,7 +342,6 @@ function poseDe(v: Vivo, ahora: number): EstadoSprite {
 
 type Pinta = { uid: string; pose: EstadoSprite; burbuja: string | null };
 
-const ETIQUETA_ETAPA = ['Cría', 'Joven', 'Adulta', 'Veterana'];
 
 function comoEsta(estado: Estado): string {
   if (estado.enferma) return 'Enferma';
@@ -390,15 +391,24 @@ const Bicho = memo(function Bicho({
    * Es lo que hace que la profundidad no cueste nada: nadie calcula un tamaño
    * en cada fotograma, lo deduce el mismo valor que ya está moviendo al bicho.
    */
+  /*
+    Lo grande que se ha hecho a base de comer, con la profundidad encima. Van
+    multiplicados y no sumados porque son dos cosas distintas: una es cuánto
+    ha crecido el bicho y la otra cuánto se aleja, y las dos tienen que verse
+    a la vez. Metido en el rango de la interpolación sigue sin costar nada:
+    lo resuelve el driver nativo con el mismo valor que ya lo está moviendo.
+  */
+  const suyo = tamanoDe(vivo.mascota);
   const tam = vivo.ay.interpolate({
     inputRange: [suelo.y0, Math.max(suelo.y0 + 1, suelo.y1)],
-    outputRange: [escalaPorCercania(0), escalaPorCercania(1)],
+    outputRange: [escalaPorCercania(0) * suyo, escalaPorCercania(1) * suyo],
     extrapolate: 'clamp',
   });
 
   /**
    * Al encoger, la caja encoge por su centro y los pies se levantan del suelo.
-   * Esto los baja otra vez, para que pise donde dice que pisa.
+   * Esto los baja otra vez, para que pise donde dice que pisa. Vale para
+   * cualquier tamaño: una cría pequeña pisa el suelo igual que una grandota.
    */
   const bajada = Animated.multiply(Animated.subtract(1, tam), LADO / 2);
 
@@ -465,6 +475,7 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
   const torneo = torneos.find((t) => t.id === torneoId) ?? null;
   const bichos = mascotasDe(torneoId);
   const hoy = fechaJuego();
+  const tengoMascota = Boolean(uid && bichos[uid]);
 
   const [mirando, setMirando] = useState<string | null>(null);
   const [medidas, setMedidas] = useState({ ancho: 0, alto: 0 });
@@ -1108,11 +1119,20 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
       </View>
 
       <View style={estilos.pie}>
-        <Sutil>
-          {cuidando
-            ? 'Elige una herramienta y úsala sobre ella.'
-            : 'Toca la tuya para cuidarla, o cualquier otra para saludarla.'}
-        </Sutil>
+        {/*
+          Sin mascota en *esta* liga, lo único que hay que decir es cómo
+          conseguir una: el parque de una liga en la que no has adoptado no es
+          una pantalla de cuidados, es una invitación.
+        */}
+        {!tengoMascota ? (
+          <Boton titulo="Adoptar una mascota" onPress={irAMiMascota} />
+        ) : (
+          <Sutil>
+            {cuidando
+              ? 'Elige una herramienta y úsala sobre ella.'
+              : 'Toca la tuya para cuidarla, o cualquier otra para saludarla.'}
+          </Sutil>
+        )}
       </View>
 
       <Hoja visible={Boolean(elegida)} cerrar={() => setMirando(null)} titulo={elegida?.nombre}>
@@ -1129,7 +1149,7 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
               <Texto style={estilos.fichaNombre}>{elegida.nombre}</Texto>
               <Sutil>De {mirando === uid ? 'ti' : nombreDe(mirando)}</Sutil>
               <Texto style={estilos.fichaLinea}>
-                {ETIQUETA_ETAPA[elegida.etapa]} · {comoEsta(estadoAhora(elegida, Date.now()))}
+                {tallaDe(tamanoDe(elegida))} · {comoEsta(estadoAhora(elegida, Date.now()))}
               </Texto>
             </View>
           </View>

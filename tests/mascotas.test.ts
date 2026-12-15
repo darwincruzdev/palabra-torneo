@@ -13,10 +13,14 @@ import {
   hechuraDe,
   MIMO_TOPE,
   RACHA_PELOTA,
-  comidaGanada,
-  escalaDeEtapa,
+  CACHORRO,
+  cerrarDias,
+  comidoEl,
+  despensaDe,
+  EMPACHO,
   estadoAhora,
-  etapaPorRacha,
+  ganadoPorDia,
+  NECESIDAD_DIARIA,
   hacer,
   impedimento,
   type Mascota,
@@ -25,8 +29,11 @@ import {
   PESO_GORDITA,
   rachaAhora,
   reluce,
-  saldo,
   suciedad,
+  tallaDe,
+  tamanoDe,
+  TOPE_CRECIMIENTO,
+  TOPE_DESPENSA,
 } from '../src/game/mascotas';
 import type { DiaTorneo } from '../src/tipos';
 
@@ -184,23 +191,7 @@ describe('el peso', () => {
   });
 });
 
-describe('la evolución por días seguidos', () => {
-  it('las etapas caen en 7, 30 y 100', () => {
-    assert.equal(etapaPorRacha(0), 0);
-    assert.equal(etapaPorRacha(6), 0);
-    assert.equal(etapaPorRacha(7), 1);
-    assert.equal(etapaPorRacha(29), 1);
-    assert.equal(etapaPorRacha(30), 2);
-    assert.equal(etapaPorRacha(99), 2);
-    assert.equal(etapaPorRacha(100), 3);
-  });
-
-  it('cada etapa la hace más grande', () => {
-    assert.ok(escalaDeEtapa(1) > escalaDeEtapa(0));
-    assert.ok(escalaDeEtapa(2) > escalaDeEtapa(1));
-    assert.ok(escalaDeEtapa(3) > escalaDeEtapa(2));
-  });
-
+describe('los días seguidos', () => {
   it('cuidarla varias veces el mismo día no cuenta como varios días', () => {
     let m = nueva();
     m = hacer(m, 'jugar', T0, HOY);
@@ -213,17 +204,9 @@ describe('la evolución por días seguidos', () => {
     let m = con({ ultimoDia: AYER, racha: 6 });
     m = hacer(m, 'jugar', T0, HOY);
     assert.equal(m.racha, 7);
-    assert.equal(m.etapa, 1);
 
     const rota = hacer(con({ ultimoDia: '2026-08-01', racha: 40 }), 'jugar', T0, HOY);
     assert.equal(rota.racha, 1);
-  });
-
-  it('perder la racha no la encoge: la etapa alcanzada no baja', () => {
-    const vieja = con({ ultimoDia: '2026-01-01', racha: 120, etapa: 3 });
-    const m = hacer(vieja, 'jugar', T0, HOY);
-    assert.equal(m.racha, 1);
-    assert.equal(m.etapa, 3);
   });
 
   it('la racha guardada se ve rota aunque el número siga ahí', () => {
@@ -236,35 +219,67 @@ describe('la evolución por días seguidos', () => {
 describe('la comida', () => {
   it('se gana con los puntos de cada jornada', () => {
     const dias = [dia('2026-08-01', 7), dia('2026-08-02', 3), dia('2026-08-03', 1)];
-    assert.equal(comidaGanada(dias, 'darwin'), 11);
+    assert.deepEqual(ganadoPorDia(dias, 'darwin'), {
+      '2026-08-01': 7,
+      '2026-08-02': 3,
+      '2026-08-03': 1,
+    });
   });
 
   it('las jornadas de otro no cuentan, y las que no jugó tampoco', () => {
     const dias = [dia('2026-08-01', 7, 'lucia'), { fecha: '2026-08-02', resultados: {} }];
-    assert.equal(comidaGanada(dias, 'darwin'), 0);
+    assert.deepEqual(ganadoPorDia(dias, 'darwin'), {});
   });
 
   it('un día en negativo no le quita la comida al animal', () => {
     const dias = [dia('2026-08-01', 5), dia('2026-08-02', -1)];
-    assert.equal(comidaGanada(dias, 'darwin'), 5);
+    assert.deepEqual(ganadoPorDia(dias, 'darwin'), { '2026-08-01': 5 });
   });
 
-  it('el saldo es lo ganado menos lo gastado, y nunca negativo', () => {
-    assert.equal(saldo(20, con({ gastado: 6 })), 14);
-    assert.equal(saldo(20, con({ gastado: 50 })), 0);
+  it('se cuenta desde que se adoptó, no desde el principio de la liga', () => {
+    const ganado = { '2026-08-01': 7, '2026-08-10': 7, '2026-08-14': 4 };
+    // Adoptada el 13: lo de antes era de cuando no había a quién dárselo.
+    const nueva = con({ desde: '2026-08-13', comido: {} });
+    assert.equal(despensaDe(ganado, nueva, HOY), 4);
+    // Y una de toda la vida sí se lo lleva todo, con el tope por medio.
+    const vieja = con({ desde: '2026-08-01', comido: {} });
+    assert.equal(despensaDe(ganado, vieja, HOY), 15);
   });
 
-  it('no se puede gastar más de lo ganado', () => {
-    const ganada = COSTE_RACION * 2;
-    // Con hambre de verdad, para que las dos raciones entren: una llena no
-    // come, y lo que no come no se paga.
-    let m = con({ hambre: 0 });
-    assert.equal(impedimento('alimentar', saldo(ganada, m)), null);
+  it('lo que sobra se guarda, pero no más de quince', () => {
+    const ganado: Record<string, number> = {};
+    for (let d = 1; d <= 14; d += 1) ganado[`2026-08-${String(d).padStart(2, '0')}`] = 7;
+    const m = con({ desde: '2026-08-01', comido: {} });
+    // Noventa y ocho ganadas sin gastar una: lo que cruza la medianoche se
+    // recorta a quince, así que no se puede ahorrar un mes y vivir de la renta.
+    assert.equal(despensaDe(ganado, m, HOY), TOPE_DESPENSA);
+  });
 
-    m = hacer(m, 'alimentar', T0, HOY);
-    m = hacer(m, 'alimentar', T0 + 12 * HORA, HOY);
-    assert.equal(saldo(ganada, m), 0);
-    assert.ok(impedimento('alimentar', saldo(ganada, m)));
+  it('dentro del día sí se puede pasar del tope', () => {
+    // Quince guardados de ayer más los siete de hoy: veintidós para hoy.
+    const ganado = { '2026-08-01': 40, [HOY]: 7 };
+    const m = con({ desde: '2026-08-01', comido: {} });
+    assert.equal(despensaDe(ganado, m, HOY), TOPE_DESPENSA + 7);
+  });
+
+  it('lo que se le da sale de la despensa', () => {
+    const ganado = { [HOY]: 7 };
+    const m = con({ desde: HOY, comido: { [HOY]: 3 } });
+    assert.equal(despensaDe(ganado, m, HOY), 4);
+  });
+
+  it('a una mascota vieja que gastó de más no se le quita nada: se queda a cero', () => {
+    const m = con({ desde: HOY, comido: { [HOY]: 99 }, gastado: 400 });
+    assert.equal(despensaDe({ [HOY]: 3 }, m, HOY), 0);
+  });
+
+  it('cada bocado cuesta uno, sea del sabor que sea', () => {
+    for (const cual of ALIMENTOS) assert.equal(costeDe('alimentar', { alimento: cual }), 1);
+  });
+
+  it('no se puede gastar más de lo que hay', () => {
+    assert.equal(impedimento('alimentar', 1), null);
+    assert.ok(impedimento('alimentar', 0));
   });
 
   it('acariciar, jugar y bañar son gratis: sin comida aún se la puede cuidar', () => {
@@ -356,9 +371,17 @@ describe('lo que se le da de comer', () => {
     assert.equal(costeDe('acariciar'), 0);
   });
 
-  it('con poca comida aún alcanza para una manzana', () => {
-    assert.equal(impedimento('alimentar', 2, { alimento: 'manzana' }), null);
-    assert.ok(impedimento('alimentar', 2, { alimento: 'tarta' }));
+  it('el sabor no cambia lo que cuesta: se elige por lo que hace', () => {
+    for (const cual of ALIMENTOS) {
+      assert.equal(impedimento('alimentar', 1, { alimento: cual }), null, cual);
+      assert.ok(impedimento('alimentar', 0, { alimento: cual }), cual);
+    }
+  });
+
+  it('la tarta alegra más que ninguna y engorda el doble que la galleta', () => {
+    assert.ok(COMIDAS.tarta.alegra > COMIDAS.galleta.alegra);
+    assert.ok(COMIDAS.tarta.engorda >= COMIDAS.galleta.engorda * 2);
+    assert.equal(COMIDAS.manzana.engorda, 0);
   });
 
   it('todas llenan algo y ninguna es gratis', () => {
@@ -475,5 +498,187 @@ describe('cómo está de carnes', () => {
     const flaca = anchuraPorPeso(70);
     const gorda = anchuraPorPeso(135);
     assert.ok(gorda - flaca > 0.4, `sólo ${gorda - flaca} de diferencia`);
+  });
+});
+
+/** Los días desde `desde` hasta ayer, comiendo lo mismo cada uno. */
+function comiendo(cuanto: number, dias: number): Record<string, number> {
+  const comido: Record<string, number> = {};
+  for (let atras = dias; atras >= 1; atras -= 1) {
+    const d = new Date(Date.UTC(2026, 7, 15) - atras * 86400_000);
+    comido[d.toISOString().slice(0, 10)] = cuanto;
+  }
+  return comido;
+}
+
+/** Una mascota adoptada hace tantos días, que ha comido esto cada uno. */
+function tras(dias: number, cuanto: number): Mascota {
+  const desde = new Date(Date.UTC(2026, 7, 15) - dias * 86400_000).toISOString().slice(0, 10);
+  // `cerrado` al día de antes, igual que hace `adoptar`: el propio día de la
+  // adopción también se cierra, así que los `dias` apuntados cuentan todos.
+  const vispera = new Date(Date.UTC(2026, 7, 15) - (dias + 1) * 86400_000)
+    .toISOString()
+    .slice(0, 10);
+  return cerrarDias(
+    con({ desde, cerrado: vispera, comido: comiendo(cuanto, dias), crecimiento: CACHORRO }),
+    HOY
+  );
+}
+
+describe('lo que necesita cada día', () => {
+  it('comiendo lo suyo se mantiene sana', () => {
+    const m = tras(5, NECESIDAD_DIARIA);
+    assert.equal(m.ayunos, 0);
+    assert.equal(m.salud, 100);
+  });
+
+  it('comiendo de menos adelgaza, y al segundo día seguido enferma', () => {
+    const unDia = cerrarDias(
+      con({ desde: '2026-08-13', cerrado: '2026-08-13', comido: {}, salud: 100, peso: PESO_NORMAL }),
+      HOY
+    );
+    assert.equal(unDia.ayunos, 1);
+    assert.equal(unDia.salud, 100, 'un día malo todavía no la pone enferma');
+    assert.ok(unDia.peso < PESO_NORMAL, 'pero sí adelgaza');
+
+    const dosDias = cerrarDias(
+      con({ desde: '2026-08-12', cerrado: '2026-08-12', comido: {}, salud: 100 }),
+      HOY
+    );
+    assert.equal(dosDias.ayunos, 2);
+    assert.ok(dosDias.salud < 100, 'dos seguidos sí');
+  });
+
+  it('un día bueno le quita los ayunos acumulados', () => {
+    const m = cerrarDias(
+      con({
+        desde: '2026-08-11',
+        cerrado: '2026-08-11',
+        comido: { '2026-08-14': NECESIDAD_DIARIA },
+        salud: 100,
+      }),
+      HOY
+    );
+    assert.equal(m.ayunos, 0);
+  });
+
+  it('comiendo de más engorda', () => {
+    const cebada = tras(6, EMPACHO);
+    const justa = tras(6, NECESIDAD_DIARIA);
+    assert.ok(cebada.peso > justa.peso, `${cebada.peso} contra ${justa.peso}`);
+    assert.ok(cebada.peso > PESO_NORMAL);
+  });
+
+  it('hoy todavía no se cierra: puede comer', () => {
+    const m = cerrarDias(con({ desde: AYER, cerrado: AYER, comido: {}, salud: 100 }), HOY);
+    assert.equal(m.cerrado, AYER, 'se cierra hasta ayer, no hasta hoy');
+    assert.equal(m.salud, 100);
+  });
+
+  it('cerrar dos veces el mismo día no cuenta dos veces', () => {
+    const una = cerrarDias(con({ desde: '2026-08-12', cerrado: '2026-08-12', comido: {} }), HOY);
+    const otra = cerrarDias(una, HOY);
+    assert.deepEqual(otra, una);
+  });
+
+  it('lo que se le da hoy queda apuntado y cuenta para la necesidad', () => {
+    let m = con({ hambre: 0, comido: {} });
+    m = hacer(m, 'alimentar', T0, HOY, { alimento: 'manzana' });
+    assert.equal(comidoEl(m, HOY), 1);
+    m = hacer(m, 'alimentar', T0 + 6 * HORA, HOY, { alimento: 'tarta' });
+    assert.equal(comidoEl(m, HOY), 2, 'cada bocado suma uno, sea del sabor que sea');
+  });
+});
+
+describe('cómo crece', () => {
+  it('todas nacen cachorro', () => {
+    const m = adoptar('rana', 'Croac', T0, HOY);
+    assert.equal(m.crecimiento, CACHORRO);
+    assert.equal(tallaDe(m.crecimiento), 'Cachorro');
+    assert.equal(m.desde, HOY);
+  });
+
+  it('una semana bien comida la deja en 1, y mal comida en 0,7', () => {
+    const bien = tras(7, NECESIDAD_DIARIA).crecimiento;
+    const mal = tras(7, NECESIDAD_DIARIA - 1).crecimiento;
+    assert.ok(Math.abs(bien - 1) < 0.02, `bien alimentada acabó en ${bien}`);
+    assert.ok(Math.abs(mal - 0.7) < 0.02, `mal alimentada acabó en ${mal}`);
+  });
+
+  it('a la semana la diferencia se ve a simple vista', () => {
+    const bien = tras(7, NECESIDAD_DIARIA).crecimiento;
+    const mal = tras(7, NECESIDAD_DIARIA - 1).crecimiento;
+    assert.ok(bien > mal * 1.35, `${bien} contra ${mal} no se distingue bastante`);
+  });
+
+  it('sin probar bocado varios días seguidos, encoge', () => {
+    const encogida = cerrarDias(
+      con({ desde: '2026-08-01', cerrado: '2026-08-01', comido: {}, crecimiento: 1.2 }),
+      HOY
+    );
+    assert.ok(encogida.crecimiento < 1.2, `se quedó en ${encogida.crecimiento}`);
+  });
+
+  it('nunca encoge por debajo de cachorro', () => {
+    const m = cerrarDias(
+      con({ desde: '2026-01-01', cerrado: '2026-01-01', comido: {}, crecimiento: CACHORRO }),
+      HOY
+    );
+    assert.equal(m.crecimiento, CACHORRO);
+  });
+
+  it('por bien que coma, no pasa del tope', () => {
+    const m = tras(90, EMPACHO);
+    assert.equal(m.crecimiento, TOPE_CRECIMIENTO);
+    assert.equal(tallaDe(m.crecimiento), 'Grandota');
+  });
+
+  it('tres semanas bien comida llega a lo más grande', () => {
+    assert.ok(tras(21, NECESIDAD_DIARIA).crecimiento >= TOPE_CRECIMIENTO - 0.02);
+  });
+
+  it('el tamaño no es el peso: una gordita puede ser pequeña', () => {
+    const gordita = tras(3, EMPACHO);
+    const grande = tras(14, NECESIDAD_DIARIA);
+    assert.ok(gordita.peso > grande.peso, 'la cebada pesa más');
+    assert.ok(gordita.crecimiento < grande.crecimiento, 'pero es más pequeña');
+  });
+
+  it('cada tramo tiene su nombre', () => {
+    assert.equal(tallaDe(CACHORRO), 'Cachorro');
+    assert.equal(tallaDe(0.8), 'Joven');
+    assert.equal(tallaDe(1.05), 'Adulta');
+    assert.equal(tallaDe(TOPE_CRECIMIENTO), 'Grandota');
+  });
+
+  it('una mascota de las de antes no empieza de cero', () => {
+    const vieja = { ...con({}), crecimiento: undefined, etapa: 2 } as unknown as Mascota;
+    assert.ok(tamanoDe(vieja) > CACHORRO, 'la que ya era mayor sigue siéndolo');
+  });
+});
+
+describe('cada liga va por su cuenta', () => {
+  it('la comida de una liga no da de comer en la otra', () => {
+    // Misma mascota, mismo día de adopción, historiales distintos.
+    const m = con({ desde: '2026-08-13', comido: {} });
+    const rica = ganadoPorDia([dia('2026-08-13', 7), dia('2026-08-14', 7)], 'darwin');
+    const pobre = ganadoPorDia([dia('2026-08-13', 1)], 'darwin');
+    assert.equal(despensaDe(rica, m, HOY), 14);
+    assert.equal(despensaDe(pobre, m, HOY), 1);
+  });
+
+  it('lo que come en una liga no se le descuenta a la otra', () => {
+    const ganado = ganadoPorDia([dia('2026-08-14', 7)], 'darwin');
+    const suya = con({ desde: '2026-08-14', comido: { '2026-08-14': 5 } });
+    const otra = con({ desde: '2026-08-14', comido: {} });
+    assert.equal(despensaDe(ganado, suya, HOY), 2);
+    assert.equal(despensaDe(ganado, otra, HOY), 7);
+  });
+
+  it('dos mascotas adoptadas el mismo día crecen según lo suyo', () => {
+    const cuidada = tras(7, NECESIDAD_DIARIA);
+    const olvidada = tras(7, 0);
+    assert.ok(cuidada.crecimiento > olvidada.crecimiento);
+    assert.equal(olvidada.crecimiento, CACHORRO, 'la que no come no crece');
   });
 });

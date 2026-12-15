@@ -94,14 +94,16 @@ import * as datos from '../firebase/datos';
 import { construirMaqueta, MAQUETA_ACTIVA, UID_MAQUETA } from '../maqueta/datos';
 import {
   adoptar,
-  comidaGanada,
+  alDia,
+  cerrarDias,
+  despensaDe,
+  ganadoPorDia,
   type Accion,
   type Especie,
   type Mascota,
   hacer,
   impedimento,
   type Detalle,
-  saldo,
 } from '../game/mascotas';
 export const TORNEO_LIBRE: TorneoActivo = {
   tipo: 'libre',
@@ -302,7 +304,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
    * Sólo lo viejo. Lo de este mes se suma al vuelo de `jornadas`, que sí está
    * en vivo: si no, la comida del día no aparecería hasta recargar la app.
    */
-  const [comidaVieja, setComidaVieja] = useState<Record<string, number>>({});
+  const [ganadoViejo, setGanadoViejo] = useState<Record<string, Record<string, number>>>({});
   /**
    * Los meses cerrados, ya reducidos a cómo quedaron.
    *
@@ -528,18 +530,19 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
          * corresponde, y saber quién tiene el #1 de cada mítico.
          */
         /**
-         * La comida de los meses cerrados, del mismo historial.
+         * Lo que dio cada jornada de los meses ya cerrados.
          *
-         * Se corta por el primer día de este mes porque de ahí en adelante
-         * manda la escucha en vivo, y sumar las dos cosas contaría dos veces
-         * las jornadas de este mes.
+         * Día a día y no en total, porque la despensa tiene tope y hay que
+         * recorrerla por días para saber cuánto se perdió por el camino. Se
+         * corta por el primer día de este mes porque de ahí en adelante manda
+         * la escucha en vivo.
          */
         const desdeEsteMes = primerDiaDelMes(mesDe(hoy));
         if (uid) {
           const viejas = historial.filter((d) => d.fecha < desdeEsteMes);
-          setComidaVieja((previo) => ({
+          setGanadoViejo((previo) => ({
             ...previo,
-            [torneoId]: comidaGanada(viejas, uid),
+            [torneoId]: ganadoPorDia(viejas, uid),
           }));
         }
         const indice = indiceDeLiga(torneo, historial, hoy);
@@ -1142,28 +1145,42 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     (torneoId: string) => mascotas[torneoId] ?? {},
     [mascotas]
   );
+  /**
+   * Mi mascota en esa liga, con los días que hayan pasado ya cerrados.
+   *
+   * El cierre se hace aquí al leerla y no sólo al escribirla porque si no,
+   * una mascota a la que no tocas en una semana enseñaría las barras del
+   * último día que la cuidaste: el castigo por no darle de comer tiene que
+   * verse al abrir, no la próxima vez que le des de comer.
+   */
   const miMascota = useCallback(
-    (torneoId: string) => (uid ? mascotas[torneoId]?.[uid] ?? null : null),
-    [mascotas, uid]
+    (torneoId: string) => {
+      const bicho = uid ? mascotas[torneoId]?.[uid] : null;
+      return bicho ? cerrarDias(alDia(bicho, hoy), hoy) : null;
+    },
+    [mascotas, uid, hoy]
   );
   /**
-   * La comida que me queda en esa liga.
+   * La comida que me queda en esa liga, y sólo en esa.
    *
-   * Lo ganado sale de los puntos de todo el historial, así que hasta que
-   * `cargarResumenes` haya pasado sólo se cuenta este mes. Es menos de lo que
-   * toca, nunca más: preferible quedarse corto un instante que dejar gastar
-   * comida que luego resulte que no estaba.
+   * Se recorre desde el día en que se adoptó *esa* mascota, con las jornadas
+   * de *esa* liga: ni los puntos de una liga dan de comer en otra, ni el
+   * historial anterior a la adopción cuenta para nada. Como se cuenta desde
+   * la adopción, ya no hace falta el historial de meses cerrados salvo que la
+   * mascota sea más vieja que la temporada en curso.
    */
   const comidaDe = useCallback(
     (torneoId: string) => {
       if (!uid) return 0;
       const bicho = mascotas[torneoId]?.[uid];
       if (!bicho) return 0;
-      const ganada =
-        (comidaVieja[torneoId] ?? 0) + comidaGanada(jornadas[torneoId] ?? [], uid);
-      return saldo(ganada, bicho);
+      const ganado = {
+        ...(ganadoViejo[torneoId] ?? {}),
+        ...ganadoPorDia(jornadas[torneoId] ?? [], uid),
+      };
+      return despensaDe(ganado, alDia(bicho, hoy), hoy);
     },
-    [uid, mascotas, comidaVieja, jornadas]
+    [uid, mascotas, jornadas, ganadoViejo, hoy]
   );
   const adoptarMascota = useCallback(
     async (torneoId: string, especie: Especie, nombre: string) => {
@@ -1188,8 +1205,9 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const cuidar = useCallback(
     async (torneoId: string, accion: Accion, detalle: Detalle = {}) => {
       if (!uid) return 'No has entrado.';
-      const bicho = mascotas[torneoId]?.[uid];
-      if (!bicho) return 'Aún no has adoptado ninguna.';
+      const crudo = mascotas[torneoId]?.[uid];
+      if (!crudo) return 'Aún no has adoptado ninguna.';
+      const bicho = alDia(crudo, hoy);
       const motivo = impedimento(accion, comidaDe(torneoId), detalle);
       if (motivo) return motivo;
       const despues = hacer(bicho, accion, Date.now(), hoy, detalle);

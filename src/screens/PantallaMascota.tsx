@@ -12,14 +12,17 @@ import { fechaJuego } from '../game/fecha';
 import {
   COMIDAS,
   ESPECIES,
-  ETAPAS,
+  NECESIDAD_DIARIA,
+  TOPE_DESPENSA,
+  comidoEl,
+  tallaDe,
+  tamanoDe,
   LARGO_NOMBRE,
   PESO_NORMAL,
   type Especie,
   type Estado,
   estadoAhora,
   hechuraDe,
-  rachaAhora,
 } from '../game/mascotas';
 import { colores, espaciado, fuentes, radio, texto as escala } from '../tema';
 
@@ -40,8 +43,6 @@ const NOMBRE_ESPECIE: Record<Especie, string> = {
   rana: 'Rana',
 };
 
-const ETIQUETA_ETAPA = ['Cría', 'Joven', 'Adulta', 'Veterana'];
-
 /**
  * La ficha de tu mascota: cómo está y cómo va.
  *
@@ -55,7 +56,8 @@ const ETIQUETA_ETAPA = ['Cría', 'Joven', 'Adulta', 'Veterana'];
  * números de la última acción, y lo que se enseña se calcula al vuelo.
  */
 export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
-  const { torneos, miMascota, comidaDe, adoptarMascota, cargarResumenes } = useApp();
+  const { torneos, miMascota, comidaDe, adoptarMascota, cargarResumenes, jornadas, uid } =
+    useApp();
   const insets = useSafeAreaInsets();
   const torneo = torneos.find((t) => t.id === torneoId) ?? null;
   const mascota = miMascota(torneoId);
@@ -93,8 +95,11 @@ export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
 
   const estado = estadoAhora(mascota, Date.now());
   const comida = comidaDe(torneoId);
-  const racha = rachaAhora(mascota, fechaJuego());
-  const siguiente = ETAPAS.find((corte) => corte > racha);
+  const hoy = fechaJuego();
+  const comidoHoy = comidoEl(mascota, hoy);
+  // Si hoy no hay jornada mía, hoy no ha entrado comida: es el enganche entre
+  // jugar la palabra y tener algo que darle.
+  const jugadaHoy = Boolean(jornadas[torneoId]?.find((d) => d.fecha === hoy)?.resultados?.[uid ?? '']);
 
   return (
     <View style={[estilos.pantalla, { paddingTop: insets.top }]}>
@@ -104,7 +109,7 @@ export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
       >
         <Texto style={estilos.nombre}>{mascota.nombre}</Texto>
         <Sutil>
-          {NOMBRE_ESPECIE[mascota.especie]} · {ETIQUETA_ETAPA[mascota.etapa]}
+          {NOMBRE_ESPECIE[mascota.especie]} · {tallaDe(tamanoDe(mascota))}
         </Sutil>
 
         <Pressable
@@ -128,14 +133,23 @@ export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
         <Boton titulo="Cuidarla en el parque" onPress={irAlParque} />
 
         <Tarjeta>
-          <Fila etiqueta="Comida" valor={`${comida}`} />
-          <Fila etiqueta="Días seguidos" valor={`${racha}`} />
           <Fila
-            etiqueta="Siguiente etapa"
-            valor={siguiente ? `a los ${siguiente} días` : 'ya está al final'}
+            etiqueta="Hoy ha comido"
+            valor={`${comidoHoy}/${NECESIDAD_DIARIA}`}
+            flojo={comidoHoy < NECESIDAD_DIARIA}
           />
+          <Fila etiqueta="Comida" valor={`${comida}`} />
+          <Fila etiqueta="Tamaño" valor={tallaDe(tamanoDe(mascota))} />
           <Fila etiqueta="Peso" valor={comoVaDePeso(estado.peso)} />
         </Tarjeta>
+
+        {!jugadaHoy && (
+          <Tarjeta>
+            <Texto style={estilos.llamada}>
+              Juega la palabra de hoy para conseguir comida.
+            </Texto>
+          </Tarjeta>
+        )}
 
         <Tarjeta>
           <Rotulo>La despensa</Rotulo>
@@ -149,8 +163,10 @@ export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
         </Tarjeta>
 
         <Sutil>
-          La comida sale de los puntos que haces cada jornada. Bañarla, jugar con ella y
-          mimarla no cuestan nada, y todo se hace en el parque.
+          Cada punto de la jornada es una comida, y necesita {NECESIDAD_DIARIA} al día para
+          estar sana y seguir creciendo. Se guardan hasta {TOPE_DESPENSA} de un día para
+          otro. Bañarla, jugar con ella y mimarla no cuestan nada, y todo se hace en el
+          parque.
         </Sutil>
       </ScrollView>
     </View>
@@ -204,11 +220,20 @@ function Barra({ nombre, valor }: { nombre: string; valor: number }) {
   );
 }
 
-function Fila({ etiqueta, valor }: { etiqueta: string; valor: string }) {
+function Fila({
+  etiqueta,
+  valor,
+  flojo,
+}: {
+  etiqueta: string;
+  valor: string;
+  /** En rojo, para lo que hay que arreglar hoy. */
+  flojo?: boolean;
+}) {
   return (
     <View style={estilos.fila}>
       <Texto style={estilos.filaEtiqueta}>{etiqueta}</Texto>
-      <Texto style={estilos.filaValor}>{valor}</Texto>
+      <Texto style={[estilos.filaValor, flojo && estilos.filaFloja]}>{valor}</Texto>
     </View>
   );
 }
@@ -301,6 +326,13 @@ const estilos = StyleSheet.create({
 
   fila: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 },
   filaEtiqueta: { color: colores.textoSuave },
+  filaFloja: { color: colores.penalizacion },
+  llamada: {
+    color: colores.acento,
+    fontFamily: fuentes.cuerpoFuerte,
+    fontSize: escala.pequeno,
+    textAlign: 'center',
+  },
   filaValor: { color: colores.texto },
 
   corral: { flexDirection: 'row', flexWrap: 'wrap', gap: espaciado.sm, justifyContent: 'center' },

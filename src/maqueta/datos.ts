@@ -2,7 +2,7 @@ import { puntosDe } from '../game/evaluar';
 import { sumarDias } from '../game/fecha';
 import { mesAnterior, mesDe, primerDiaDelMes } from '../game/temporada';
 import type { Avatar, DiaTorneo, RecordArcade, ResumenMes, ResultadoDia, Torneo } from '../tipos';
-import type { Mascota } from '../game/mascotas';
+import { cerrarDias, CACHORRO, type Mascota } from '../game/mascotas';
 
 /** Encendida sólo al hacer capturas. Una build normal no la lleva. */
 export const MAQUETA_ACTIVA = process.env.EXPO_PUBLIC_MAQUETA === '1';
@@ -199,7 +199,47 @@ export function construirMaqueta(hoy: string): {
    * así que se ven como están escritas aquí.
    */
   const ahora = Date.now();
+
+  /**
+   * Lo que ha comido cada uno de los últimos días.
+   *
+   * Para ver el crecimiento hay que poder comparar: una que come lo suyo todos
+   * los días y otra que apenas prueba bocado, con el mismo tiempo encima.
+   */
+  const comiendo = (cuanto: number, dias = 14): Record<string, number> => {
+    const comido: Record<string, number> = {};
+    for (let atras = dias; atras >= 1; atras -= 1) comido[sumarDias(hoy, -atras)] = cuanto;
+    return comido;
+  };
+  /**
+   * Una mascota de mentira, con los días que haya comido ya cerrados.
+   *
+   * El cierre lo hace `cerrarDias`, la misma de la app: así el tamaño y el
+   * peso que se ven en la maqueta salen de haberla alimentado así, y no de un
+   * número puesto a mano que podría no corresponderse con nada.
+   */
   const bicho = (
+    especie: Mascota['especie'],
+    nombre: string,
+    barras: Partial<Mascota> & { raciones?: number; dias?: number }
+  ): Mascota => {
+    const { raciones, dias = 14, ...resto } = barras;
+    const base = crudo(especie, nombre, resto);
+    if (raciones === undefined) return base;
+    const desde = sumarDias(hoy, -dias);
+    return cerrarDias(
+      {
+        ...base,
+        desde,
+        cerrado: sumarDias(desde, -1),
+        crecimiento: CACHORRO,
+        comido: comiendo(raciones, dias),
+      },
+      hoy
+    );
+  };
+
+  const crudo = (
     especie: Mascota['especie'],
     nombre: string,
     barras: Partial<Mascota>
@@ -214,19 +254,37 @@ export function construirMaqueta(hoy: string): {
     peso: 100,
     medida: ahora,
     gastado: 12,
+    desde: sumarDias(hoy, -14),
+    comido: {},
+    crecimiento: 1,
+    cerrado: sumarDias(hoy, -1),
+    ayunos: 0,
     ultimoDia: hoy,
     racha: 9,
     etapa: 1,
     ...barras,
   });
 
+
+
+  /*
+    Cada una alimentada de una manera, que es de donde sale todo lo demás. Las
+    `raciones` son lo que ha comido cada día durante `dias`: tres es lo que
+    necesita, así que con tres crece y está sana, con una se queda pequeña y
+    enferma, y con siete se pone como una bola. El tamaño y el peso que se ven
+    los calcula `cerrarDias`, no están escritos aquí.
+  */
   const mascotasFamilia: Record<string, Mascota> = {
-    darwin: bicho('panda', 'Tomate', { salud: 100, felicidad: 95, limpieza: 100, racha: 34, etapa: 2 }),
-    lucia: bicho('gatito', 'Pelusa', { peso: 138, hambre: 100, racha: 3, etapa: 0 }),
-    mama: bicho('conejo', 'Nube', { peso: 66, hambre: 8 }),
-    papa: bicho('hamster', 'Churro', { limpieza: 6, felicidad: 30 }),
-    carmen: bicho('rana', 'Pepa', { salud: 18, hambre: 12, limpieza: 20 }),
-    paco: bicho('gatito', 'Bigotes', { felicidad: 10, racha: 101, etapa: 3 }),
+    // Bien alimentada desde hace tres semanas: la más grande del parque.
+    darwin: bicho('panda', 'Tomate', { raciones: 3, dias: 21, limpieza: 100, racha: 34 }),
+    // Cebada: crecida del todo y además anchísima.
+    lucia: bicho('gatito', 'Pelusa', { raciones: 7, dias: 21, racha: 3 }),
+    // Mal alimentada los mismos días: pequeña y flaca al lado de Tomate.
+    mama: bicho('conejo', 'Nube', { raciones: 1, dias: 21 }),
+    papa: bicho('hamster', 'Churro', { raciones: 3, dias: 7, limpieza: 6, felicidad: 30 }),
+    carmen: bicho('rana', 'Pepa', { raciones: 0, dias: 9, felicidad: 20, limpieza: 20 }),
+    // Recién adoptada: cachorro.
+    paco: bicho('gatito', 'Bigotes', { raciones: 3, dias: 1, felicidad: 60 }),
   };
 
   /**
@@ -241,15 +299,28 @@ export function construirMaqueta(hoy: string): {
   VECINOS.forEach((id, i) => {
     mascotasFamilia[id] = bicho(ESPECIES_VECINAS[i], NOMBRES_VECINOS[i], {
       felicidad: 50 + i * 8,
-      peso: 88 + i * 6,
-      etapa: i % 4,
+      // De cachorro a grandota, para que el parque enseñe toda la escala.
+      raciones: [3, 1, 3, 2, 7, 3][i],
+      dias: [2, 14, 21, 14, 21, 9][i],
     });
   });
+
+  /**
+   * Otra liga con otra mascota mía, que es como se ve si de verdad son
+   * independientes: en Familia tengo un panda y aquí un gato, con otro nombre,
+   * otro estado y la comida de los puntos de *esta* liga, que son otros. La
+   * tercera liga se queda sin ninguna a propósito, para que salga la pantalla
+   * de adoptar.
+   */
+  const mascotasCurro: Record<string, Mascota> = {
+    darwin: bicho('gatito', 'Michi', { raciones: 3, dias: 5, felicidad: 70 }),
+    lucia: bicho('rana', 'Croac', { raciones: 2, dias: 10, felicidad: 85 }),
+  };
 
   return {
     nombre: 'Darwin',
     avatar: AV.darwin,
-    mascotas: { [familia]: mascotasFamilia },
+    mascotas: { [familia]: mascotasFamilia, [curro]: mascotasCurro },
     activoId: familia,
     torneos: [
       base(familia, 'Familia Cruz', 'K7P20X', 'semilla-familia-cruz'),

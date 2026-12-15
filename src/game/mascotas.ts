@@ -57,6 +57,41 @@ export type Mascota = {
   /** Comida gastada en toda su vida. Nunca baja; ver `saldo`. */
   gastado: number;
 
+  /**
+   * El día en que se adoptó, AAAA-MM-DD.
+   *
+   * La comida se cuenta desde aquí y no desde la primera jornada de la liga:
+   * lo que hiciste antes de tener mascota no era comida para nadie, y
+   * regalarle de golpe el historial entero le daría meses de despensa el
+   * primer día.
+   */
+  desde: string;
+
+  /**
+   * Lo que ha comido cada día, AAAA-MM-DD → raciones.
+   *
+   * Es el historial del que salen el cierre del día, el crecimiento y lo que
+   * queda en la despensa. Se poda a los últimos días (`DIAS_QUE_SE_RECUERDAN`)
+   * porque el crecimiento ya va acumulado en `crecimiento`: lo viejo no hace
+   * falta para nada y un documento que crece sin fin acaba siendo un problema.
+   */
+  comido: Record<string, number>;
+
+  /** Lo grande que se ha hecho, de `CACHORRO` a `TOPE_CRECIMIENTO`. */
+  crecimiento: number;
+
+  /**
+   * El último día ya cerrado.
+   *
+   * No hay servidor que cierre nada a medianoche, así que el cierre se hace
+   * al abrir: se recorren los días que hayan pasado desde éste y se aplican
+   * de una vez. Ver `cerrarDias`.
+   */
+  cerrado: string;
+
+  /** Días seguidos comiendo menos de lo que necesita. */
+  ayunos: number;
+
   /** Última fecha (AAAA-MM-DD) en que se le hizo algo. */
   ultimoDia: string;
   /** Días seguidos cuidándola, contando `ultimoDia`. */
@@ -77,16 +112,83 @@ export type Mascota = {
 /** Comida por punto de la jornada. Un día bueno da 7, uno flojo 1. */
 export const COMIDA_POR_PUNTO = 1;
 
-/** Lo que cuesta una ración normal. */
-export const COSTE_RACION = 3;
+/** Lo que cuesta un bocado, sea del sabor que sea. */
+export const COSTE_RACION = 1;
+
+/**
+ * Lo que necesita comer al día para estar sana.
+ *
+ * Tres bocados salen de una jornada de tres puntos, que es una jornada
+ * mediana: acertar la palabra da de sobra para el día, fallarla no. Eso es
+ * todo el enganche entre jugar bien y tener la mascota sana.
+ */
+export const NECESIDAD_DIARIA = 3;
+
+/** Comiendo esto o más en un día, engorda. */
+export const EMPACHO = 6;
+
+/**
+ * Lo que se puede guardar de un día para otro.
+ *
+ * Con tope, porque sin él bastaría con no darle de comer un mes para tener
+ * doscientas raciones y no volver a depender de jugar. Quince cubren tres
+ * días malos seguidos, que es para lo que tiene que servir una despensa.
+ */
+export const TOPE_DESPENSA = 15;
+
+/** Días seguidos comiendo de menos tras los que cae enferma. */
+export const DIAS_PARA_ENFERMAR = 2;
+
+/** Los días de `comido` que se guardan. */
+export const DIAS_QUE_SE_RECUERDAN = 30;
+
+/* --------------------------------------------------------------- crecer */
+
+/**
+ * El tamaño con el que nacen todas.
+ *
+ * Crecer es lo que se gana jugando bien, así que hay que verlas empezar
+ * pequeñas: una cría que al cabo de una semana es casi el doble de grande
+ * cuenta la historia mucho mejor que un número en una ficha.
+ */
+export const CACHORRO = 0.6;
+
+/** Lo más grande que llega a ponerse. */
+export const TOPE_CRECIMIENTO = 1.3;
+
+/** Hasta aquí es cría y crece deprisa; a partir de aquí, despacio. */
+const FIN_DE_LA_CRIA = 1;
+
+/** Lo que crece al día una cría bien comida: de 0,6 a 1 en una semana. */
+const PASO_CRIA = (FIN_DE_LA_CRIA - CACHORRO) / 7;
+
+/** Y una ya crecida: de 1 a 1,3 en dos semanas más. */
+const PASO_ADULTA = (TOPE_CRECIMIENTO - FIN_DE_LA_CRIA) / 14;
+
+/**
+ * Lo que crece un día que come algo pero no lo que necesita.
+ *
+ * Un cuarto, que es lo que hace que una semana mal comida la deje en 0,7 —
+ * pequeña a ojo al lado de la que llegó a 1— sin dejarla clavada del todo:
+ * comer poco no es no comer.
+ */
+const PASO_A_MEDIAS = 0.25;
+
+/** Lo que encoge un día de ayuno, pasados unos cuantos seguidos. */
+const ENCOGE = 0.01;
+
+/** Días seguidos sin probar bocado tras los que empieza a encoger. */
+const DIAS_PARA_ENCOGER = 3;
 
 /**
  * Lo que se le puede dar de comer.
  *
  * Tres cosas y no una, porque dar de comer tiene que ser una decisión y no un
- * botón. La manzana llena menos pero no engorda jamás: es lo que le das a una
- * que ya va gordita. La tarta alegra como nada y engorda el doble y medio: es
- * un capricho, y como capricho hay que pagarlo.
+ * botón. Todas cuestan lo mismo —un bocado es un bocado, y es lo que cuenta
+ * para la necesidad del día—; lo que cambia es lo que hacen. La manzana llena
+ * menos pero no engorda jamás: es lo que le das a una que ya va gordita. La
+ * tarta alegra como nada y engorda el doble y medio: el capricho se paga en
+ * cintura, no en despensa.
  */
 export type Alimento = 'manzana' | 'galleta' | 'tarta';
 
@@ -103,9 +205,9 @@ export type Comida = {
 };
 
 export const COMIDAS: Record<Alimento, Comida> = {
-  manzana: { nombre: 'Manzana', emoji: '🍎', coste: 2, llena: 45, alegra: 3, engorda: 0 },
+  manzana: { nombre: 'Manzana', emoji: '🍎', coste: COSTE_RACION, llena: 45, alegra: 3, engorda: 0 },
   galleta: { nombre: 'Galleta', emoji: '🍪', coste: COSTE_RACION, llena: 60, alegra: 12, engorda: 1 },
-  tarta: { nombre: 'Tarta', emoji: '🍰', coste: 5, llena: 55, alegra: 30, engorda: 2.5 },
+  tarta: { nombre: 'Tarta', emoji: '🍰', coste: COSTE_RACION, llena: 55, alegra: 30, engorda: 2.5 },
 };
 
 export const ALIMENTOS: readonly Alimento[] = ['manzana', 'galleta', 'tarta'];
@@ -123,37 +225,67 @@ export function estaLlena(estado: Estado): boolean {
 }
 
 /**
- * La comida ganada en esa liga, de todo el historial.
+ * La comida que da una jornada.
  *
- * Se cuenta desde la primera jornada y no desde `fechaInicio`, igual que los
- * logros: reiniciar la competición pone la tabla a cero, pero lo que ya te
- * habías ganado para la mascota no se evapora.
- *
- * Las jornadas en negativo no restan comida. El menos uno por faltar es un
- * castigo de la tabla; cobrárselo además al animal sería castigar dos veces lo
- * mismo, y a quien vuelve tras una temporada fuera le dejaría la mascota
- * muerta de hambre y sin forma de darle de comer.
+ * Un punto, una ración. Las jornadas en negativo no restan: el menos uno por
+ * faltar es un castigo de la tabla, y cobrárselo además al animal sería
+ * castigar dos veces lo mismo.
  */
-export function comidaGanada(dias: DiaTorneo[], uid: string): number {
-  let total = 0;
-  for (const dia of dias) {
-    const puntos = dia.resultados?.[uid]?.puntos ?? 0;
-    if (puntos > 0) total += puntos * COMIDA_POR_PUNTO;
-  }
-  return total;
+export function comidaDelDia(dia: DiaTorneo | undefined, uid: string): number {
+  const puntos = dia?.resultados?.[uid]?.puntos ?? 0;
+  return puntos > 0 ? puntos * COMIDA_POR_PUNTO : 0;
+}
+
+/** Lo que ha comido ese día. */
+export function comidoEl(mascota: Mascota, fecha: string): number {
+  return mascota.comido?.[fecha] ?? 0;
 }
 
 /**
- * Lo que le queda por gastar.
+ * Lo que le queda en la despensa.
  *
- * El servidor no puede comprobar esto: tendría que recorrer el historial
- * entero de la liga para saber cuánto has ganado, y una regla de Firestore no
- * puede hacer eso. Lo que sí impide la regla es que `gastado` baje, que es por
- * donde se colaría lo gordo —gastar, poner el contador a cero y volver a
- * gastar—. El tope en sí se comprueba aquí y en los tests.
+ * Se recorre día a día desde que se adoptó, y no se resta un total de otro,
+ * porque el tope sólo tiene sentido día a día: con un simple
+ * `ganada - gastado` acotado a quince, quien se hubiera ganado doscientas
+ * tendría quince, las gastaría, y volvería a tener quince al instante. Comida
+ * infinita. Así lo que sobra de un día entra en el siguiente hasta el tope, y
+ * lo que pase de ahí se pierde, que es lo que obliga a jugar cada día en vez
+ * de una vez al mes.
+ *
+ * Dentro del propio día sí puede haber más del tope: quince guardados más los
+ * siete de una jornada redonda son veintidós, y se pueden gastar hoy. Lo que
+ * se recorta es lo que cruza la medianoche.
+ *
+ * Nunca baja de cero. A una mascota de las de antes, que gastó con las reglas
+ * viejas, el cambio no le quita nada: se queda a cero y a partir de ahí suma.
  */
-export function saldo(ganada: number, mascota: Mascota): number {
-  return Math.max(0, ganada - mascota.gastado);
+export function despensaDe(
+  ganadoPorDia: Record<string, number>,
+  mascota: Mascota,
+  hoy: string
+): number {
+  let despensa = 0;
+  let fecha = mascota.desde;
+  // Un tope de vueltas por si llega una fecha rota: nunca una mascota de un
+  // año debe poder colgar la pantalla con un bucle sin fin.
+  for (let n = 0; n < 1200 && fecha <= hoy; n += 1) {
+    despensa = Math.min(TOPE_DESPENSA, despensa);
+    despensa += ganadoPorDia[fecha] ?? 0;
+    despensa -= comidoEl(mascota, fecha);
+    despensa = Math.max(0, despensa);
+    fecha = sumarDias(fecha, 1);
+  }
+  return despensa;
+}
+
+/** Lo que dio cada jornada, listo para `despensaDe`. */
+export function ganadoPorDia(dias: DiaTorneo[], uid: string): Record<string, number> {
+  const mapa: Record<string, number> = {};
+  for (const dia of dias) {
+    const gana = comidaDelDia(dia, uid);
+    if (gana > 0) mapa[dia.fecha] = gana;
+  }
+  return mapa;
 }
 
 // ------------------------------------------------------- bajada con el tiempo
@@ -341,18 +473,117 @@ export function impedimento(
   return null;
 }
 
-/** Las etapas, en días seguidos de cuidados. */
-export const ETAPAS = [7, 30, 100];
+/* ------------------------------------------------------ crecer y cerrar días */
 
-export function etapaPorRacha(racha: number): number {
-  let etapa = 0;
-  for (const corte of ETAPAS) if (racha >= corte) etapa += 1;
-  return etapa;
+/**
+ * Lo que crece en un día, según lo que haya comido.
+ *
+ * Las crías crecen deprisa y luego la cosa se frena, que es como crece todo
+ * lo vivo: de 0,6 a 1 en una semana comiendo lo suyo, y de 1 a 1,3 en dos
+ * semanas más. Comiendo a medias crece un cuarto de eso, y sin comer nada no
+ * crece.
+ */
+export function pasoDeCrecimiento(crecimiento: number, comido: number): number {
+  if (comido <= 0) return 0;
+  const paso = crecimiento < FIN_DE_LA_CRIA ? PASO_CRIA : PASO_ADULTA;
+  return comido >= NECESIDAD_DIARIA ? paso : paso * PASO_A_MEDIAS;
 }
 
-/** Lo que crece en cada etapa. */
-export function escalaDeEtapa(etapa: number): number {
-  return [1, 1.18, 1.38, 1.6][entre(etapa, 0, 3)];
+/**
+ * Lo grande que está, lista para pintar.
+ *
+ * Pasa por el respaldo porque en el parque se pintan también mascotas de
+ * otros, y la de alguien que no ha abierto la app desde el cambio todavía no
+ * trae `crecimiento`.
+ */
+export function tamanoDe(mascota: Mascota): number {
+  const crecida = typeof mascota.crecimiento === 'number' ? mascota.crecimiento : null;
+  if (crecida === null) return [0.8, 1, 1.15, TOPE_CRECIMIENTO][entre(mascota.etapa ?? 0, 0, 3)];
+  return entre(crecida, CACHORRO, TOPE_CRECIMIENTO);
+}
+
+/** Cómo se llama lo grande que está. */
+export type Talla = 'Cachorro' | 'Joven' | 'Adulta' | 'Grandota';
+
+export function tallaDe(crecimiento: number): Talla {
+  if (crecimiento < 0.75) return 'Cachorro';
+  if (crecimiento < 1) return 'Joven';
+  if (crecimiento < 1.2) return 'Adulta';
+  return 'Grandota';
+}
+
+/**
+ * Lo que le pasa a una mascota por los días que han ido cerrando.
+ *
+ * No hay nada en el servidor que cierre el día a medianoche, así que el
+ * cierre se hace al abrir: se miran los días que han pasado desde el último
+ * cerrado y se aplican de golpe. Es la misma idea que `estadoAhora` con las
+ * barras, sólo que aquí la unidad es el día y no la hora.
+ *
+ * Hoy no se cierra: todavía puede comer. Se cierran los días hasta ayer.
+ */
+export function cerrarDias(mascota: Mascota, hoy: string): Mascota {
+  const ayer = sumarDias(hoy, -1);
+  if (mascota.cerrado >= ayer) return mascota;
+
+  let { salud, peso, hambre, crecimiento, ayunos } = mascota;
+  let fecha = sumarDias(mascota.cerrado, 1);
+
+  for (let n = 0; n < 400 && fecha <= ayer; n += 1) {
+    const comido = comidoEl(mascota, fecha);
+
+    if (comido < NECESIDAD_DIARIA) {
+      // Pasa hambre: adelgaza, y si se repite, enferma.
+      ayunos += 1;
+      hambre -= 18;
+      peso -= 2.5;
+      if (ayunos >= DIAS_PARA_ENFERMAR) salud -= 14;
+      crecimiento +=
+        ayunos >= DIAS_PARA_ENCOGER && comido <= 0
+          ? -ENCOGE
+          : pasoDeCrecimiento(crecimiento, comido);
+    } else {
+      ayunos = 0;
+      salud += 6;
+      if (comido >= EMPACHO) {
+        // Comiendo de más engorda, pero sigue creciendo igual: el tamaño va
+        // por lo bien alimentada que está y la anchura por lo que se pasa.
+        peso += 3;
+      } else {
+        // Justo lo suyo: vuelve a su peso sin prisa.
+        peso += peso < PESO_NORMAL ? 2 : -2;
+      }
+      crecimiento += pasoDeCrecimiento(crecimiento, comido);
+    }
+
+    fecha = sumarDias(fecha, 1);
+  }
+
+  return {
+    ...mascota,
+    salud: entre(salud, 0, 100),
+    peso: entre(peso, PESO_MIN, PESO_MAX),
+    hambre: entre(hambre, 0, 100),
+    crecimiento: entre(crecimiento, CACHORRO, TOPE_CRECIMIENTO),
+    ayunos,
+    cerrado: ayer,
+    comido: podar(mascota.comido, hoy),
+  };
+}
+
+/**
+ * Deja sólo los últimos días de `comido`.
+ *
+ * Lo viejo ya está metido en `crecimiento` y en las barras, así que no sirve
+ * para nada y el documento no tiene por qué crecer para siempre.
+ */
+function podar(comido: Record<string, number>, hoy: string): Record<string, number> {
+  const corte = sumarDias(hoy, -DIAS_QUE_SE_RECUERDAN);
+  const limpio: Record<string, number> = {};
+  for (const [fecha, cuanto] of Object.entries(comido ?? {})) {
+    if (fecha >= corte) limpio[fecha] = cuanto;
+  }
+  return limpio;
 }
 
 /**
@@ -372,18 +603,21 @@ export function rachaAhora(mascota: Mascota, hoy: string): number {
  * encima: nunca se escribe un estado que no haya envejecido primero.
  */
 export function hacer(
-  mascota: Mascota,
+  bruta: Mascota,
   accion: Accion,
   ahora: number,
   hoy: string,
   detalle: Detalle = {}
 ): Mascota {
+  // Primero los días que hayan pasado, y luego lo de ahora. Al revés, un
+  // bocado de hoy se lo comería el cierre de ayer.
+  const mascota = cerrarDias(bruta, hoy);
   const estado = estadoAhora(mascota, ahora);
 
   // Una mascota llena escupe lo que le des: ni come, ni engorda, ni te cuesta
-  // comida. Devolverla tal cual es además lo que hace que la pantalla no tenga
-  // que escribir nada en Firestore cuando pasa esto.
-  if (accion === 'alimentar' && estaLlena(estado)) return mascota;
+  // comida. Se devuelve la de entrada tal cual —no la del cierre— para que la
+  // pantalla pueda ver que no ha cambiado nada y no escriba en Firestore.
+  if (accion === 'alimentar' && estaLlena(estado)) return bruta;
 
   let { hambre, limpieza, felicidad, peso } = estado;
   if (accion === 'alimentar') {
@@ -419,6 +653,13 @@ export function hacer(
       ? mascota.racha + 1
       : 1;
 
+  // Lo que se le da hoy se apunta: de aquí salen el cierre de esta noche, el
+  // crecimiento y lo que queda en la despensa.
+  const bocados = accion === 'alimentar' ? COSTE_RACION : 0;
+  const comido = bocados
+    ? { ...mascota.comido, [hoy]: comidoEl(mascota, hoy) + bocados }
+    : mascota.comido;
+
   return {
     ...mascota,
     hambre: entre(hambre, 0, 100),
@@ -428,9 +669,10 @@ export function hacer(
     peso: entre(peso, PESO_MIN, PESO_MAX),
     medida: ahora,
     gastado: mascota.gastado + costeDe(accion, detalle),
+    comido,
     ultimoDia: hoy,
     racha,
-    etapa: Math.max(mascota.etapa, etapaPorRacha(racha)),
+    etapa: mascota.etapa,
   };
 }
 
@@ -452,10 +694,50 @@ export function adoptar(
     peso: PESO_NORMAL,
     medida: ahora,
     gastado: 0,
+    desde: hoy,
+    comido: {},
+    crecimiento: CACHORRO,
+    cerrado: sumarDias(hoy, -1),
+    ayunos: 0,
     ultimoDia: hoy,
     racha: 1,
     etapa: 0,
   };
+}
+
+/**
+ * Pone al día una mascota de las de antes.
+ *
+ * Las adoptadas con las reglas viejas no traen ni `desde`, ni `comido`, ni
+ * `crecimiento`: hay que dárselos antes de tocarlas. El tamaño sale de la
+ * etapa que ya tuviera, porque empezar de cachorro a una que lleva meses
+ * sería quitarle lo que ya se había ganado; y la fecha de adopción, de la
+ * marca de tiempo que sí guardaba.
+ */
+export function alDia(mascota: Mascota, hoy: string): Mascota {
+  if (mascota.desde && mascota.comido && typeof mascota.crecimiento === 'number') {
+    return mascota;
+  }
+  const desde = mascota.desde ?? fechaDeMs(mascota.adoptada, mascota.ultimoDia);
+  return {
+    ...mascota,
+    desde,
+    comido: mascota.comido ?? {},
+    crecimiento:
+      typeof mascota.crecimiento === 'number'
+        ? mascota.crecimiento
+        : [0.8, 1, 1.15, TOPE_CRECIMIENTO][entre(mascota.etapa ?? 0, 0, 3)],
+    cerrado: mascota.cerrado ?? sumarDias(hoy, -1),
+    ayunos: mascota.ayunos ?? 0,
+  };
+}
+
+/** La fecha de una marca de tiempo, o el respaldo si no hay forma. */
+function fechaDeMs(ms: number, respaldo: string): string {
+  if (!Number.isFinite(ms) || ms <= 0) return respaldo;
+  const d = new Date(ms);
+  const dos = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
 }
 
 // -------------------------------------------------------------------- ánimo

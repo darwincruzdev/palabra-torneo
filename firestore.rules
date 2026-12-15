@@ -455,7 +455,8 @@ service cloud.firestore {
           let d = request.resource.data;
           return d.keys().hasOnly(['especie', 'nombre', 'adoptada', 'hambre',
                  'limpieza', 'felicidad', 'salud', 'peso', 'medida', 'gastado',
-                 'ultimoDia', 'racha', 'etapa'])
+                 'ultimoDia', 'racha', 'etapa',
+                 'desde', 'comido', 'crecimiento', 'cerrado', 'ayunos'])
             && d.especie in ['conejo', 'gatito', 'hamster', 'panda', 'rana']
             && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 12
             && barra('hambre') && barra('limpieza')
@@ -465,7 +466,12 @@ service cloud.firestore {
             && d.gastado is number && d.gastado >= 0
             && d.ultimoDia is string && d.ultimoDia.size() == 10
             && d.racha is int && d.racha >= 0
-            && d.etapa is int && d.etapa >= 0 && d.etapa <= 3;
+            && d.etapa is int && d.etapa >= 0 && d.etapa <= 3
+            && d.desde is string && d.desde.size() == 10
+            && d.cerrado is string && d.cerrado.size() == 10
+            && d.comido is map && d.comido.size() <= 40
+            && d.crecimiento is number && d.crecimiento >= 0.6 && d.crecimiento <= 1.3
+            && d.ayunos is int && d.ayunos >= 0;
         }
 
         // Cuánta comida te has ganado no lo puede saber el servidor: habría
@@ -487,15 +493,30 @@ service cloud.firestore {
           return request.resource.data.etapa >= resource.data.etapa;
         }
 
+        // Al adoptar se empieza de cachorro y sin haber comido nada: ni
+        // comida gastada, ni días apuntados, ni tamaño regalado.
         allow create: if esMia() && datosCreibles()
-          && request.resource.data.gastado == 0;
+          && request.resource.data.gastado == 0
+          && request.resource.data.crecimiento == 0.6
+          && request.resource.data.comido.size() == 0;
 
-        // La especie y la fecha de adopción no se tocan: cambiarlas sería
-        // adoptar otra sin perder la racha de la primera.
+        // El día cerrado no retrocede. Es el gemelo de `gastoSoloSube` para
+        // el otro lado de la cuenta: sin esto se podría volver a abrir una
+        // semana ya cerrada y repetirla comiendo, que es como darse de comer
+        // dos veces los mismos puntos.
+        function cierreSoloAvanza() {
+          return request.resource.data.cerrado >= resource.data.cerrado;
+        }
+
+        // La especie y las dos fechas de adopción no se tocan: cambiarlas
+        // sería adoptar otra sin perder lo que llevaba la primera, y mover
+        // `desde` hacia atrás sería cobrar comida de jornadas anteriores a
+        // tenerla.
         allow update: if esMia() && datosCreibles()
-          && gastoSoloSube() && etapaSoloSube()
+          && gastoSoloSube() && etapaSoloSube() && cierreSoloAvanza()
           && request.resource.data.especie == resource.data.especie
-          && request.resource.data.adoptada == resource.data.adoptada;
+          && request.resource.data.adoptada == resource.data.adoptada
+          && request.resource.data.desde == resource.data.desde;
 
         // Borrarla es renunciar a ella: se pierden la racha, la etapa y el
         // nombre. Hace falta para que borrar la cuenta no deje rastro.
