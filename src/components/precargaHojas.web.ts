@@ -1,0 +1,51 @@
+// La versión de móvil, y el porqué de todo esto, en `precargaHojas.ts`.
+// @ts-expect-error: módulo interno de react-native-web, sin tipos.
+import { getAssetByID } from 'react-native-web/dist/modules/AssetRegistry';
+import type { Especie, Hechura } from '../game/mascotas';
+import { HOJAS, VARIANTE } from './hojasMascota';
+
+/**
+ * La dirección de una hoja, sacada igual que la saca el `<Image>` de
+ * react-native-web. Si no fuera la misma letra por letra, el navegador la
+ * tomaría por otra imagen y la precarga no serviría de nada.
+ */
+function uriDe(fuente: unknown): string | null {
+  if (typeof fuente === 'string') return fuente;
+  if (typeof fuente === 'number') {
+    const asset = getAssetByID(fuente) as
+      | { httpServerLocation: string; name: string; type: string; scales: number[] }
+      | undefined;
+    if (!asset) return null;
+    const escala = asset.scales[0];
+    const sufijo = escala !== 1 ? `@${escala}x` : '';
+    return `${asset.httpServerLocation}/${asset.name}${sufijo}.${asset.type}`;
+  }
+  if (fuente && typeof (fuente as { uri?: unknown }).uri === 'string') {
+    return (fuente as { uri: string }).uri;
+  }
+  return null;
+}
+
+/**
+ * Descargada y descodificada, y guardada aquí para que siga viva: una imagen
+ * a la que no apunta nadie el navegador la puede tirar de la memoria, y
+ * descodificarla otra vez es justo el instante en blanco que se quiere evitar.
+ */
+const vivas = new Map<string, HTMLImageElement>();
+const hechas = new Set<string>();
+
+export function precargarHojas(especie: Especie, hechura: Hechura) {
+  const variante = VARIANTE[hechura];
+  const clave = `${especie}/${variante}`;
+  if (hechas.has(clave) || typeof window === 'undefined') return;
+  hechas.add(clave);
+  for (const fuente of Object.values(HOJAS[especie][variante])) {
+    const uri = uriDe(fuente);
+    if (!uri || vivas.has(uri)) continue;
+    const imagen = new window.Image();
+    imagen.decoding = 'async';
+    imagen.src = uri;
+    imagen.decode().catch(() => {});
+    vivas.set(uri, imagen);
+  }
+}

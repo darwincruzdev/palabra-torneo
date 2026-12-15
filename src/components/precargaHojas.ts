@@ -1,0 +1,27 @@
+import { Image } from 'react-native';
+import type { Especie, Hechura } from '../game/mascotas';
+import { HOJAS, VARIANTE } from './hojasMascota';
+
+/**
+ * Pedir de antemano las veinte hojas de un bicho, para que cambiar de pose no
+ * tenga que esperar a una descarga.
+ *
+ * En el móvil las hojas van dentro de la app y se leen del disco en un
+ * suspiro: sólo hay algo que adelantar cuando vienen del servidor de
+ * desarrollo, por http. La versión de web, que es donde de verdad hace falta,
+ * está en `precargaHojas.web.ts`.
+ *
+ * Una vez por especie y peso: llamarla de más no cuesta nada.
+ */
+const hechas = new Set<string>();
+
+export function precargarHojas(especie: Especie, hechura: Hechura) {
+  const variante = VARIANTE[hechura];
+  const clave = `${especie}/${variante}`;
+  if (hechas.has(clave)) return;
+  hechas.add(clave);
+  for (const fuente of Object.values(HOJAS[especie][variante])) {
+    const uri = Image.resolveAssetSource(fuente)?.uri;
+    if (uri && /^https?:/.test(uri)) Image.prefetch(uri).catch(() => {});
+  }
+}

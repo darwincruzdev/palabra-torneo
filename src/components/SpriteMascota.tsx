@@ -1,7 +1,16 @@
-import { useMemo } from 'react';
-import { Animated, Easing, Image, Platform, StyleSheet, View } from 'react-native';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Animated,
+  Easing,
+  Image,
+  Platform,
+  StyleSheet,
+  View,
+  type ImageSourcePropType,
+} from 'react-native';
 import type { Especie, Hechura } from '../game/mascotas';
 import { FOTOGRAMAS, HOJAS, VARIANTE, type EstadoSprite } from './hojasMascota';
+import { precargarHojas } from './precargaHojas';
 import { arrancarReloj, reloj } from './reloj';
 
 /**
@@ -173,18 +182,52 @@ export function SpriteMascota({
 }: Props) {
   arrancarRelojesMascota();
 
+  useEffect(() => {
+    precargarHojas(especie, hechura);
+  }, [especie, hechura]);
+
+  /*
+    Doble búfer. Cambiar el `source` de una `<Image>` ya montada la deja en
+    blanco hasta que la hoja nueva llega y se descodifica: en web, el `<div>`
+    de react-native-web cambia su `background-image` al instante y no pinta
+    nada mientras tanto. Así que la hoja nueva se monta aparte, invisible,
+    encima de la que se ve, y sólo cuando avisa de que está lista pasa a ser
+    la visible y la vieja se va. Hasta entonces se sigue viendo la anterior,
+    con su ritmo: cambiar el ritmo antes que la hoja haría que la pose vieja
+    diera un tirón al compás de la nueva.
+  */
+  const clave = `${especie}/${VARIANTE[hechura]}/${estado}`;
+  const hoja = HOJAS[especie][VARIANTE[hechura]][estado];
+  const [vista, setVista] = useState<Capa>(() => ({ clave, hoja, ritmo }));
+  const pendiente: Capa | null = vista.clave === clave ? null : { clave, hoja, ritmo };
+  const ritmoVisto = pendiente ? vista.ritmo : ritmo;
+
+  // Al terminar de cargar coge el ritmo que haya entonces, no el de cuando
+  // se pidió: puede haber cambiado mientras tanto sin cambiar de hoja.
+  const ritmoAhora = useRef(ritmo);
+  ritmoAhora.current = ritmo;
+
+  // Estable mientras no cambie la hoja pedida: react-native-web vuelve a
+  // empezar la descarga cada vez que le cambian el `onLoad`.
+  const alCargar = useCallback(
+    () => setVista({ clave, hoja, ritmo: ritmoAhora.current }),
+    [clave, hoja]
+  );
+
   const x = useMemo(() => {
     if (quieta) return null;
     const { entrada, salida } = escalera(lado);
     // El desfase corre el reloj y `modulo` lo devuelve al tramo 0..1, que es
     // lo que deja a cada bicho en un fotograma distinto sin un reloj propio.
-    return Animated.modulo(Animated.add(relojes[ritmo], desfase), 1).interpolate({
+    // Las dos capas van dentro de la misma tira, así que la nueva entra en el
+    // fotograma que toca según el reloj compartido, sin saltos.
+    return Animated.modulo(Animated.add(relojes[ritmoVisto], desfase), 1).interpolate({
       inputRange: entrada,
       outputRange: salida,
     });
-  }, [lado, ritmo, desfase, quieta]);
+  }, [lado, ritmoVisto, desfase, quieta]);
 
-  const hoja = HOJAS[especie][VARIANTE[hechura]][estado];
+  const medidas = { width: lado * FOTOGRAMAS, height: lado };
 
   return (
     <View
@@ -206,11 +249,28 @@ export function SpriteMascota({
           transform: x ? [{ translateX: x }] : undefined,
         }}
       >
+        {/*
+          Con `key` por hoja: la capa que acaba de cargar es la misma instancia
+          al pasar a visible, sólo le cambia la opacidad. Si se le cambiara el
+          `source` a la de abajo volvería a quedarse en blanco.
+        */}
         <Image
-          source={hoja}
-          style={[styles.hoja, { width: lado * FOTOGRAMAS, height: lado }]}
+          key={vista.clave}
+          source={vista.hoja}
+          style={[styles.hoja, medidas]}
           resizeMode="stretch"
+          fadeDuration={0}
         />
+        {pendiente && (
+          <Image
+            key={pendiente.clave}
+            source={pendiente.hoja}
+            style={[styles.hoja, medidas, styles.oculta]}
+            resizeMode="stretch"
+            fadeDuration={0}
+            onLoad={alCargar}
+          />
+        )}
       </Animated.View>
     </View>
   );
@@ -221,8 +281,22 @@ const styles = StyleSheet.create({
   ventana: { overflow: 'hidden' },
   // Pixel art: al escalar queremos cuadrados, no manchas difuminadas. En web
   // lo entiende el navegador; en el móvil se ignora y a este tamaño no se nota.
-  hoja: Platform.select({
-    web: { imageRendering: 'pixelated' } as object,
-    default: {},
-  }) as object,
+  // Las dos capas, una encima de otra: cambiar de visible a oculta es sólo
+  // la opacidad, sin mover nada de sitio.
+  hoja: {
+    position: 'absolute',
+    left: 0,
+    top: 0,
+    ...(Platform.select({
+      web: { imageRendering: 'pixelated' } as object,
+      default: {},
+    }) as object),
+  },
+  oculta: { opacity: 0 },
 });
+
+type Capa = {
+  clave: string;
+  hoja: ImageSourcePropType;
+  ritmo: Ritmo;
+};

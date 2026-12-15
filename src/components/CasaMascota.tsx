@@ -7,6 +7,7 @@ import { reposoDe } from '../game/rutina';
 import { colores, radio } from '../tema';
 import { Cuidados, type Mando } from './Cuidados';
 import type { EstadoSprite } from './hojasMascota';
+import { precargarHojas } from './precargaHojas';
 import type { Ritmo } from './SpriteMascota';
 import { useRutina } from './useRutina';
 import { VistaMascota } from './VistaMascota';
@@ -58,6 +59,11 @@ export function CasaMascota({ torneoId, mascota, estado, comida, cuidando, setCu
   const tam = tamanoDe(mascota);
   const hechura = hechuraDe(estado.peso);
   const pesada = hechura === 'gordita' || hechura === 'enclenque';
+
+  // Sus veinte hojas, antes de que la rutina o los cuidados le cambien la pose.
+  useEffect(() => {
+    precargarHojas(mascota.especie, hechura);
+  }, [mascota.especie, hechura]);
 
   /*
     Por dónde se puede mover: una franja abajo, que es adonde va a por la

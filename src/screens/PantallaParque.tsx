@@ -17,6 +17,7 @@ import { Boton, Sutil } from '../components/ui';
 import type { Ritmo } from '../components/SpriteMascota';
 import { VistaMascota } from '../components/VistaMascota';
 import type { EstadoSprite } from '../components/hojasMascota';
+import { precargarHojas } from '../components/precargaHojas';
 import { Cuidados, type Mando } from '../components/Cuidados';
 import { useApp } from '../estado/AppContext';
 import { clasificacion } from '../game/clasificacion';
@@ -518,6 +519,18 @@ export function PantallaParque({ torneoId, volver, cambiarDeLiga, irAMiMascota }
   const bichos = mascotasDe(torneoId);
   const hoy = fechaJuego();
   const tengoMascota = Boolean(uid && bichos[uid]);
+
+  // Las hojas de todas las que hay, antes de que les dé por cambiar de pose.
+  const quienesHay = Object.values(bichos)
+    .map((m) => `${m.especie}:${hechuraDe(estadoAhora(m, Date.now()).peso)}`)
+    .sort()
+    .join(',');
+  useEffect(() => {
+    for (const par of quienesHay.split(',').filter(Boolean)) {
+      const [especie, hechura] = par.split(':') as [Especie, Hechura];
+      precargarHojas(especie, hechura);
+    }
+  }, [quienesHay]);
 
   const [mirando, setMirando] = useState<string | null>(null);
   const [eligiendoLiga, setEligiendoLiga] = useState(false);
