@@ -15,6 +15,7 @@ import { Texto } from '../components/Texto';
 import { Sutil } from '../components/ui';
 import { VistaMascota } from '../components/VistaMascota';
 import type { EstadoSprite } from '../components/hojasMascota';
+import { Cuidados, type Mando } from '../components/Cuidados';
 import { useApp } from '../estado/AppContext';
 import { clasificacion } from '../game/clasificacion';
 import { colorDeTorneo } from '../game/emblema';
@@ -31,6 +32,7 @@ import {
 import {
   burbujaDe,
   cabeOtraDormida,
+  cercania,
   CORRIENDO,
   dadoDe,
   dentroDelSuelo,
@@ -99,7 +101,7 @@ const DURA_BURBUJA = 2800;
 
 /* ---------------------------------------------------------------- el bicho */
 
-type Fase = Accion | Interaccion | 'saludada';
+type Fase = Accion | Interaccion | 'saludada' | 'cuidada';
 
 type Vivo = {
   uid: string;
@@ -132,6 +134,15 @@ type Vivo = {
   /** En el pilla-pilla, cuándo le toca a la otra perseguir. */
   cambioRoles: number;
   durmiendo: boolean;
+  /**
+   * La cara que le manda poner quien la está cuidando.
+   *
+   * Mientras dura, manda sobre todo lo demás. Es por donde los minijuegos
+   * hacen que abra la boca, mastique o salga corriendo a por la pelota sin
+   * tener que saber nada de cómo decide el parque.
+   */
+  poseFija: EstadoSprite | null;
+  poseFijaHasta: number;
   burbuja: string | null;
   /**
    * Hasta cuándo se le ve el bocadillo.
@@ -217,6 +228,20 @@ function brincar(v: Vivo) {
   ]).start();
 }
 
+/** El sacudón de quitarse el agua de encima al salir del baño. */
+function sacudirse(v: Vivo) {
+  v.temblor.stopAnimation();
+  Animated.sequence(
+    [6, -6, 5, -5, 3, -3, 0].map((donde) =>
+      Animated.timing(v.temblor, {
+        toValue: donde,
+        duration: 62,
+        useNativeDriver: NATIVO,
+      })
+    )
+  ).start();
+}
+
 /** El tembleque de cuando le suenan las tripas. */
 function temblar(v: Vivo) {
   v.temblor.stopAnimation();
@@ -267,6 +292,9 @@ function poseDurmiendo(v: Vivo, ahora: number): EstadoSprite {
 }
 
 function poseDe(v: Vivo, ahora: number): EstadoSprite {
+  // Lo que mande quien la esté cuidando va por delante de todo.
+  if (v.poseFija && ahora < v.poseFijaHasta) return v.poseFija;
+  if (v.que === 'cuidada') return poseParada(v.humor);
   if (ahora >= v.finAccion) return poseParada(v.humor);
 
   // Lo que se hace al llegar a algún sitio: primero el camino, luego la cosa.
@@ -332,6 +360,8 @@ type BichoProps = {
   lleveCorona: boolean;
   suelo: Suelo;
   orden: number;
+  /** Lo que queda de cada mancha mientras la están bañando. */
+  manchasVivas: number[] | null;
   onTocar: () => void;
 };
 
@@ -351,6 +381,7 @@ const Bicho = memo(function Bicho({
   lleveCorona,
   suelo,
   orden,
+  manchasVivas,
   onTocar,
 }: BichoProps) {
   /**
@@ -412,6 +443,7 @@ const Bicho = memo(function Bicho({
             conEtapa={false}
             brillo={reluce(vivo.estado)}
             meneo={pose.startsWith('walk') ? meneoDe(vivo.hechura) : 'ninguno'}
+            manchasVivas={manchasVivas ?? undefined}
           />
           {burbuja && (
             <View style={estilos.burbuja}>
@@ -427,7 +459,7 @@ const Bicho = memo(function Bicho({
 /* ------------------------------------------------------------- la pantalla */
 
 export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
-  const { torneos, mascotasDe, uid, jornadas } = useApp();
+  const { torneos, mascotasDe, uid, jornadas, cuidar, comidaDe } = useApp();
   const insets = useSafeAreaInsets();
   const ventana = useWindowDimensions();
   const torneo = torneos.find((t) => t.id === torneoId) ?? null;
@@ -473,6 +505,9 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
 
   const mundo = useRef<Map<string, Vivo>>(new Map()).current;
   const dadoDelParque = useRef(dadoDe(`parque:${torneoId}`)).current;
+  const latirRef = useRef<() => void>(() => {});
+  const [cuidando, setCuidando] = useState(false);
+  const [manchasVivas, setManchasVivas] = useState<number[] | null>(null);
   const [pintas, setPintas] = useState<Pinta[]>([]);
   const [orden, setOrden] = useState<string[]>([]);
   const firmaRef = useRef('');
@@ -523,6 +558,8 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
         reapunta: 0,
         cambioRoles: Infinity,
         durmiendo: false,
+        poseFija: null,
+        poseFijaHasta: 0,
         burbuja: null,
         burbujaHasta: 0,
         ax: new Animated.Value(donde.x),
@@ -799,7 +836,7 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
 
       // Quien ha terminado, decide otra cosa.
       for (const v of todas) {
-        if (ahora < v.finPausa) continue;
+        if (v.que === 'cuidada' || ahora < v.finPausa) continue;
         const ocupados = todas
           .filter((otra) => otra.uid !== v.uid)
           .map((otra) => donde.get(otra.uid)!);
@@ -809,7 +846,7 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
 
       // Y las que están libres y cerca, se encuentran.
       const libres: Candidata[] = todas
-        .filter((v) => v.pareja === null && v.que !== 'saludada')
+        .filter((v) => v.pareja === null && v.que !== 'saludada' && v.que !== 'cuidada')
         .map((v) => ({
           uid: v.uid,
           punto: donde.get(v.uid)!,
@@ -860,14 +897,63 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
       }
     };
 
+    /*
+      Los minijuegos necesitan que la cara cambie al instante —la boca se abre
+      cuando le acercas la comida, no un octavo de segundo después—, así que se
+      les deja un tirador para adelantar el latido en vez de esperarlo.
+    */
+    latirRef.current = latir;
     latir();
     const reloj = setInterval(latir, TIC_MS);
     return () => clearInterval(reloj);
   }, [medidas.ancho, mundo, decidir, juntar, suelo, dadoDelParque]);
 
-  /** Tocarla: si duerme la despierta, y si no la saluda. Y abre su ficha. */
+  /**
+   * Ponerse a cuidarla: se para donde está y se gira hacia ti.
+   *
+   * Mientras dura, el latido no decide por ella ni la empareja con nadie: deja
+   * de ser una mascota del parque y pasa a ser la tuya, quieta y a tu
+   * disposición. Las demás siguen a lo suyo, que es lo que hace que esto no
+   * parezca una pantalla aparte.
+   */
+  const ponerseACuidarla = useCallback(() => {
+    const v = uid ? mundo.get(uid) : null;
+    if (!v) return;
+    const ahora = Date.now();
+    soltar(v, ahora);
+    plantar(v, ahora);
+    v.que = 'cuidada';
+    v.poseFija = 'surprised';
+    v.poseFijaHasta = ahora + 800;
+    v.burbuja = null;
+    v.finAccion = Infinity;
+    v.finPausa = Infinity;
+    setCuidando(true);
+    latirRef.current();
+  }, [uid, mundo, soltar]);
+
+  const dejarDeCuidarla = useCallback(() => {
+    const v = uid ? mundo.get(uid) : null;
+    if (v) {
+      const ahora = Date.now();
+      v.que = 'quieta';
+      v.poseFija = null;
+      v.poseFijaHasta = 0;
+      v.finAccion = ahora + 500;
+      v.finPausa = ahora + 700;
+    }
+    setManchasVivas(null);
+    setCuidando(false);
+    latirRef.current();
+  }, [uid, mundo]);
+
+  /** Tocarla: la tuya se deja cuidar; las demás se saludan y enseñan su ficha. */
   const tocar = useCallback(
     (suUid: string) => {
+      if (suUid === uid) {
+        ponerseACuidarla();
+        return;
+      }
       const v = mundo.get(suUid);
       if (v) {
         const ahora = Date.now();
@@ -883,8 +969,63 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
       }
       setMirando(suUid);
     },
-    [mundo, soltar]
+    [mundo, soltar, uid, ponerseACuidarla]
   );
+
+  /*
+    El mando que se les da a los minijuegos.
+
+    Tiene que ser **el mismo objeto** mientras dure la sesión de cuidados: los
+    minijuegos guardan lo que ha pasado al desmontarse, y si el mando cambiara
+    de identidad en cada repintado, una partida de pelota se guardaría a
+    medias cada vez que baja una barra. Por eso lo de dentro se lee con
+    captadores desde una referencia que sí se actualiza en cada vuelta.
+  */
+  const cuidarRef = useRef(cuidar);
+  cuidarRef.current = cuidar;
+  const alDia = useRef({ mascota: null as Mascota | null, comida: 0, suelo });
+  alDia.current = {
+    mascota: uid ? bichos[uid] ?? null : null,
+    comida: comidaDe(torneoId),
+    suelo,
+  };
+
+  const mando = useMemo<Mando | null>(() => {
+    if (!cuidando || !uid) return null;
+    const v = mundo.get(uid);
+    if (!v) return null;
+    return {
+      get mascota() {
+        return alDia.current.mascota as Mascota;
+      },
+      get estado() {
+        const suya = alDia.current.mascota;
+        return suya ? estadoAhora(suya, Date.now()) : v.estado;
+      },
+      get comida() {
+        return alDia.current.comida;
+      },
+      get suelo() {
+        return alDia.current.suelo;
+      },
+      lado: LADO,
+      donde: () => posicionDe(v, Date.now()),
+      escala: () =>
+        escalaPorCercania(cercania(posicionDe(v, Date.now()).y, alDia.current.suelo)),
+      poner: (pose, ms) => {
+        v.poseFija = pose;
+        v.poseFijaHasta = Date.now() + ms;
+        latirRef.current();
+      },
+      mover: (destino, puntosPorSegundo) =>
+        irA(v, dentroDelSuelo(destino, alDia.current.suelo), puntosPorSegundo, Date.now()),
+      sacudir: () => sacudirse(v),
+      manchas: setManchasVivas,
+      terminar: (accion, detalle) => {
+        void cuidarRef.current(torneoId, accion, detalle);
+      },
+    };
+  }, [cuidando, uid, mundo, torneoId]);
 
   const porUid = useMemo(() => new Map(pintas.map((p) => [p.uid, p])), [pintas]);
   const elegida = mirando ? bichos[mirando] : null;
@@ -955,14 +1096,23 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
               lleveCorona={suUid === lider}
               suelo={suelo}
               orden={i + 1}
+              manchasVivas={suUid === uid ? manchasVivas : null}
               onTocar={() => tocar(suUid)}
             />
           );
         })}
+
+        {mando && (
+          <Cuidados mando={mando} medidas={medidas} cerrar={dejarDeCuidarla} />
+        )}
       </View>
 
       <View style={estilos.pie}>
-        <Sutil>Toca una para saludarla y ver de quién es.</Sutil>
+        <Sutil>
+          {cuidando
+            ? 'Elige una herramienta y úsala sobre ella.'
+            : 'Toca la tuya para cuidarla, o cualquier otra para saludarla.'}
+        </Sutil>
       </View>
 
       <Hoja visible={Boolean(elegida)} cerrar={() => setMirando(null)} titulo={elegida?.nombre}>

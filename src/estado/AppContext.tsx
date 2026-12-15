@@ -100,6 +100,7 @@ import {
   type Mascota,
   hacer,
   impedimento,
+  type Detalle,
   saldo,
 } from '../game/mascotas';
 export const TORNEO_LIBRE: TorneoActivo = {
@@ -205,7 +206,7 @@ type Estado = {
   comidaDe: (torneoId: string) => number;
   adoptarMascota: (torneoId: string, especie: Especie, nombre: string) => Promise<void>;
   /** Hacerle algo. Devuelve por qué no se ha podido, o null si se hizo. */
-  cuidar: (torneoId: string, accion: Accion) => Promise<string | null>;
+  cuidar: (torneoId: string, accion: Accion, detalle?: Detalle) => Promise<string | null>;
   logrosNuevosDe: (torneoId: string) => Logro[];
   /** Los míticos que han conseguido otros y aún no ha visto. */
   miticosNuevosDe: (torneoId: string) => AvisoMitico[];
@@ -1185,13 +1186,15 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
    * que lo gastado baje, que es lo que haría inútil esta comprobación.
    */
   const cuidar = useCallback(
-    async (torneoId: string, accion: Accion) => {
+    async (torneoId: string, accion: Accion, detalle: Detalle = {}) => {
       if (!uid) return 'No has entrado.';
       const bicho = mascotas[torneoId]?.[uid];
       if (!bicho) return 'Aún no has adoptado ninguna.';
-      const motivo = impedimento(accion, comidaDe(torneoId));
+      const motivo = impedimento(accion, comidaDe(torneoId), detalle);
       if (motivo) return motivo;
-      const despues = hacer(bicho, accion, Date.now(), hoy);
+      const despues = hacer(bicho, accion, Date.now(), hoy, detalle);
+      // Si no ha cambiado nada —le dio de comer estando llena— no se escribe.
+      if (despues === bicho) return null;
       setMascotas((previo) => ({
         ...previo,
         [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: despues },
