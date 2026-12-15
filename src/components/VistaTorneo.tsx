@@ -38,7 +38,18 @@ type Props = {
    * pantalla apilada: sin ella no habría manera de volver.
    */
   salir?: () => void;
-  children: (torneoId: string, volver?: () => void) => React.ReactNode;
+  /**
+   * Lo de dentro.
+   *
+   * `cambiar` sólo llega cuando hay más de una liga, y es para las pantallas
+   * que dejan saltar de una a otra sin salir —el parque—. Las demás no lo
+   * usan y por eso es opcional.
+   */
+  children: (
+    torneoId: string,
+    volver?: () => void,
+    cambiar?: (id: string) => void
+  ) => React.ReactNode;
 };
 
 /**
@@ -94,7 +105,7 @@ export function VistaTorneo({ forzarId, seguirAlActivo, que, salir, children }: 
     return (
       <View style={[estilos.vacio, { paddingTop: insets.top }]}>
         <Texto style={estilos.titulo}>Sin torneos</Texto>
-        <Sutil>Cuando estés en uno, {que} salen aquí. Se crean desde Jugar.</Sutil>
+        <Sutil>Cuando estés en uno, aquí verás {que}. Se crean desde Jugar.</Sutil>
       </View>
     );
   }
@@ -141,7 +152,16 @@ export function VistaTorneo({ forzarId, seguirAlActivo, que, salir, children }: 
     );
   }
 
-  return <>{children(id, unico || !deLaLista ? undefined : () => setElegido(null))}</>;
+  /*
+    Saltar de liga desde dentro no toca `ultimoActivo`: así sigue valiendo que
+    meterte en otra liga en Jugar te traiga el parque de esa otra. Una cosa es
+    asomarse y otra cambiarse.
+  */
+  const cambiar = torneos.length > 1 ? setElegido : undefined;
+
+  return (
+    <>{children(id, unico || !deLaLista ? undefined : () => setElegido(null), cambiar)}</>
+  );
 }
 
 const estilos = StyleSheet.create({

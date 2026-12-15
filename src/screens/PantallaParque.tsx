@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CabeceraTorneo } from '../components/CabeceraTorneo';
+import { Emblema } from '../components/Emblema';
 import { Hoja } from '../components/Hoja';
 import { Texto } from '../components/Texto';
 import { Boton, Sutil } from '../components/ui';
@@ -68,6 +69,13 @@ import { colores, espaciado, fuentes, radio, texto as escala } from '../tema';
 type Props = {
   torneoId: string;
   volver?: () => void;
+  /**
+   * Saltar al parque de otra liga sin salir de aquí.
+   *
+   * Sólo llega cuando hay más de una: con una sola no hay nada que elegir y
+   * la cabecera no enseña la flecha.
+   */
+  cambiarDeLiga?: (id: string) => void;
   irAMiMascota: () => void;
 };
 
@@ -483,7 +491,7 @@ const Bicho = memo(function Bicho({
 
 /* ------------------------------------------------------------- la pantalla */
 
-export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
+export function PantallaParque({ torneoId, volver, cambiarDeLiga, irAMiMascota }: Props) {
   const { torneos, mascotasDe, uid, jornadas, cuidar, comidaDe } = useApp();
   const insets = useSafeAreaInsets();
   const ventana = useWindowDimensions();
@@ -493,6 +501,7 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
   const tengoMascota = Boolean(uid && bichos[uid]);
 
   const [mirando, setMirando] = useState<string | null>(null);
+  const [eligiendoLiga, setEligiendoLiga] = useState(false);
   const [medidas, setMedidas] = useState({ ancho: 0, alto: 0 });
 
   const alto = Math.max(280, ventana.height - insets.top - insets.bottom - 250);
@@ -1076,6 +1085,7 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
         torneoId={torneoId}
         detalle="El parque"
         volver={volver}
+        onPress={cambiarDeLiga ? () => setEligiendoLiga(true) : undefined}
         color={colorDeTorneo(torneoId)}
         derecha={
           <Pressable
@@ -1170,11 +1180,79 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
           </View>
         )}
       </Hoja>
+
+      {/*
+        Saltar al parque de otra liga sin salir de aquí. Se dice de cada una
+        quién vive en ella, que es lo que de verdad quieres saber antes de
+        entrar: en las que aún no has adoptado sólo están las de los demás.
+      */}
+      <Hoja
+        visible={eligiendoLiga}
+        cerrar={() => setEligiendoLiga(false)}
+        titulo="Cambiar de parque"
+      >
+        <View style={estilos.ligas}>
+          {torneos.map((otro) => {
+            const mia = uid ? mascotasDe(otro.id)[uid] : undefined;
+            const aqui = otro.id === torneoId;
+            return (
+              <Pressable
+                key={otro.id}
+                onPress={() => {
+                  setEligiendoLiga(false);
+                  if (!aqui) cambiarDeLiga?.(otro.id);
+                }}
+                accessibilityRole="button"
+                accessibilityLabel={`Ver el parque de ${otro.nombre}`}
+                style={({ pressed }) => [
+                  estilos.liga,
+                  { borderColor: aqui ? colorDeTorneo(otro.id) : colores.borde },
+                  pressed && { opacity: 0.7 },
+                ]}
+              >
+                <Emblema nombre={otro.nombre} id={otro.id} lado={34} />
+                <View style={estilos.ligaTextos}>
+                  <Texto style={estilos.ligaNombre} numberOfLines={1}>
+                    {otro.nombre}
+                  </Texto>
+                  <Sutil>{mia ? mia.nombre : 'Sin mascota'}</Sutil>
+                </View>
+                {aqui && (
+                  <Texto style={[estilos.ligaAqui, { color: colorDeTorneo(otro.id) }]}>
+                    AQUÍ
+                  </Texto>
+                )}
+              </Pressable>
+            );
+          })}
+        </View>
+      </Hoja>
     </View>
   );
 }
 
 const estilos = StyleSheet.create({
+  ligas: { gap: espaciado.sm, paddingBottom: espaciado.sm },
+  liga: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espaciado.sm,
+    backgroundColor: colores.superficie,
+    borderRadius: radio.tarjeta,
+    borderWidth: 1,
+    padding: espaciado.sm,
+  },
+  ligaTextos: { flex: 1 },
+  ligaNombre: {
+    color: colores.texto,
+    fontFamily: fuentes.cuerpoFuerte,
+    fontSize: escala.medio,
+  },
+  ligaAqui: {
+    fontFamily: fuentes.titular,
+    fontSize: escala.micro,
+    letterSpacing: 1,
+  },
   pantalla: { flex: 1, backgroundColor: colores.fondo },
   escenario: {
     margin: espaciado.md,

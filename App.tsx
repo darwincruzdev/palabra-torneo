@@ -341,10 +341,11 @@ function Raiz() {
                     seguirAlActivo
                     que="el parque"
                   >
-                    {(torneoId, volver) => (
+                    {(torneoId, volver, cambiar) => (
                       <PantallaParque
                         torneoId={torneoId}
                         volver={volver}
+                        cambiarDeLiga={cambiar}
                         irAMiMascota={() => navigation.navigate('Mascota', { torneoId })}
                       />
                     )}
