@@ -286,8 +286,9 @@ export function construirMaqueta(hoy: string): {
     mama: bicho('conejo', 'Nube', { raciones: 1, dias: 21 }),
     papa: bicho('hamster', 'Churro', { raciones: 3, dias: 7, limpieza: 6, felicidad: 30 }),
     carmen: bicho('rana', 'Pepa', { raciones: 0, dias: 9, felicidad: 20, limpieza: 20 }),
-    // Recién adoptada: cachorro.
-    paco: bicho('gatito', 'Bigotes', { raciones: 3, dias: 1, felicidad: 60 }),
+    // Recién adoptada: cachorro. Y enferma y llena, que su dueño va último:
+    // para probar que una manzana la cura aunque no le quepa nada más.
+    paco: bicho('gatito', 'Bigotes', { raciones: 3, dias: 1, felicidad: 60, salud: 30, hambre: 100 }),
   };
 
   /**

@@ -19,7 +19,9 @@ import { Boton, Sutil, Tarjeta } from '../components/ui';
 import { HojaInvitar } from './HojaInvitar';
 import { HojaArsenal } from './HojaArsenal';
 import { normalizarAvatar } from '../game/avatares';
-import { hechuraDe } from '../game/mascotas';
+import { estadoAhora, hechuraDe, reluce } from '../game/mascotas';
+import { nivelDeBrillo } from '../game/puesto';
+import { Aura } from '../components/VistaMascota';
 import {
   campeonDelAno,
   clasificacion,
@@ -91,6 +93,8 @@ export function PantallaTabla({
     resumenes,
     cargarResumenes,
     mascotasDe,
+    puestoDe,
+    suerteDe,
     sprayDe,
     decidirDesempate,
     copas,
@@ -268,7 +272,23 @@ export function PantallaTabla({
                               ? `Tu mascota, ${bichos[fila.uid].nombre}`
                               : `Visitar a ${bichos[fila.uid].nombre}, de ${fila.nombre}`
                           }
+                          style={estilos.bichoFila}
                         >
+                          {/* Brilla según el puesto, como en el parque. */}
+                          <Aura
+                            lado={22}
+                            nivel={nivelDeBrillo(
+                              puestoDe(torneo.id, fila.uid).zona,
+                              reluce(
+                                estadoAhora(
+                                  bichos[fila.uid],
+                                  Date.now(),
+                                  suerteDe(torneo.id, fila.uid)
+                                )
+                              )
+                            )}
+                            desfase={(fila.uid.charCodeAt(0) % 11) / 11}
+                          />
                           <SpriteMascota
                             especie={bichos[fila.uid].especie}
                             hechura={hechuraDe(bichos[fila.uid].peso)}
@@ -464,6 +484,7 @@ function diasQueQuedan(hoy: string): number {
 }
 
 const estilos = StyleSheet.create({
+  bichoFila: { width: 22, height: 22 },
   pantalla: { flex: 1, backgroundColor: colores.fondo },
   vacio: {
     flex: 1,

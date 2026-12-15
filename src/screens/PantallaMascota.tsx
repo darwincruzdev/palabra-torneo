@@ -7,6 +7,7 @@ import { Boton, Rotulo, Sutil, Tarjeta } from '../components/ui';
 import { VistaMascota } from '../components/VistaMascota';
 import { SpriteMascota } from '../components/SpriteMascota';
 import { CasaMascota } from '../components/CasaMascota';
+import { animoDelPuesto, fraseDelPuesto } from '../game/puesto';
 import { useApp } from '../estado/AppContext';
 import { colorDeTorneo } from '../game/emblema';
 import { fechaJuego } from '../game/fecha';
@@ -84,6 +85,8 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
     cargarResumenes,
     jornadas,
     uid,
+    puestoDe,
+    suerteDe,
   } = useApp();
   const insets = useSafeAreaInsets();
   const torneo = torneos.find((t) => t.id === torneoId) ?? null;
@@ -146,7 +149,11 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
     );
   }
 
-  const estado = estadoAhora(mascota, Date.now());
+  // De quién es, para su puesto en la tabla: brilla o se ensucia por él.
+  const suDuenyo = deVisita ? duenyo! : (uid ?? '');
+  const puesto = puestoDe(torneoId, suDuenyo);
+  const estado = estadoAhora(mascota, Date.now(), suerteDe(torneoId, suDuenyo));
+  const porElPuesto = fraseDelPuesto(puesto, deVisita ? nombreDe(duenyo!) : null);
   const comida = comidaDe(torneoId);
   const hoy = fechaJuego();
   // Cuenta también lo que le hayan dado otros: comido es comido.
@@ -186,9 +193,20 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
           setCuidando={setCuidando}
           duenyo={deVisita ? duenyo : null}
           sinDespensa={deVisita && !mia ? SIN_DESPENSA : null}
+          zona={puesto.zona}
         />
 
         <Comentario estado={estado} nombre={mascota.nombre} />
+        {porElPuesto && (
+          <Texto
+            style={[
+              estilos.porElPuesto,
+              animoDelPuesto(puesto.zona) === 'arriba' && estilos.porElPuestoArriba,
+            ]}
+          >
+            {porElPuesto}
+          </Texto>
+        )}
 
         <Tarjeta>
           <Barra nombre="Hambre" valor={estado.hambre} />
@@ -391,7 +409,7 @@ function comoVaDePeso(peso: number): string {
 /** Lo que hay que arreglar, dicho en una frase. */
 function Comentario({ estado, nombre }: { estado: Estado; nombre: string }) {
   const frase = estado.enferma
-    ? `${nombre} está enferma. Dale de comer y báñala y se le pasará.`
+    ? `${nombre} está enferma. Una manzana la cura.`
     : estado.hambre < 25
       ? `${nombre} tiene hambre.`
       : estado.limpieza < 25
@@ -522,6 +540,8 @@ const estilos = StyleSheet.create({
   renombrar: { gap: espaciado.sm },
   escenario: { alignItems: 'center', justifyContent: 'center', paddingVertical: espaciado.sm },
   comentario: { color: colores.presente, textAlign: 'center' },
+  porElPuesto: { color: colores.textoSuave, textAlign: 'center', fontSize: 13 },
+  porElPuestoArriba: { color: colores.oro },
   aviso: { color: colores.peligro, textAlign: 'center' },
   botones: { flexDirection: 'row', gap: espaciado.sm },
   boton: { flex: 1 },

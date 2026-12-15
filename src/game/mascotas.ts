@@ -126,6 +126,15 @@ export type Mascota = {
 
   /** La última vez que alguien que no es su dueño le hizo algo. */
   visita?: Visita;
+
+  /**
+   * El último día (AAAA-MM-DD) en que la curaron con una manzana.
+   *
+   * La mala suerte de ir abajo en la tabla (ver `puesto.ts`) no se guarda: se
+   * tira el dado del día cada vez. Lo único que hay que guardar es que ese
+   * día ya la han curado, para que el dado no la vuelva a poner mala.
+   */
+  curadaEl?: string;
 };
 
 /** Quién le hizo qué, y cuándo. */
@@ -392,12 +401,52 @@ function horasHastaMal(valor: number, vaciaEn: number): number {
   return ((valor - UMBRAL_MAL) * vaciaEn) / 100;
 }
 
-export function estadoAhora(mascota: Mascota, ahora: number): Estado {
+/**
+ * Lo que el puesto en la tabla le hace a la mascota (ver `puesto.ts`).
+ *
+ * Entra desde fuera porque el puesto sale de la clasificación de la liga, que
+ * aquí no se ve. Sin ella, ni ensucia de más ni está mala: como siempre.
+ */
+export type Suerte = {
+  /** Cuántas veces más deprisa se ensucia. 1 es lo normal. */
+  ensucia: number;
+  /** Si hoy le ha tocado estar mala y nadie la ha curado. */
+  mala: boolean;
+};
+
+export const SIN_SUERTE: Suerte = { ensucia: 1, mala: false };
+
+/** La salud que enseña el día que le toca estar mala, como mucho. */
+export const SALUD_MALA = 35;
+
+/** Cómo la deja una manzana si estaba enferma. */
+export const SALUD_CURADA = 80;
+
+export function estadoAhora(
+  mascota: Mascota,
+  ahora: number,
+  suerte: Suerte = SIN_SUERTE
+): Estado {
+  const natural = barrasAhora(mascota, ahora, suerte.ensucia);
+  if (!suerte.mala) return natural;
+  return { ...natural, salud: Math.min(natural.salud, SALUD_MALA), enferma: true };
+}
+
+/**
+ * Las barras como las deja el reloj, sin el dado del día.
+ *
+ * Es lo que se guarda: el día que le toca estar mala no se apunta en la
+ * salud, porque se vuelve a tirar cada vez. Si se guardara, ponerse mala un
+ * día la dejaría tocada los siguientes, y una visita —que no puede bajarle
+ * la salud— no podría escribirla.
+ */
+function barrasAhora(mascota: Mascota, ahora: number, ensucia: number): Estado {
   const horas = Math.max(0, (ahora - mascota.medida) / HORA);
+  const vaciaLimpieza = VACIA_EN.limpieza / Math.max(1, ensucia);
 
   const hambre = entre(mascota.hambre - (horas * 100) / VACIA_EN.hambre, 0, 100);
   const limpieza = entre(
-    mascota.limpieza - (horas * 100) / VACIA_EN.limpieza,
+    mascota.limpieza - (horas * 100) / vaciaLimpieza,
     0,
     100
   );
@@ -414,7 +463,7 @@ export function estadoAhora(mascota: Mascota, ahora: number): Estado {
   const buenas = Math.min(
     horas,
     horasHastaMal(mascota.hambre, VACIA_EN.hambre),
-    horasHastaMal(mascota.limpieza, VACIA_EN.limpieza)
+    horasHastaMal(mascota.limpieza, vaciaLimpieza)
   );
   const malas = horas - buenas;
   // En dos pasos, y no en una resta: las horas buenas van siempre delante de
@@ -649,17 +698,20 @@ export function hacer(
   accion: Accion,
   ahora: number,
   hoy: string,
-  detalle: Detalle = {}
+  detalle: Detalle = {},
+  suerte: Suerte = SIN_SUERTE
 ): Mascota {
   // Primero los días que hayan pasado, y luego lo de ahora. Al revés, un
   // bocado de hoy se lo comería el cierre de ayer.
   const mascota = cerrarDias(bruta, hoy);
-  const estado = estadoAhora(mascota, ahora);
+  const estado = estadoAhora(mascota, ahora, suerte);
+  const cura = laCura(estado, accion, detalle);
 
   // Una mascota llena escupe lo que le des: ni come, ni engorda, ni te cuesta
   // comida. Se devuelve la de entrada tal cual —no la del cierre— para que la
   // pantalla pueda ver que no ha cambiado nada y no escriba en Firestore.
-  if (accion === 'alimentar' && estaLlena(estado)) return bruta;
+  // Salvo la manzana a una enferma: es medicina, y ésa se la toma.
+  if (accion === 'alimentar' && estaLlena(estado) && !cura) return bruta;
 
   const { hambre, limpieza, felicidad, peso } = efectoDe(estado, accion, detalle);
 
@@ -684,8 +736,9 @@ export function hacer(
     hambre,
     limpieza,
     felicidad,
-    salud: estado.salud,
-    peso,
+    ...curada(mascota, ahora, suerte, cura, hoy),
+    // Llena, la manzana cura pero no engorda.
+    peso: cura && estaLlena(estado) ? estado.peso : peso,
     medida: ahora,
     gastado: mascota.gastado + costeDe(accion, detalle),
     comido,
@@ -693,6 +746,31 @@ export function hacer(
     racha,
     etapa: mascota.etapa,
   };
+}
+
+/**
+ * Si lo que le dan la cura: una manzana, estando enferma. La galleta y la
+ * tarta no curan, por mucho que le gusten.
+ */
+export function laCura(estado: Estado, accion: Accion, detalle: Detalle = {}): boolean {
+  return accion === 'alimentar' && (detalle.alimento ?? 'galleta') === 'manzana' && estado.enferma;
+}
+
+/**
+ * La salud que se guarda: la del reloj, sin el dado del día (ver
+ * `barrasAhora`). Si la han curado, sana y apuntado el día, para que el dado
+ * no la vuelva a poner mala hasta mañana.
+ */
+function curada(
+  mascota: Mascota,
+  ahora: number,
+  suerte: Suerte,
+  cura: boolean,
+  hoy: string
+): Pick<Mascota, 'salud' | 'curadaEl'> {
+  const salud = barrasAhora(mascota, ahora, suerte.ensucia).salud;
+  if (!cura) return { salud, ...(mascota.curadaEl ? { curadaEl: mascota.curadaEl } : {}) };
+  return { salud: Math.max(salud, SALUD_CURADA), curadaEl: hoy };
 }
 
 /**
@@ -763,10 +841,12 @@ export function hacerAjena(
   ahora: number,
   hoy: string,
   quien: string,
-  detalle: Detalle = {}
+  detalle: Detalle = {},
+  suerte: Suerte = SIN_SUERTE
 ): Mascota {
-  const estado = estadoAhora(bruta, ahora);
-  if (accion === 'alimentar' && estaLlena(estado)) return bruta;
+  const estado = estadoAhora(bruta, ahora, suerte);
+  const cura = laCura(estado, accion, detalle);
+  if (accion === 'alimentar' && estaLlena(estado) && !cura) return bruta;
 
   const efecto = efectoDe(estado, accion, detalle);
   const bocados = accion === 'alimentar' ? COSTE_RACION : 0;
@@ -775,8 +855,8 @@ export function hacerAjena(
     hambre: Math.max(efecto.hambre, estado.hambre),
     limpieza: Math.max(efecto.limpieza, estado.limpieza),
     felicidad: Math.max(efecto.felicidad, estado.felicidad),
-    peso: efecto.peso,
-    salud: estado.salud,
+    peso: cura && estaLlena(estado) ? estado.peso : efecto.peso,
+    ...curada(bruta, ahora, suerte, cura, hoy),
     medida: ahora,
     ...(bocados
       ? { regalado: { ...(bruta.regalado ?? {}), [hoy]: regaladoEl(bruta, hoy) + bocados } }

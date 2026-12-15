@@ -56,12 +56,20 @@ export function entre(dado: () => number, min: number, max: number): number {
  */
 export type Humor = 'enferma' | 'hambrienta' | 'sucia' | 'triste' | 'radiante' | 'normal';
 
-export function humorDe(estado: Estado, reluciente: boolean): Humor {
+export function humorDe(
+  estado: Estado,
+  reluciente: boolean,
+  puesto: 'arriba' | 'abajo' | null = null
+): Humor {
   if (estado.enferma) return 'enferma';
   if (estado.hambre < 25) return 'hambrienta';
   if (estado.limpieza < 35) return 'sucia';
   if (estado.felicidad < 25) return 'triste';
-  if (reluciente) return 'radiante';
+  // Cómo le va a su dueño en la tabla del mes se le contagia: los pesos son
+  // los mismos de `POR_HUMOR`, no hay otros. Lo de arriba sólo pasa por
+  // encima de lo normal; abajo, aunque esté reluciente, anda alicaída.
+  if (puesto === 'abajo') return 'triste';
+  if (reluciente || puesto === 'arriba') return 'radiante';
   return 'normal';
 }
 

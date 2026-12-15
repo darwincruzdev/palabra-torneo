@@ -93,6 +93,7 @@ import { FACTOR_LETRA_GRANDE, ProveedorEscala } from './escala';
 import * as datos from '../firebase/datos';
 import { construirMaqueta, MAQUETA_ACTIVA, UID_MAQUETA } from '../maqueta/datos';
 import { asientoDe, type VisitaGuardada } from '../game/visitas';
+import { puestoEn, suerteDe as suerteDelPuesto, type Puesto } from '../game/puesto';
 import {
   adoptar,
   alDia,
@@ -109,6 +110,7 @@ import {
   hacerAjena,
   impedimento,
   type Detalle,
+  type Suerte,
 } from '../game/mascotas';
 export const TORNEO_LIBRE: TorneoActivo = {
   tipo: 'libre',
@@ -211,6 +213,13 @@ type Estado = {
   miMascota: (torneoId: string) => Mascota | null;
   /** La comida que me queda por gastar en esa liga. */
   comidaDe: (torneoId: string) => number;
+  /**
+   * El puesto de alguien en la tabla del mes de esa liga, la misma que se ve
+   * en la Tabla. Es lo que hace brillar o ensuciarse a su mascota.
+   */
+  puestoDe: (torneoId: string, quien: string) => Puesto;
+  /** Lo que su puesto le hace hoy a la mascota de alguien: ver `puesto.ts`. */
+  suerteDe: (torneoId: string, quien: string) => Suerte;
   adoptarMascota: (torneoId: string, especie: Especie, nombre: string) => Promise<void>;
   renombrarMascota: (torneoId: string, nombre: string) => Promise<void>;
   /** El libro de visitas de mi mascota en esa liga, en vivo. Devuelve cómo dejar de escuchar. */
@@ -1202,6 +1211,33 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, mascotas, jornadas, ganadoViejo, hoy]
   );
+  /**
+   * La tabla del mes de cada liga, con la jornada de hoy incluida: la misma
+   * cuenta que PantallaTabla. Se calcula una vez por cambio de jornadas, no
+   * una por mascota pintada.
+   */
+  const tablasDelMes = useMemo(() => {
+    const tablas: Record<string, ReturnType<typeof clasificacion>> = {};
+    for (const torneo of torneos) {
+      tablas[torneo.id] = clasificacion(torneo, jornadas[torneo.id] ?? [], { hoy });
+    }
+    return tablas;
+  }, [torneos, jornadas, hoy]);
+  const puestoDe = useCallback(
+    (torneoId: string, quien: string) => puestoEn(tablasDelMes[torneoId] ?? [], quien),
+    [tablasDelMes]
+  );
+  const suerteDe = useCallback(
+    (torneoId: string, quien: string): Suerte =>
+      suerteDelPuesto(
+        puestoDe(torneoId, quien),
+        torneoId,
+        quien,
+        mascotas[torneoId]?.[quien] ?? {},
+        hoy
+      ),
+    [puestoDe, mascotas, hoy]
+  );
   const adoptarMascota = useCallback(
     async (torneoId: string, especie: Especie, nombre: string) => {
       if (!uid) return;
@@ -1266,7 +1302,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       const bicho = alDia(crudo, hoy);
       const motivo = impedimento(accion, comidaDe(torneoId), detalle);
       if (motivo) return motivo;
-      const despues = hacer(bicho, accion, Date.now(), hoy, detalle);
+      const despues = hacer(bicho, accion, Date.now(), hoy, detalle, suerteDe(torneoId, uid));
       // Si no ha cambiado nada —le dio de comer estando llena— no se escribe.
       if (despues === bicho) return null;
       setMascotas((previo) => ({
@@ -1278,7 +1314,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       }
       return null;
     },
-    [uid, mascotas, comidaDe, hoy]
+    [uid, mascotas, comidaDe, hoy, suerteDe]
   );
   const cuidarAjena = useCallback(
     async (torneoId: string, duenyo: string, accion: Accion, detalle: Detalle = {}) => {
@@ -1296,7 +1332,15 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       // Tal cual está guardada, sin ponerla al día: eso es cosa de su dueño, y
       // la regla sólo deja a una visita tocar las barras.
       const suya = crudo;
-      const despues = hacerAjena(suya, accion, Date.now(), hoy, uid, detalle);
+      const despues = hacerAjena(
+        suya,
+        accion,
+        Date.now(),
+        hoy,
+        uid,
+        detalle,
+        suerteDe(torneoId, duenyo)
+      );
       // Llena: la escupe, no come ni te cuesta nada.
       if (despues === suya) return null;
       const miaDespues = coste > 0 && mia ? donar(alDia(mia, hoy), hoy, coste) : null;
@@ -1317,13 +1361,13 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
             despues,
             uid,
             miaDespues,
-            asientoDe(despues, detalle.alimento)
+            asientoDe(despues, detalle.alimento, despues.curadaEl !== suya.curadaEl)
           )
           .catch(() => {});
       }
       return null;
     },
-    [uid, mascotas, comidaDe, hoy, cuidar]
+    [uid, mascotas, comidaDe, hoy, cuidar, suerteDe]
   );
   const logrosNuevosDe = useCallback(
     (torneoId: string) => {
@@ -1420,6 +1464,8 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     mascotasDe,
     miMascota,
     comidaDe,
+    puestoDe,
+    suerteDe,
     adoptarMascota,
     renombrarMascota,
     escucharVisitas,

@@ -457,7 +457,7 @@ service cloud.firestore {
                  'limpieza', 'felicidad', 'salud', 'peso', 'medida', 'gastado',
                  'ultimoDia', 'racha', 'etapa',
                  'desde', 'comido', 'crecimiento', 'cerrado', 'ayunos',
-                 'regalado', 'donado', 'visita'])
+                 'regalado', 'donado', 'visita', 'curadaEl'])
             && d.especie in ['conejo', 'gatito', 'hamster', 'panda', 'rana']
             && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 12
             && barra('hambre') && barra('limpieza')
@@ -475,7 +475,8 @@ service cloud.firestore {
             && d.ayunos is int && d.ayunos >= 0
             && (!('regalado' in d) || (d.regalado is map && d.regalado.size() <= 40))
             && (!('donado' in d) || (d.donado is map && d.donado.size() <= 40))
-            && (!('visita' in d) || visitaCreible(d.visita));
+            && (!('visita' in d) || visitaCreible(d.visita))
+            && (!('curadaEl' in d) || (d.curadaEl is string && d.curadaEl.size() == 10));
         }
 
         function visitaCreible(v) {
@@ -546,7 +547,7 @@ service cloud.firestore {
         function soloLoDeUnaVisita() {
           return request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['hambre', 'limpieza', 'felicidad', 'salud', 'peso',
-                      'medida', 'regalado', 'visita']);
+                      'medida', 'regalado', 'visita', 'curadaEl']);
         }
 
         // Firmada por quien la hace, y sin viajar en el tiempo: ni atrás, que
@@ -579,10 +580,16 @@ service cloud.firestore {
         // Las cuatro barras son "más es mejor". La salud no baja con el reloj
         // sino con el descuido, y como mucho 2,2 por hora (`SALUD_POR_HORA_MALA`).
         // La milésima es por el redondeo de los decimales.
+        //
+        // La limpieza, con el reloj del último de la tabla, que se ensucia el
+        // doble (`ENSUCIA` en `puesto.ts`): el puesto sale de la clasificación
+        // del mes, que una regla no puede calcular, así que se le da el margen
+        // del peor caso. Lo más que puede hacer una visita tramposa es
+        // ensuciarla como si su dueño fuera último.
         function barrasNoEmpeoran() {
           let d = request.resource.data;
           return d.hambre >= reloj('hambre', 48) - 0.001
-            && d.limpieza >= reloj('limpieza', 72) - 0.001
+            && d.limpieza >= reloj('limpieza', 36) - 0.001
             && d.felicidad >= reloj('felicidad', 48) - 0.001
             && d.salud >= resource.data.salud - horasDeVisita() * 2.2 - 0.001;
         }
@@ -626,10 +633,19 @@ service cloud.firestore {
           return existsAfter(/databases/$(database)/documents/torneos/$(torneoId)/mascotas/$(duenyo)/visitas/$(request.auth.uid + '-' + string(v.cuando)));
         }
 
+        // Curarla es darle una manzana estando mala: se apunta el día de la
+        // visita y nada más. Que fuera una manzana lo comprueba el asiento,
+        // que dice si curó y con qué (ver `asientoCreible`).
+        function curaDelDia() {
+          let d = request.resource.data;
+          return d.get('curadaEl', '') == resource.data.get('curadaEl', '')
+            || (d.visita.que == 'alimentar' && d.get('curadaEl', '') == d.visita.get('dia', ''));
+        }
+
         allow update: if esVisita() && datosCreibles()
           && soloLoDeUnaVisita() && visitaFirmada()
           && barrasNoEmpeoran() && comidaPagada()
-          && apuntadaEnElLibro();
+          && curaDelDia() && apuntadaEnElLibro();
 
         // Borrarla es renunciar a ella: se pierden la racha, la etapa y el
         // nombre. Hace falta para que borrar la cuenta no deje rastro.
@@ -651,13 +667,18 @@ service cloud.firestore {
         // El asiento es el de la visita que la mascota firma en este mismo
         // lote: misma persona, mismo cuidado, mismo día, y una firma nueva
         // (la de antes del lote era otra). Si fue de comer, la mascota se
-        // llevó una ración más ese día.
+        // llevó una ración más ese día. Y dice si la curó justo cuando la
+        // mascota se apunta la cura, que sólo se hace con una manzana.
         function asientoCreible(asiento) {
           let d = request.resource.data;
           let suya = /databases/$(database)/documents/torneos/$(torneoId)/mascotas/$(duenyo);
           let antes = get(suya).data;
-          let firma = getAfter(suya).data.visita;
-          return d.keys().hasOnly(['quien', 'que', 'alimento', 'cuando', 'dia'])
+          let despues = getAfter(suya).data;
+          let firma = despues.visita;
+          let curo = despues.get('curadaEl', '') != antes.get('curadaEl', '');
+          return d.keys().hasOnly(['quien', 'que', 'alimento', 'cura', 'cuando', 'dia'])
+            && (('cura' in d) == curo)
+            && (!curo || (d.cura == true && d.get('alimento', '') == 'manzana'))
             && d.quien == request.auth.uid
             && d.cuando == request.time
             && d.que in ['alimentar', 'banar', 'jugar', 'acariciar']

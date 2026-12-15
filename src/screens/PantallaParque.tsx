@@ -21,6 +21,7 @@ import { precargarHojas } from '../components/precargaHojas';
 import { Cuidados, type Mando } from '../components/Cuidados';
 import { useApp } from '../estado/AppContext';
 import { clasificacion } from '../game/clasificacion';
+import { animoDelPuesto, nivelDeBrillo } from '../game/puesto';
 import { colorDeTorneo } from '../game/emblema';
 import { fechaJuego } from '../game/fecha';
 import {
@@ -124,6 +125,8 @@ type Vivo = {
   mascota: Mascota;
   estado: Estado;
   humor: Humor;
+  /** Cuánto brilla, de 0 a 3, por el puesto de su dueño en la tabla. */
+  brillo: number;
   especie: Especie;
   hechura: Hechura;
   dado: () => number;
@@ -496,7 +499,7 @@ const Bicho = memo(function Bicho({
             ritmo={ritmoDe(pose, vivo.hechura, vivo.durmiendo)}
             desfase={vivo.desfase}
             conEtapa={false}
-            brillo={reluce(vivo.estado)}
+            brillo={vivo.brillo}
             meneo={pose.startsWith('walk') ? meneoDe(vivo.hechura) : 'ninguno'}
             manchasVivas={manchasVivas ?? undefined}
           />
@@ -520,7 +523,8 @@ export function PantallaParque({
   irAMiMascota,
   irAMascotaDe,
 }: Props) {
-  const { torneos, mascotasDe, uid, jornadas, cuidarAjena, comidaDe } = useApp();
+  const { torneos, mascotasDe, uid, jornadas, cuidarAjena, comidaDe, puestoDe, suerteDe } =
+    useApp();
   const insets = useSafeAreaInsets();
   const ventana = useWindowDimensions();
   const torneo = torneos.find((t) => t.id === torneoId) ?? null;
@@ -602,12 +606,18 @@ export function PantallaParque({
     const ahora = Date.now();
 
     for (const [suUid, mascota] of Object.entries(bichos)) {
-      const estado = estadoAhora(mascota, ahora);
+      // Cómo le va a su dueño en la tabla del mes: brilla, se ensucia antes o
+      // anda alicaída. Ver `puesto.ts`.
+      const zona = puestoDe(torneoId, suUid).zona;
+      const estado = estadoAhora(mascota, ahora, suerteDe(torneoId, suUid));
+      const humor = humorDe(estado, reluce(estado), animoDelPuesto(zona));
+      const brillo = nivelDeBrillo(zona, reluce(estado));
       const existente = mundo.get(suUid);
       if (existente) {
         existente.mascota = mascota;
         existente.estado = estado;
-        existente.humor = humorDe(estado, reluce(estado));
+        existente.humor = humor;
+        existente.brillo = brillo;
         existente.hechura = hechuraDe(estado.peso);
         continue;
       }
@@ -620,7 +630,8 @@ export function PantallaParque({
         uid: suUid,
         mascota,
         estado,
-        humor: humorDe(estado, reluce(estado)),
+        humor,
+        brillo,
         especie: mascota.especie,
         hechura: hechuraDe(estado.peso),
         dado,
@@ -660,7 +671,7 @@ export function PantallaParque({
         mundo.delete(suUid);
       }
     }
-  }, [bichos, mundo, suelo, medidas.ancho, torneoId]);
+  }, [bichos, mundo, suelo, medidas.ancho, torneoId, puestoDe, suerteDe]);
 
   /** Deja lo que estuviera haciendo y suelta a su pareja. */
   const soltar = useCallback(
@@ -1103,7 +1114,7 @@ export function PantallaParque({
       },
       get estado() {
         const suya = alDia.current.mascota;
-        return suya ? estadoAhora(suya, Date.now()) : v.estado;
+        return suya ? estadoAhora(suya, Date.now(), suerteDe(torneoId, v.uid)) : v.estado;
       },
       get comida() {
         return alDia.current.comida;
@@ -1243,10 +1254,14 @@ export function PantallaParque({
           <View style={estilos.ficha}>
             <VistaMascota
               mascota={elegida}
-              estado={estadoAhora(elegida, Date.now())}
+              estado={estadoAhora(elegida, Date.now(), suerteDe(torneoId, mirando))}
               lado={110}
               ritmo="lento"
               conEtapa={false}
+              brillo={nivelDeBrillo(
+                puestoDe(torneoId, mirando).zona,
+                reluce(estadoAhora(elegida, Date.now(), suerteDe(torneoId, mirando)))
+              )}
             />
             <View style={estilos.fichaDatos}>
               <Texto style={estilos.fichaNombre}>{elegida.nombre}</Texto>
@@ -1255,7 +1270,7 @@ export function PantallaParque({
                 {[
                   tallaDe(tamanoDe(elegida)),
                   CARNES[hechuraDe(estadoAhora(elegida, Date.now()).peso)],
-                  comoEsta(estadoAhora(elegida, Date.now())),
+                  comoEsta(estadoAhora(elegida, Date.now(), suerteDe(torneoId, mirando))),
                 ]
                   .filter(Boolean)
                   .join(' · ')}

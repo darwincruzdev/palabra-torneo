@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { hechuraDe, type Estado } from '../game/mascotas';
-import { gestoDe, reposoDe, reposoMs, type PoseRutina } from '../game/rutina';
+import { gestoDe, reposoDe, reposoMs, type AnimoDelPuesto, type PoseRutina } from '../game/rutina';
 import { DURACION, type Ritmo } from './SpriteMascota';
 
 /**
@@ -15,13 +15,16 @@ import { DURACION, type Ritmo } from './SpriteMascota';
  */
 export function useRutina(
   estado: Estado,
-  activa = true
+  activa = true,
+  puesto: AnimoDelPuesto = null
 ): { pose: PoseRutina; ritmo: Ritmo } {
   const [gesto, setGesto] = useState<PoseRutina | null>(null);
   // La rutina no se reinicia cada vez que se repintan las barras: lee el
   // estado de aquí, que siempre es el último.
   const ultimo = useRef(estado);
   ultimo.current = estado;
+  const suPuesto = useRef(puesto);
+  suPuesto.current = puesto;
 
   const enSuPeso = hechuraDe(estado.peso) === 'normal';
   const ritmoGesto: Ritmo = enSuPeso ? 'normal' : 'pausado';
@@ -34,16 +37,16 @@ export function useRutina(
     let reloj: ReturnType<typeof setTimeout>;
     const descansar = () => {
       setGesto(null);
-      reloj = setTimeout(hacerAlgo, reposoMs(ultimo.current, Math.random));
+      reloj = setTimeout(hacerAlgo, reposoMs(ultimo.current, Math.random, suPuesto.current));
     };
     const hacerAlgo = () => {
-      const cual = gestoDe(ultimo.current, Math.random);
+      const cual = gestoDe(ultimo.current, Math.random, suPuesto.current);
       if (!cual) return descansar();
       setGesto(cual);
       const ritmo: Ritmo = hechuraDe(ultimo.current.peso) === 'normal' ? 'normal' : 'pausado';
       reloj = setTimeout(descansar, DURACION[ritmo] * 2);
     };
-    reloj = setTimeout(hacerAlgo, reposoMs(ultimo.current, Math.random));
+    reloj = setTimeout(hacerAlgo, reposoMs(ultimo.current, Math.random, suPuesto.current));
     return () => clearTimeout(reloj);
   }, [activa]);
 

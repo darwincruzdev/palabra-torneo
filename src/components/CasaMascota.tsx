@@ -10,6 +10,7 @@ import type { EstadoSprite } from './hojasMascota';
 import { precargarHojas } from './precargaHojas';
 import type { Ritmo } from './SpriteMascota';
 import { useRutina } from './useRutina';
+import { animoDelPuesto, nivelDeBrillo, type Zona } from '../game/puesto';
 import { VistaMascota } from './VistaMascota';
 
 /**
@@ -48,6 +49,8 @@ type Props = {
   duenyo?: string | null;
   /** Por qué no se le puede dar de comer, si no se puede. Ver `Mando`. */
   sinDespensa?: string | null;
+  /** Por dónde va su dueño en la tabla del mes: cuánto brilla y cómo anda. */
+  zona?: Zona;
 };
 
 /** A qué paso pasa los fotogramas cada pose. */
@@ -66,12 +69,13 @@ export function CasaMascota({
   setCuidando,
   duenyo = null,
   sinDespensa = null,
+  zona = 'media',
 }: Props) {
   const { cuidar, cuidarAjena } = useApp();
   const [medidas, setMedidas] = useState({ ancho: 0, alto: ALTO });
   const [fija, setFija] = useState<EstadoSprite | null>(null);
   const [manchasVivas, setManchasVivas] = useState<number[] | null>(null);
-  const rutina = useRutina(estado, !cuidando);
+  const rutina = useRutina(estado, !cuidando, animoDelPuesto(zona));
 
   const tam = tamanoDe(mascota);
   const hechura = hechuraDe(estado.peso);
@@ -277,7 +281,7 @@ export function CasaMascota({
                 sprite={pose}
                 ritmo={ritmoDe(pose, pesada, fija ? 'normal' : rutina.ritmo)}
                 conEtapa={false}
-                brillo={reluce(estado)}
+                brillo={nivelDeBrillo(zona, reluce(estado))}
                 manchasVivas={manchasVivas ?? undefined}
               />
             </Animated.View>

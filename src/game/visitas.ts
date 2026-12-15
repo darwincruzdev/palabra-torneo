@@ -15,6 +15,8 @@ export type VisitaGuardada = {
   que: Accion;
   /** Sólo si le dio de comer: qué le dio. */
   alimento?: Alimento;
+  /** Si con eso la curó: una manzana estando enferma. */
+  cura?: boolean;
   /** Milisegundos. En el servidor es la hora del servidor, no la del móvil. */
   cuando: number;
   /** El día de juego en que fue, el mismo que apunta en `regalado`. */
@@ -40,7 +42,11 @@ export function idDeVisita(quien: string, cuando: number): string {
  * Lo que se escribe en el libro al cuidar la de otro, sacado de la mascota ya
  * cuidada. La hora es la de la firma; en el servidor la cambia por la suya.
  */
-export function asientoDe(cuidada: Mascota, alimento?: Alimento): VisitaGuardada {
+export function asientoDe(
+  cuidada: Mascota,
+  alimento?: Alimento,
+  cura = false
+): VisitaGuardada {
   const visita = cuidada.visita;
   if (!visita) throw new Error('Esa mascota no tiene visita que apuntar');
   return {
@@ -48,6 +54,7 @@ export function asientoDe(cuidada: Mascota, alimento?: Alimento): VisitaGuardada
     quien: visita.quien,
     que: visita.que,
     ...(visita.que === 'alimentar' ? { alimento: alimento ?? 'galleta' } : {}),
+    ...(cura && visita.que === 'alimentar' ? { cura: true } : {}),
     cuando: visita.cuando,
     dia: visita.dia,
   };
@@ -59,10 +66,11 @@ const LO_QUE_HIZO: Record<Exclude<Accion, 'alimentar'>, string> = {
   acariciar: 'le hizo mimos',
 };
 
-/** «Lucía le dio 🍰 tarta». */
+/** «Lucía le dio 🍰 tarta», «Lucía la curó con 🍎». */
 export function fraseDeVisita(visita: VisitaGuardada, quien: string): string {
   if (visita.que === 'alimentar') {
     const comida = COMIDAS[visita.alimento ?? 'galleta'];
+    if (visita.cura) return `${quien} la curó con ${comida.emoji}`;
     return `${quien} le dio ${comida.emoji} ${comida.nombre.toLowerCase()}`;
   }
   return `${quien} ${LO_QUE_HIZO[visita.que]}`;

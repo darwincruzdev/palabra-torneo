@@ -161,13 +161,14 @@ type Props = {
   conEtapa?: boolean;
   quieta?: boolean;
   /**
-   * Fuerza el resplandor en vez de deducirlo.
+   * Fuerza el resplandor en vez de deducirlo: sí o no, o cuánto, de 0 a 3
+   * (ver `nivelDeBrillo` en `puesto.ts`).
    *
    * Por defecto se apaga mientras hace algo: en su pantalla, al darle de comer
    * el brillo estorba. En el parque siempre está haciendo algo, y ahí lo que
    * se quiere es justo lo contrario, que se note cuál está cuidada.
    */
-  brillo?: boolean;
+  brillo?: boolean | number;
   /**
    * Cuánto queda de cada mancha, de 0 a 1, para el baño.
    *
@@ -184,6 +185,147 @@ type Props = {
    */
   meneo?: 'ninguno' | 'tambaleo' | 'pato';
 };
+
+function nivelDe(brillo: boolean | number): number {
+  if (typeof brillo === 'boolean') return brillo ? 1 : 0;
+  return Math.max(0, Math.min(3, Math.round(brillo)));
+}
+
+/** Cuánto se ve el resplandor y lo grande que es, por nivel. */
+const AURA = [
+  null,
+  { fuerza: 0.34, tam: 1.5 },
+  { fuerza: 0.5, tam: 1.7 },
+  { fuerza: 0.62, tam: 1.95 },
+] as const;
+
+/** Dónde salen los destellos del primero, alrededor del bicho. */
+const DESTELLOS = [
+  { x: 0.12, y: 0.18, r: 0.07, desfase: 0 },
+  { x: 0.86, y: 0.26, r: 0.06, desfase: 0.33 },
+  { x: 0.78, y: 0.82, r: 0.05, desfase: 0.6 },
+  { x: 0.08, y: 0.7, r: 0.045, desfase: 0.8 },
+];
+
+/**
+ * El resplandor de detrás, según cuánto brille.
+ *
+ * - 1: el de siempre, el de una mascota reluciente.
+ * - 2: más grande y más fuerte, y late despacio.
+ * - 3: el del primero de la tabla: aura que late y destellos que se encienden
+ *   y se apagan alrededor.
+ *
+ * Todo sale del reloj compartido, así que una tabla llena de primeros no
+ * añade animaciones. El degradado va en SVG y no en círculos de color plano:
+ * apilados se les ve el borde, y lo que se busca es que no se sepa dónde
+ * acaba.
+ */
+export function Aura({ lado, nivel, desfase = 0 }: { lado: number; nivel: number; desfase?: number }) {
+  const aura = AURA[Math.max(0, Math.min(3, nivel))];
+  if (!aura) return null;
+  if (nivel >= 2) arrancarReloj();
+  const grande = lado * aura.tam;
+  const margen = (grande - lado) / 2;
+  const halo = (
+    <Svg width={grande} height={grande} pointerEvents="none">
+      <Defs>
+        <RadialGradient id={`brilloMascota${nivel}`} cx="50%" cy="50%" r="50%">
+          <Stop offset="0%" stopColor={colores.oro} stopOpacity={aura.fuerza} />
+          <Stop offset="55%" stopColor={colores.oro} stopOpacity={aura.fuerza * 0.36} />
+          <Stop offset="100%" stopColor={colores.oro} stopOpacity={0} />
+        </RadialGradient>
+      </Defs>
+      <Rect x="0" y="0" width="100%" height="100%" fill={`url(#brilloMascota${nivel})`} />
+    </Svg>
+  );
+  const sitio = { top: -margen, left: -margen, width: grande, height: grande };
+  if (nivel < 2) {
+    return (
+      <View style={[estilos.halo, sitio]} pointerEvents="none">
+        {halo}
+      </View>
+    );
+  }
+  return (
+    <>
+      <Animated.View
+        style={[
+          estilos.halo,
+          sitio,
+          {
+            opacity: reloj.interpolate({
+              inputRange: [0, 0.5, 1],
+              outputRange: [0.7, 1, 0.7],
+            }),
+            transform: [
+              {
+                scale: reloj.interpolate({
+                  inputRange: [0, 0.5, 1],
+                  outputRange: [0.94, 1.04, 0.94],
+                }),
+              },
+            ],
+          },
+        ]}
+        pointerEvents="none"
+      >
+        {halo}
+      </Animated.View>
+      {nivel >= 3 &&
+        DESTELLOS.map((d, i) => {
+          const punto = Math.max(4, lado * d.r);
+          const curva = parpadeo((d.desfase + desfase) % 1);
+          return (
+            <Animated.View
+              key={i}
+              pointerEvents="none"
+              style={[
+                estilos.destello,
+                {
+                  width: punto,
+                  height: punto,
+                  left: lado * d.x - punto / 2,
+                  top: lado * d.y - punto / 2,
+                  opacity: reloj.interpolate(curva),
+                  transform: [
+                    { rotate: '45deg' },
+                    {
+                      scale: reloj.interpolate({
+                        inputRange: curva.inputRange,
+                        outputRange: curva.outputRange.map((o) => 0.4 + o * 0.8),
+                      }),
+                    },
+                  ],
+                },
+              ]}
+            />
+          );
+        })}
+    </>
+  );
+}
+
+/**
+ * Un destello que se enciende una vez por vuelta del reloj, en su momento.
+ * Los puntos de la curva van ordenados aunque el desfase la parta en dos.
+ */
+function parpadeo(fase: number): { inputRange: number[]; outputRange: number[] } {
+  const picos = [
+    [fase, 0],
+    [(fase + 0.12) % 1, 1],
+    [(fase + 0.24) % 1, 0],
+  ];
+  const puntos = new Map<number, number>([[0, 0], [1, 0]]);
+  for (const [x, y] of picos) puntos.set(x, y);
+  // Si el destello cruza el final de la vuelta, el principio lo continúa.
+  if (fase + 0.24 > 1) {
+    const enCero = fase + 0.12 > 1 ? 1 - ((fase + 0.12 - 1) / 0.12) : (fase + 0.24 - 1) / 0.12;
+    puntos.set(0, Math.max(0, Math.min(1, enCero)));
+    puntos.set(1, puntos.get(0)!);
+  }
+  const orden = [...puntos.entries()].sort((a, b) => a[0] - b[0]);
+  return { inputRange: orden.map(([x]) => x), outputRange: orden.map(([, y]) => y) };
+}
 
 /** Envuelve en el meneo sólo si hay meneo: así no añade capas de balde. */
 function Cuerpo({
@@ -218,7 +360,7 @@ export function VistaMascota({
   meneo = 'ninguno',
 }: Props) {
   const mugre = suciedad(estado);
-  const brilla = brillo ?? (reluce(estado) && !sprite);
+  const nivel = nivelDe(brillo ?? (reluce(estado) && !sprite));
   const escala = conEtapa ? tamanoDe(mascota) : 1;
 
   const pose: EstadoSprite = sprite ?? (animo(estado) as EstadoSprite);
@@ -244,23 +386,7 @@ export function VistaMascota({
         apilados se les ve el borde, y lo que se busca es que no se sepa dónde
         acaba. Un degradado radial sólo lo da el SVG.
       */}
-      {brilla && (
-        <Svg
-          width={lado * 1.5}
-          height={lado * 1.5}
-          style={[estilos.halo, { top: -lado * 0.25, left: -lado * 0.25 }]}
-          pointerEvents="none"
-        >
-          <Defs>
-            <RadialGradient id="brilloMascota" cx="50%" cy="50%" r="50%">
-              <Stop offset="0%" stopColor={colores.oro} stopOpacity={0.34} />
-              <Stop offset="55%" stopColor={colores.oro} stopOpacity={0.12} />
-              <Stop offset="100%" stopColor={colores.oro} stopOpacity={0} />
-            </RadialGradient>
-          </Defs>
-          <Rect x="0" y="0" width="100%" height="100%" fill="url(#brilloMascota)" />
-        </Svg>
-      )}
+      <Aura lado={lado} nivel={nivel} desfase={desfase} />
 
       <Cuerpo como={meneo} desfase={desfase}>
         <SpriteMascota
@@ -303,6 +429,7 @@ export function VistaMascota({
 
 const estilos = StyleSheet.create({
   halo: { position: 'absolute' },
+  destello: { position: 'absolute', backgroundColor: '#FFF4C2', borderRadius: 1 },
   encima: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   mancha: { position: 'absolute', backgroundColor: '#6B5536' },
   mosca: { position: 'absolute', backgroundColor: '#9A9280' },

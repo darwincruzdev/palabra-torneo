@@ -50,8 +50,27 @@ export const REPOSO_MS: Record<Hechura, [number, number]> = {
 
 type Tabla = Partial<Record<PoseRutina, number>>;
 
-/** Lo que le apetece hacer de vez en cuando, con cuánta frecuencia. */
-function gestosDe(estado: Estado, hechura: Hechura): Tabla {
+/**
+ * Cómo le va a su dueño en la tabla del mes (ver `animoDelPuesto` en
+ * `puesto.ts`): arriba se le contagia la alegría, abajo el bajón.
+ */
+export type AnimoDelPuesto = 'arriba' | 'abajo' | null;
+
+/**
+ * Lo que le apetece hacer de vez en cuando, con cuánta frecuencia.
+ *
+ * El puesto no trae tablas propias: tira de las de siempre. En su peso, ir
+ * arriba le pone la tabla de contenta con más celebraciones, e ir abajo la de
+ * triste. Con otras carnes, que ya mandan, sólo se le suma el gesto.
+ */
+function gestosDe(estado: Estado, hechura: Hechura, puesto: AnimoDelPuesto = null): Tabla {
+  const tabla = gestosPorCarnes(estado, hechura, puesto);
+  if (!puesto || Object.keys(tabla).length === 0 || hechura === 'normal') return tabla;
+  if (puesto === 'arriba') return { ...tabla, celebrate: (tabla.celebrate ?? 0) + 1.5 };
+  return { ...tabla, sad: (tabla.sad ?? 0) + 2.5 };
+}
+
+function gestosPorCarnes(estado: Estado, hechura: Hechura, puesto: AnimoDelPuesto): Tabla {
   const cara = animo(estado);
   // Enferma no hace nada más que estar enferma.
   if (cara === 'sick') return {};
@@ -69,17 +88,27 @@ function gestosDe(estado: Estado, hechura: Hechura): Tabla {
     case 'normal':
     default:
       if (cara === 'hungry') return { hungry: 4, sad: 1, surprised: 1 };
-      if (cara === 'sad') return { sad: 4, angry: 1, surprised: 0.5 };
-      if (cara === 'happy') {
-        return { happy: 3, jump: 2, play: 2, celebrate: 1.2, surprised: 1 };
+      if (cara === 'sad' || puesto === 'abajo') return { sad: 4, angry: 1, surprised: 0.5 };
+      if (cara === 'happy' || puesto === 'arriba') {
+        return {
+          happy: 3,
+          jump: puesto === 'arriba' ? 3 : 2,
+          play: 2,
+          celebrate: puesto === 'arriba' ? 3 : 1.2,
+          surprised: 1,
+        };
       }
       return { happy: 2.5, jump: 1.2, play: 1.5, surprised: 1.5, angry: 0.3 };
   }
 }
 
 /** El gesto que toca ahora, o null si hoy no le apetece nada. */
-export function gestoDe(estado: Estado, dado: () => number): PoseRutina | null {
-  const tabla = Object.entries(gestosDe(estado, hechuraDe(estado.peso))) as [
+export function gestoDe(
+  estado: Estado,
+  dado: () => number,
+  puesto: AnimoDelPuesto = null
+): PoseRutina | null {
+  const tabla = Object.entries(gestosDe(estado, hechuraDe(estado.peso), puesto)) as [
     PoseRutina,
     number,
   ][];
@@ -93,8 +122,15 @@ export function gestoDe(estado: Estado, dado: () => number): PoseRutina | null {
   return tabla[tabla.length - 1][0];
 }
 
-/** Cuánto se queda de pie antes del siguiente gesto. */
-export function reposoMs(estado: Estado, dado: () => number): number {
+/**
+ * Cuánto se queda de pie antes del siguiente gesto. Abajo en la tabla, más
+ * rato parada: la mitad más.
+ */
+export function reposoMs(
+  estado: Estado,
+  dado: () => number,
+  puesto: AnimoDelPuesto = null
+): number {
   const [desde, hasta] = REPOSO_MS[hechuraDe(estado.peso)];
-  return desde + (hasta - desde) * dado();
+  return (desde + (hasta - desde) * dado()) * (puesto === 'abajo' ? 1.5 : 1);
 }

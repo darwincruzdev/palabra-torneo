@@ -14,6 +14,7 @@ import {
   COMIDAS,
   costeDe,
   estaLlena,
+  laCura,
   hechuraDe,
   MIMO_TOPE,
   RACHA_PELOTA,
@@ -323,8 +324,10 @@ function Alimentar({
   const comer = useCallback(
     (cual: Alimento) => {
       const boca = laBoca(mando);
+      // La manzana a una enferma es medicina: se la toma aunque esté llena.
+      const cura = laCura(mando.estado, 'alimentar', { alimento: cual });
 
-      if (estaLlena(mando.estado)) {
+      if (estaLlena(mando.estado) && !cura) {
         // Ni come ni cuesta: se escribe nada y se dice por qué.
         mando.poner('angry', 1500);
         negativa();
@@ -350,6 +353,22 @@ function Alimentar({
         }))
       );
       mando.terminar('alimentar', { alimento: cual });
+      if (cura) {
+        // Que se note: celebra, y salen corazones y el bocadillo.
+        setTimeout(() => mando.poner('celebrate', 1700), 1500);
+        aviso(`¡${mando.mascota.nombre} se ha curado!`);
+        soltar(
+          Array.from({ length: 6 }, (_, i) => ({
+            x: boca.x - 10 + i * 4,
+            y: boca.y - 10,
+            dx: -30 + i * 12,
+            dy: -50 - Math.random() * 20,
+            texto: i % 2 ? '💚' : '✨',
+            tam: 14,
+            vida: 1100,
+          }))
+        );
+      }
     },
     [mando, aviso, soltar]
   );
