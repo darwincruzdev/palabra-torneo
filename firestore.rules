@@ -456,7 +456,8 @@ service cloud.firestore {
           return d.keys().hasOnly(['especie', 'nombre', 'adoptada', 'hambre',
                  'limpieza', 'felicidad', 'salud', 'peso', 'medida', 'gastado',
                  'ultimoDia', 'racha', 'etapa',
-                 'desde', 'comido', 'crecimiento', 'cerrado', 'ayunos'])
+                 'desde', 'comido', 'crecimiento', 'cerrado', 'ayunos',
+                 'regalado', 'donado', 'visita'])
             && d.especie in ['conejo', 'gatito', 'hamster', 'panda', 'rana']
             && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 12
             && barra('hambre') && barra('limpieza')
@@ -471,7 +472,18 @@ service cloud.firestore {
             && d.cerrado is string && d.cerrado.size() == 10
             && d.comido is map && d.comido.size() <= 40
             && d.crecimiento is number && d.crecimiento >= 0.6 && d.crecimiento <= 1.3
-            && d.ayunos is int && d.ayunos >= 0;
+            && d.ayunos is int && d.ayunos >= 0
+            && (!('regalado' in d) || (d.regalado is map && d.regalado.size() <= 40))
+            && (!('donado' in d) || (d.donado is map && d.donado.size() <= 40))
+            && (!('visita' in d) || visitaCreible(d.visita));
+        }
+
+        function visitaCreible(v) {
+          return v is map && v.keys().hasOnly(['quien', 'que', 'cuando', 'dia'])
+            && v.quien is string
+            && v.que in ['alimentar', 'banar', 'jugar', 'acariciar']
+            && v.cuando is number
+            && (!('dia' in v) || (v.dia is string && v.dia.size() == 10));
         }
 
         // Cuánta comida te has ganado no lo puede saber el servidor: habría
@@ -517,6 +529,97 @@ service cloud.firestore {
           && request.resource.data.especie == resource.data.especie
           && request.resource.data.adoptada == resource.data.adoptada
           && request.resource.data.desde == resource.data.desde;
+
+        // La de otro de la liga también se puede cuidar: darle de comer,
+        // bañarla, jugar con ella o mimarla. Pero sólo eso. Quien no es su
+        // dueño toca las barras, el peso, lo que le han dado (`regalado`) y la
+        // firma de la visita, y nada más: ni su historia, ni su racha, ni su
+        // despensa, ni lo que su dueño ha comido o gastado.
+        //
+        // La comida no sale de aquí: sale de la mascota de quien la da, que
+        // se escribe en el mismo lote y pasa por la regla de arriba, con su
+        // `gastado` que sólo sube.
+        function esVisita() {
+          return esMiembro(torneoId) && duenyo != request.auth.uid;
+        }
+
+        function soloLoDeUnaVisita() {
+          return request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['hambre', 'limpieza', 'felicidad', 'salud', 'peso',
+                      'medida', 'regalado', 'visita']);
+        }
+
+        // Firmada por quien la hace, y sin viajar en el tiempo: ni atrás, que
+        // sería reescribir el estado de ayer, ni adelante, que sería hacer
+        // pasar más horas de las que han pasado y dejar que el reloj la hunda
+        // (ver `barrasNoEmpeoran`). Cinco minutos de margen por los relojes
+        // que van adelantados.
+        function visitaFirmada() {
+          let d = request.resource.data;
+          return d.visita.quien == request.auth.uid
+            && d.medida >= resource.data.medida
+            && d.medida <= request.time.toMillis() + 300000;
+        }
+
+        // Las barras bajan solas, en línea recta: de `medida` a `medida`, lo
+        // que pierde cada una es una resta, igual que en `estadoAhora`. Las
+        // horas de vaciado (48, 72, 48) son las de `VACIA_EN`; si cambian
+        // allí, hay que cambiarlas aquí.
+        function horasDeVisita() {
+          return (request.resource.data.medida - resource.data.medida) / 3600000.0;
+        }
+
+        // Como la dejaría el reloj, sin el tope de cero.
+        function reloj(campo, vaciaEn) {
+          return resource.data[campo] - horasDeVisita() * 100.0 / vaciaEn;
+        }
+
+        // Una visita la puede dejar mejor de lo que la deja el reloj, nunca
+        // peor: si no, bastaría con escribir ceros para hundir la de otro.
+        // Las cuatro barras son "más es mejor". La salud no baja con el reloj
+        // sino con el descuido, y como mucho 2,2 por hora (`SALUD_POR_HORA_MALA`).
+        // La milésima es por el redondeo de los decimales.
+        function barrasNoEmpeoran() {
+          let d = request.resource.data;
+          return d.hambre >= reloj('hambre', 48) - 0.001
+            && d.limpieza >= reloj('limpieza', 72) - 0.001
+            && d.felicidad >= reloj('felicidad', 48) - 0.001
+            && d.salud >= resource.data.salud - horasDeVisita() * 2.2 - 0.001;
+        }
+
+        // Sin ración, el hambre se queda como la deja el reloj: llenarla sin
+        // pagar sería comida gratis.
+        function hambreSinComer() {
+          let h = request.resource.data.hambre;
+          return h <= reloj('hambre', 48) + 0.001 || h <= 0.001;
+        }
+
+        // Lo que da quien visita sale de su despensa: su `donado` de ese día
+        // sube, en el mismo lote, lo mismo que el `regalado` de ésta. Y de una
+        // en una: una ración por escritura.
+        function donadoDe(datos, dia) {
+          return datos.get('donado', {}).get(dia, 0);
+        }
+
+        function racionPagada(dia, sube) {
+          let mia = /databases/$(database)/documents/torneos/$(torneoId)/mascotas/$(request.auth.uid);
+          return sube > 0 && sube <= 1
+            && donadoDe(getAfter(mia).data, dia) - donadoDe(get(mia).data, dia) == sube;
+        }
+
+        function comidaPagada() {
+          let antes = resource.data.get('regalado', {});
+          let despues = request.resource.data.get('regalado', {});
+          let cambia = despues.diff(antes).affectedKeys();
+          let dia = request.resource.data.visita.get('dia', '');
+          return (cambia.size() == 0 && hambreSinComer())
+            || (cambia.hasOnly([dia]) && dia in despues
+                && racionPagada(dia, despues[dia] - antes.get(dia, 0)));
+        }
+
+        allow update: if esVisita() && datosCreibles()
+          && soloLoDeUnaVisita() && visitaFirmada()
+          && barrasNoEmpeoran() && comidaPagada();
 
         // Borrarla es renunciar a ella: se pierden la racha, la etapa y el
         // nombre. Hace falta para que borrar la cuenta no deje rastro.

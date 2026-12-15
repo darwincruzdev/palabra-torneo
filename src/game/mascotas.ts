@@ -105,7 +105,31 @@ export type Mascota = {
    * sería no jugar más.
    */
   etapa: number;
+
+  /**
+   * Lo que le han dado otros, AAAA-MM-DD → raciones.
+   *
+   * Aparte de `comido` porque no sale de tu despensa: si se sumara ahí, que
+   * otro le diera de comer a la tuya te vaciaría la despensa a ti. Para el
+   * cierre del día cuenta igual —comido es comido—, y por eso se puede cebar
+   * a la de otro a traición o sacar de un apuro a una que pasa hambre.
+   */
+  regalado?: Record<string, number>;
+
+  /**
+   * Lo que su dueño ha dado a mascotas ajenas, AAAA-MM-DD → raciones.
+   *
+   * Sale de su despensa como si se lo hubiera comido ella, pero no cuenta
+   * para su cierre: ella no se lo ha comido.
+   */
+  donado?: Record<string, number>;
+
+  /** La última vez que alguien que no es su dueño le hizo algo. */
+  visita?: Visita;
 };
+
+/** Quién le hizo qué, y cuándo. */
+export type Visita = { quien: string; que: Accion; cuando: number; dia: string };
 
 // ------------------------------------------------------------------ comida
 
@@ -236,9 +260,24 @@ export function comidaDelDia(dia: DiaTorneo | undefined, uid: string): number {
   return puntos > 0 ? puntos * COMIDA_POR_PUNTO : 0;
 }
 
-/** Lo que ha comido ese día. */
+/** Lo que ha comido ese día de la despensa de su dueño. */
 export function comidoEl(mascota: Mascota, fecha: string): number {
   return mascota.comido?.[fecha] ?? 0;
+}
+
+/** Lo que le han dado otros ese día. */
+export function regaladoEl(mascota: Mascota, fecha: string): number {
+  return mascota.regalado?.[fecha] ?? 0;
+}
+
+/** Lo que ha comido ese día, venga de quien venga: es lo que cuenta al cerrarlo. */
+export function comioEl(mascota: Mascota, fecha: string): number {
+  return comidoEl(mascota, fecha) + regaladoEl(mascota, fecha);
+}
+
+/** Lo que su dueño ha dado ese día a mascotas ajenas. */
+export function donadoEl(mascota: Mascota, fecha: string): number {
+  return mascota.donado?.[fecha] ?? 0;
 }
 
 /**
@@ -271,7 +310,8 @@ export function despensaDe(
   for (let n = 0; n < 1200 && fecha <= hoy; n += 1) {
     despensa = Math.min(TOPE_DESPENSA, despensa);
     despensa += ganadoPorDia[fecha] ?? 0;
-    despensa -= comidoEl(mascota, fecha);
+    // Lo que le dio a la suya y lo que dio a las de otros sale de lo mismo.
+    despensa -= comidoEl(mascota, fecha) + donadoEl(mascota, fecha);
     despensa = Math.max(0, despensa);
     fecha = sumarDias(fecha, 1);
   }
@@ -530,7 +570,7 @@ export function cerrarDias(mascota: Mascota, hoy: string): Mascota {
   let fecha = sumarDias(mascota.cerrado, 1);
 
   for (let n = 0; n < 400 && fecha <= ayer; n += 1) {
-    const comido = comidoEl(mascota, fecha);
+    const comido = comioEl(mascota, fecha);
 
     if (comido < NECESIDAD_DIARIA) {
       // Pasa hambre: adelgaza, y si se repite, enferma.
@@ -568,6 +608,8 @@ export function cerrarDias(mascota: Mascota, hoy: string): Mascota {
     ayunos,
     cerrado: ayer,
     comido: podar(mascota.comido, hoy),
+    ...(mascota.regalado ? { regalado: podar(mascota.regalado, hoy) } : {}),
+    ...(mascota.donado ? { donado: podar(mascota.donado, hoy) } : {}),
   };
 }
 
@@ -619,6 +661,51 @@ export function hacer(
   // pantalla pueda ver que no ha cambiado nada y no escriba en Firestore.
   if (accion === 'alimentar' && estaLlena(estado)) return bruta;
 
+  const { hambre, limpieza, felicidad, peso } = efectoDe(estado, accion, detalle);
+
+  // La racha cuenta días, no acciones: da igual cuántas veces la toques hoy.
+  const seguido =
+    hoy === mascota.ultimoDia || hoy === sumarDias(mascota.ultimoDia, 1);
+  const racha = hoy === mascota.ultimoDia
+    ? mascota.racha
+    : seguido
+      ? mascota.racha + 1
+      : 1;
+
+  // Lo que se le da hoy se apunta: de aquí salen el cierre de esta noche, el
+  // crecimiento y lo que queda en la despensa.
+  const bocados = accion === 'alimentar' ? COSTE_RACION : 0;
+  const comido = bocados
+    ? { ...mascota.comido, [hoy]: comidoEl(mascota, hoy) + bocados }
+    : mascota.comido;
+
+  return {
+    ...mascota,
+    hambre,
+    limpieza,
+    felicidad,
+    salud: estado.salud,
+    peso,
+    medida: ahora,
+    gastado: mascota.gastado + costeDe(accion, detalle),
+    comido,
+    ultimoDia: hoy,
+    racha,
+    etapa: mascota.etapa,
+  };
+}
+
+/**
+ * Lo que le hace a las barras una acción, sea quien sea quien la haga.
+ *
+ * Es lo único que comparten cuidar la tuya y cuidar la de otro: lo demás
+ * —quién paga, si cuenta para la racha— va por caminos distintos.
+ */
+function efectoDe(
+  estado: Estado,
+  accion: Accion,
+  detalle: Detalle
+): Pick<Estado, 'hambre' | 'limpieza' | 'felicidad' | 'peso'> {
   let { hambre, limpieza, felicidad, peso } = estado;
   if (accion === 'alimentar') {
     const comida = COMIDAS[detalle.alimento ?? 'galleta'];
@@ -643,36 +730,73 @@ export function hacer(
       Math.min(segundos, MIMO_TOPE) * FELICIDAD_POR_MIMO -
       Math.max(0, segundos - MIMO_TOPE) * 1.5;
   }
-
-  // La racha cuenta días, no acciones: da igual cuántas veces la toques hoy.
-  const seguido =
-    hoy === mascota.ultimoDia || hoy === sumarDias(mascota.ultimoDia, 1);
-  const racha = hoy === mascota.ultimoDia
-    ? mascota.racha
-    : seguido
-      ? mascota.racha + 1
-      : 1;
-
-  // Lo que se le da hoy se apunta: de aquí salen el cierre de esta noche, el
-  // crecimiento y lo que queda en la despensa.
-  const bocados = accion === 'alimentar' ? COSTE_RACION : 0;
-  const comido = bocados
-    ? { ...mascota.comido, [hoy]: comidoEl(mascota, hoy) + bocados }
-    : mascota.comido;
-
   return {
-    ...mascota,
     hambre: entre(hambre, 0, 100),
     limpieza: entre(limpieza, 0, 100),
     felicidad: entre(felicidad, 0, 100),
-    salud: estado.salud,
     peso: entre(peso, PESO_MIN, PESO_MAX),
+  };
+}
+
+/**
+ * Hacerle algo a la mascota de otro.
+ *
+ * Las barras cambian igual que si fuera tuya —la comida llena y engorda lo
+ * mismo, la pelota cansa lo mismo—, pero no es tuya:
+ *
+ * - No se le cierran los días. Eso es cosa de su dueño al abrir la app, y
+ *   tocarlo aquí obligaría a dejar a cualquiera reescribir su historia.
+ * - La comida se apunta en `regalado`, no en `comido`: no sale de la despensa
+ *   de su dueño. Quien paga es quien la da; ver `donar`.
+ * - No le cuenta la racha a su dueño, ni la mueve: la racha es de quien cuida
+ *   a la suya.
+ * - Queda apuntado quién ha sido, para que su dueño se entere, y el día al
+ *   que se apunta lo que le dio: la regla lo cruza con el `donado` de quien
+ *   paga.
+ * - Ninguna barra queda peor de lo que la deja el reloj. Lo que en la tuya
+ *   cansa —la pelota, los mimos de más— en la de otro no resta: la regla no
+ *   deja a nadie hundir una mascota ajena, y así no hay forma de intentarlo.
+ */
+export function hacerAjena(
+  bruta: Mascota,
+  accion: Accion,
+  ahora: number,
+  hoy: string,
+  quien: string,
+  detalle: Detalle = {}
+): Mascota {
+  const estado = estadoAhora(bruta, ahora);
+  if (accion === 'alimentar' && estaLlena(estado)) return bruta;
+
+  const efecto = efectoDe(estado, accion, detalle);
+  const bocados = accion === 'alimentar' ? COSTE_RACION : 0;
+  return {
+    ...bruta,
+    hambre: Math.max(efecto.hambre, estado.hambre),
+    limpieza: Math.max(efecto.limpieza, estado.limpieza),
+    felicidad: Math.max(efecto.felicidad, estado.felicidad),
+    peso: efecto.peso,
+    salud: estado.salud,
     medida: ahora,
-    gastado: mascota.gastado + costeDe(accion, detalle),
-    comido,
-    ultimoDia: hoy,
-    racha,
-    etapa: mascota.etapa,
+    ...(bocados
+      ? { regalado: { ...(bruta.regalado ?? {}), [hoy]: regaladoEl(bruta, hoy) + bocados } }
+      : {}),
+    visita: { quien, que: accion, cuando: ahora, dia: hoy },
+  };
+}
+
+/**
+ * Lo que le cuesta a tu mascota que des de comer a la de otro.
+ *
+ * Sale de tu despensa, que es de donde sale todo: se apunta en `donado` y
+ * sube lo gastado. Ni las barras ni el día de la tuya cambian.
+ */
+export function donar(mia: Mascota, hoy: string, coste: number): Mascota {
+  if (coste <= 0) return mia;
+  return {
+    ...mia,
+    gastado: mia.gastado + coste,
+    donado: { ...(mia.donado ?? {}), [hoy]: donadoEl(mia, hoy) + coste },
   };
 }
 
@@ -771,31 +895,26 @@ export function reluce(estado: Estado): boolean {
 /**
  * Cómo está de carnes, que es lo que se ve de lejos.
  *
- * Son tres y no un número porque todo lo que depende del peso —lo ancha que se
- * pinta, lo que corre, si se tambalea o jadea— se decide por tramos. Tener el
- * tramo con nombre evita repetir el mismo `peso > 115` por media app.
+ * Son cuatro y no un número porque todo lo que depende del peso —qué hojas de
+ * sprites lleva, lo que corre, si se tambalea o jadea— se decide por tramos.
+ * Tener el tramo con nombre evita repetir el mismo `peso > 115` por media app.
+ *
+ * Cada tramo tiene su juego de hojas dibujado aparte (flaco, enclenque,
+ * obeso), así que el peso ya no se finge estirando el sprite: se ve en el
+ * dibujo, con sus costillas o su barriga.
  */
-export type Hechura = 'flaca' | 'normal' | 'gordita';
+export type Hechura = 'enclenque' | 'flaca' | 'normal' | 'gordita';
 
+/** Por debajo de aquí ya no está flaca: está en los huesos. */
+export const PESO_ENCLENQUE = 72;
 export const PESO_FLACA = 88;
 export const PESO_GORDITA = 115;
 
 export function hechuraDe(peso: number): Hechura {
+  if (peso < PESO_ENCLENQUE) return 'enclenque';
   if (peso < PESO_FLACA) return 'flaca';
   if (peso > PESO_GORDITA) return 'gordita';
   return 'normal';
-}
-
-/**
- * Lo ancha que se pinta, de 0,70 a 1,32.
- *
- * Exagerado a propósito respecto a lo que dice la báscula: en el parque se la
- * ve del tamaño de una uña, y una diferencia honrada del quince por ciento no
- * se distingue desde ahí. Lo que tiene que leerse es "esa está gordita", no el
- * número exacto.
- */
-export function anchuraPorPeso(peso: number): number {
-  return entre(1 + (peso - PESO_NORMAL) * 0.0075, 0.7, 1.32);
 }
 
 /** Cuánta porquería lleva encima, de 0 a 1. */

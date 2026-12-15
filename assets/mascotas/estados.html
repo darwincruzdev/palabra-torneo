@@ -1,0 +1,40 @@
+<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>Mascotas — estados</title>
+<!-- Abre este archivo desde un servidor (los PNG se cargan por ruta relativa). -->
+<style>
+body{font-family:system-ui,sans-serif;background:#c8dceb;margin:20px;color:#2a2230}
+nav{position:sticky;top:0;background:#c8dceb;padding:6px 0 10px;z-index:1}
+button{font:inherit;padding:6px 14px;margin-right:6px;border:2px solid #8aa6bd;background:#e4eef6;border-radius:8px;cursor:pointer}
+button.on{background:#2a2230;color:#fff;border-color:#2a2230}
+table{border-collapse:collapse}
+th{font-size:15px;padding:4px 10px}
+td{padding:2px 10px;text-align:center}
+td.n{text-align:right;font-size:14px;color:#4a4058}
+.s{width:96px;height:96px;background-size:576px 96px;background-repeat:no-repeat;image-rendering:pixelated;
+   animation:p var(--d) steps(6) infinite;margin:auto}
+@keyframes p{from{background-position:0 0}to{background-position:-576px 0}}
+</style></head><body>
+<nav id="nav"></nav>
+<table><thead><tr><th></th><th>Panda</th><th>Gatito</th><th>Conejo</th><th>Hámster</th><th>Rana</th></tr></thead><tbody id="tb"></tbody></table>
+<script>
+const STATES = {"normal": ["", 1.0], "flaco": ["flaco/", 1.5], "enclenque": ["enclenque/", 2.0], "obeso": ["obeso/", 1.4]};
+const DUR = {"idle": 1.2, "walk_left": 0.9, "walk_right": 0.9, "run": 0.5, "run_left": 0.5, "run_right": 0.5, "happy": 0.7, "hungry": 0.9, "eat": 0.9, "sleep": 2.4, "sleeping": 1.8, "wake": 2.4, "sad": 1.1, "jump": 0.8, "play": 1.2, "angry": 0.7, "surprised": 1.2, "sick": 1.4, "celebrate": 1.2, "pet": 1.2};
+const ORDER = ["idle", "walk_left", "walk_right", "run", "run_left", "run_right", "happy", "hungry", "eat", "sleep", "sleeping", "wake", "sad", "jump", "play", "angry", "surprised", "sick", "celebrate", "pet"];
+const CHARS = ["panda", "gatito", "conejo", "hamster", "rana"];
+const tb = document.getElementById('tb'), nav = document.getElementById('nav');
+for (const a of ORDER) {
+  tb.insertAdjacentHTML('beforeend', `<tr><td class="n">${a}</td>` +
+    CHARS.map(c => `<td><div class="s" data-c="${c}" data-a="${a}"></div></td>`).join('') + '</tr>');
+}
+function show(st) {
+  const [sub, slow] = STATES[st];
+  document.querySelectorAll('.s').forEach(el => {
+    el.style.backgroundImage = `url(${el.dataset.c}/${sub}${el.dataset.a}.png)`;
+    el.style.setProperty('--d', (DUR[el.dataset.a] * slow) + 's');
+  });
+  nav.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.textContent === st));
+}
+for (const st of Object.keys(STATES)) {
+  const b = document.createElement('button'); b.textContent = st; b.onclick = () => show(st); nav.appendChild(b);
+}
+show('normal');
+</script></body></html>

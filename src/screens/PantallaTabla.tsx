@@ -19,6 +19,7 @@ import { Boton, Sutil, Tarjeta } from '../components/ui';
 import { HojaInvitar } from './HojaInvitar';
 import { HojaArsenal } from './HojaArsenal';
 import { normalizarAvatar } from '../game/avatares';
+import { hechuraDe } from '../game/mascotas';
 import {
   campeonDelAno,
   clasificacion,
@@ -253,6 +254,7 @@ export function PantallaTabla({
                       {bichos[fila.uid] && (
                         <SpriteMascota
                           especie={bichos[fila.uid].especie}
+                          hechura={hechuraDe(bichos[fila.uid].peso)}
                           estado="idle"
                           lado={22}
                           ritmo="lento"

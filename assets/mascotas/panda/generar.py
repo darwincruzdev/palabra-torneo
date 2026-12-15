@@ -96,6 +96,7 @@ MOUTHS = {  # la primera fila es la nariz
     'yawn':    ["..KK..", "......", ".KKKK.", "KRRRRK", "KRRRRK", ".KKKK."],
     'shout':   ["..KK..", "......", "KKKKKK", "KWWWWK", "KRRRRK", ".KKKK."],
     'grr':     ["..KK..", "......", ".KKKK.", "K....K"],
+    'meh':     ["..KK..", "......", "..KK..", ".K..K."],
 }
 DROP = [".B.", "BBB", "BBB", ".B."]
 TEARDROP = [".B.", "BBB", ".B."]
@@ -326,9 +327,9 @@ def draw_fx(cv, fx, A):
 
 def render(p, with_fx=True):
     cv = np.zeros((G, G, 4), np.uint8)
-    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(p['sx'], p['sy'], PIV) @ S(BASE, BASE, PIV)
+    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(p['sx'], p['sy'], PIV) @ S(BASE * CHAR_SCALE, BASE * CHAR_SCALE, PIV)
     Mh = Mg @ T(p['hdx'], p['hdy']) @ R(p['hrot'], NECK)
-    Qg, Qh = coords(Mg), coords(Mh)
+    Qg, Qh = coords(body_M(Mg)), coords(Mh)
     if with_fx:  # el confeti va detrás del personaje
         for fx in p['fx']:
             if fx[0] == 'confetti':
@@ -337,7 +338,8 @@ def render(p, with_fx=True):
     # piernas y cuerpo
     for cx, (dx, dy) in ((25, p['ll']), (39, p['rl'])):
         part(cv, Qg, ell(cx + dx, 57.6 + dy, 5.6, 4.2), DARK, hi=DARK_HI)
-    part(cv, Qg, ell(32, 47, 13.5, 11.5), CREAM, shade=CREAM_SH)
+    body = part(cv, Qg, ell(32, 47, 13.5, 11.5), CREAM, shade=CREAM_SH)
+    ribs(cv, Qg, body, CREAM_SH)
 
     def arms():
         for sh, hd in (((21.5, 41.5), p['lh']), ((42.5, 41.5), p['rh'])):
@@ -432,9 +434,9 @@ def union(*fs):
 def render_side(p):
     """Panda de perfil mirando a la derecha (flip=True lo gira a la izquierda)."""
     cv = np.zeros((G, G, 4), np.uint8)
-    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(BASE, BASE, PIV)
+    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(BASE * CHAR_SCALE, BASE * CHAR_SCALE, PIV)
     Mh = Mg @ T(0, p['hdy']) @ R(p['hrot'], NECK)
-    Qg, Qh = coords(Mg), coords(Mh)
+    Qg, Qh = coords(body_M(Mg)), coords(Mh)
     (nfx, nfl), (ffx, ffl) = p['nf'], p['ff']
 
     part(cv, Qg, cap(29, 42.5, *p['fh'], 3.4), DARK_FAR)                       # brazo lejano
@@ -635,38 +637,152 @@ ANIMS = {
 }
 
 
-def main():
-    for name, poses in ANIMS.items():
+# ---------------------------------------------------------------- variantes de peso
+# Cada variante cambia el ancho (kx) y alto (ky) del cuerpo y las extremidades
+# (la cabeza no cambia) y la energía de las mismas 20 animaciones.
+VARIANTS = {
+    'flaco': dict(kx=0.78, ky=1.0, move=0.6, hands=0.6, squash=0.5, droop=1, brows='sad',
+                  mouths={'w': 'meh', 'smile': 'w', 'pant': 'o_small'}, drop=('sparkle', 'speed'),
+                  side_eyes='half', ribs=False, slow=1.5),
+    'enclenque': dict(kx=0.58, ky=1.03, move=0.4, hands=0.45, squash=0.4, droop=2, brows='sad',
+                      mouths={'w': 'meh', 'smile': 'meh', 'pant': 'o_small', 'shout': 'grr'},
+                      drop=('sparkle', 'speed', 'confetti'), side_eyes='half', ribs=True, slow=2.0),
+    'obeso': dict(kx=1.4, ky=1.1, move=0.5, hands=0.6, squash=1.5, droop=1, brows=None,
+                  mouths={}, drop=('speed',), side_eyes=None, ribs=False, slow=1.4, scale=0.86, max_sx=1.1, side_oy=-1),
+}
+BODY_KX = 1.0   # se cambian mientras se genera cada variante
+BODY_KY = 1.0
+RIBS = False
+CHAR_SCALE = 1.0  # tamaño de todo el personaje (el obeso se encoge para caber en el frame)
+REST_L, REST_R = DEF['lh'], DEF['rh']
+
+
+def body_M(M):
+    """Escala cuerpo, brazos, piernas y lo que sujeta; la cabeza va aparte.
+    El alto se escala desde los pies para que sigan en el suelo."""
+    if BODY_KX == 1.0 and BODY_KY == 1.0:
+        return M
+    return M @ S(BODY_KX, BODY_KY, (32.0, 61.5))
+
+
+def ribs(cv, Q, mask, col):
+    """Costillas marcadas en la barriga (solo enclenque)."""
+    if not RIBS:
+        return
+    qx, qy = Q
+    dx = qx - 32
+    for y in (45.0, 48.5, 52.0):
+        line = (np.abs(qy - (y + 0.02 * dx * dx)) < 0.6) & (np.abs(dx) > 1.4) & (np.abs(dx) < 8.0)
+        cv[mask & line] = col
+
+
+def _toward(v, rest, k):
+    return (rest[0] + (v[0] - rest[0]) * k, rest[1] + (v[1] - rest[1]) * k)
+
+
+def variant_pose(pose, v):
+    """La misma pose con la energía y la cara de la variante."""
+    q = dict(pose)
+    if q.get('side'):
+        k = v['move']
+        q['nf'] = (q['nf'][0] * (k + 0.05), q['nf'][1] * k)
+        q['ff'] = (q['ff'][0] * (k + 0.05), q['ff'][1] * k)
+        q['nh'] = (33 + (q['nh'][0] - 33) * v['hands'], q['nh'][1] + 1)
+        q['fh'] = (29 + (q['fh'][0] - 29) * v['hands'], q['fh'][1] + 1)
+        q['rot'] *= 0.5
+        q['hrot'] *= 0.5
+        q['oy'] = int(round(q['oy'] * k)) + v.get('side_oy', 0)
+        q['hdy'] = q.get('hdy', 0) + px(v['droop'])
+        if v['side_eyes'] and q['eyes'] == 'open':
+            q['eyes'] = v['side_eyes']
+        q['fx'] = [f for f in q['fx'] if f[0] not in v['drop']]
+        return q
+    q = {**DEF, **q}
+    if abs(q['rot']) < 30:  # las poses tumbadas no se tocan
+        q['rot'] *= v['move']
+        q['hrot'] *= v['move']
+    q['oy'] = int(round(q['oy'] * v['move']))
+    q['sx'] = 1 + (q['sx'] - 1) * v['squash']
+    q['sy'] = 1 + (q['sy'] - 1) * v['squash']
+    q['sx'] = min(q['sx'], v.get('max_sx', 9))
+    q['hdy'] += px(v['droop'])
+    if not q['front']:  # brazos que se levantan menos (si sujetan algo, se quedan)
+        q['lh'] = _toward(q['lh'], REST_L, v['hands'])
+        q['rh'] = _toward(q['rh'], REST_R, v['hands'])
+    q['ll'] = (q['ll'][0] * v['move'], q['ll'][1] * v['move'])
+    q['rl'] = (q['rl'][0] * v['move'], q['rl'][1] * v['move'])
+    if q['brows'] is None and v['brows']:
+        q['brows'] = v['brows']
+    q['mouth'] = v['mouths'].get(q['mouth'], q['mouth'])
+    q['fx'] = [f for f in q['fx'] if f[0] not in v['drop']]
+    return q
+
+
+def flaco_pose(pose):
+    return variant_pose(pose, VARIANTS['flaco'])
+
+
+def build(outdir, anims, slow=1.0, title_suffix=''):
+    os.makedirs(outdir, exist_ok=True)
+    for name, poses in anims.items():
         assert len(poses) == FRAMES, name
         sheet = Image.new('RGBA', (G * UP * FRAMES, G * UP), (0, 0, 0, 0))
         for i, pose in enumerate(poses):
             cv = render_pose(pose)
             ys, xs = np.nonzero(cv[..., 3])
             if ys.min() < 1 or xs.min() < 1 or ys.max() > G - 2 or xs.max() > G - 2:
-                print(f'  aviso: {name}[{i}] toca el borde', ys.min(), ys.max(), xs.min(), xs.max())
+                print(f'  aviso: {os.path.basename(outdir)}/{name}[{i}] toca el borde',
+                      ys.min(), ys.max(), xs.min(), xs.max())
             img = Image.fromarray(cv, 'RGBA').resize((G * UP, G * UP), Image.NEAREST)
             sheet.paste(img, (i * G * UP, 0))
-        sheet.save(os.path.join(OUTDIR, f'{name}.png'))
-        print('ok', name)
-    write_preview()
+        sheet.save(os.path.join(outdir, f'{name}.png'))
+    write_preview(outdir, anims, slow, title_suffix)
+    print('ok', outdir, len(anims), 'animaciones')
 
 
-def write_preview():
-    """preview.html con las hojas incrustadas en base64 (funciona sin servidor)."""
+def main(only=None):
+    """Normal en la carpeta del personaje y cada variante en su subcarpeta.
+    only: lista de variantes a generar (por defecto, todas)."""
+    global BODY_KX, BODY_KY, RIBS, CHAR_SCALE
+    if not only:
+        build(OUTDIR, ANIMS)
+    for name, v in VARIANTS.items():
+        if only and name not in only:
+            continue
+        BODY_KX, BODY_KY, RIBS, CHAR_SCALE = v['kx'], v['ky'], v['ribs'], v.get('scale', 1.0)
+        try:
+            build(os.path.join(OUTDIR, name),
+                  {n: [variant_pose(p, v) for p in poses] for n, poses in ANIMS.items()},
+                  slow=v['slow'], title_suffix=f' ({name})')
+        finally:
+            BODY_KX, BODY_KY, RIBS, CHAR_SCALE = 1.0, 1.0, False, 1.0
+
+
+def write_preview(outdir, anims, slow=1.0, title_suffix=''):
+    """preview.html con las hojas incrustadas en base64 (funciona sin servidor).
+    La plantilla es el preview.html del personaje."""
     import base64
-    src = os.path.join(OUTDIR, 'preview.html')
-    html = open(src, encoding='utf-8').read()
     import json
+    import re
+    html = open(os.path.join(OUTDIR, 'preview.html'), encoding='utf-8').read()
     data = {n: 'data:image/png;base64,' + base64.b64encode(
-        open(os.path.join(OUTDIR, f'{n}.png'), 'rb').read()).decode() for n in ANIMS}
-    line ='const sheets = ' + json.dumps(data) + ';'
+        open(os.path.join(outdir, f'{n}.png'), 'rb').read()).decode() for n in anims}
+    line = 'const sheets = ' + json.dumps(data) + ';'
     # quita cualquier versión anterior (una o varias líneas) y la vuelve a meter
     a = html.find('<script>') + len('<script>')
     b = html.index('const anims')
     html = html[:a] + '\n  ' + line + '\n  ' + html[b:]
     html = html.replace('url(${name}.png)', 'url(${sheets[name]})')
-    open(src, 'w', encoding='utf-8').write(html)
+    if slow != 1.0:
+        a = html.index('const anims')
+        b = html.index('};', a)
+        block = re.sub(r'(\w+): ([\d.]+)', lambda m: f'{m.group(1)}: {float(m.group(2)) * slow:g}', html[a:b])
+        html = html[:a] + block + html[b:]
+    if title_suffix:
+        html = html.replace(' — animaciones</title>', f' — animaciones{title_suffix}</title>')
+    open(os.path.join(outdir, 'preview.html'), 'w', encoding='utf-8').write(html)
 
 
 if __name__ == '__main__':
-    main()
+    import sys
+    main(sys.argv[1:])

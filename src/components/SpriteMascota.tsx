@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { Animated, Easing, Image, Platform, StyleSheet, View } from 'react-native';
-import type { Especie } from '../game/mascotas';
-import { FOTOGRAMAS, HOJAS, type EstadoSprite } from './hojasMascota';
+import type { Especie, Hechura } from '../game/mascotas';
+import { FOTOGRAMAS, HOJAS, VARIANTE, type EstadoSprite } from './hojasMascota';
 import { arrancarReloj, reloj } from './reloj';
 
 /**
@@ -24,6 +24,7 @@ import { arrancarReloj, reloj } from './reloj';
 
 export type Ritmo =
   | 'lento'
+  | 'pausado'
   | 'normal'
   | 'andar'
   | 'andarPesado'
@@ -37,10 +38,12 @@ export type Ritmo =
  * pide `timing`, pero la cuenta es `6000 / fps`: andar a ocho, correr a doce
  * y los pesados un punto por debajo, que una gordita no mueve las patas tan
  * deprisa. `normal` es la de estar a lo suyo —respirar, parpadear, poner
- * caras— y `lento` la de dormir.
+ * caras—, `pausado` la misma para las que no están en su peso, que les falta
+ * fuelle, y `lento` la de dormir.
  */
-const DURACION: Record<Ritmo, number> = {
+export const DURACION: Record<Ritmo, number> = {
   lento: 1800,
+  pausado: 1450,
   normal: 1000,
   andar: 750,
   andarPesado: 1000,
@@ -50,6 +53,7 @@ const DURACION: Record<Ritmo, number> = {
 
 const relojes: Record<Ritmo, Animated.Value> = {
   lento: new Animated.Value(0),
+  pausado: new Animated.Value(0),
   normal: new Animated.Value(0),
   andar: new Animated.Value(0),
   andarPesado: new Animated.Value(0),
@@ -145,8 +149,8 @@ type Props = {
   desfase?: number;
   /** Para mirar a la izquierda sin otra hoja. */
   espejo?: boolean;
-  /** Lo que se ensancha o se estrecha según el peso. */
-  anchura?: number;
+  /** Cómo está de carnes: elige el juego de hojas, flaco, obeso… */
+  hechura?: Hechura;
   /** Lo que crece con la etapa. */
   escala?: number;
   /** Se queda en el primer fotograma. Para fichas y listas. */
@@ -162,7 +166,7 @@ export function SpriteMascota({
   ritmo = 'normal',
   desfase = 0,
   espejo = false,
-  anchura = 1,
+  hechura = 'normal',
   escala = 1,
   quieta = false,
   opacidad = 1,
@@ -180,7 +184,7 @@ export function SpriteMascota({
     });
   }, [lado, ritmo, desfase, quieta]);
 
-  const hoja = HOJAS[especie][estado];
+  const hoja = HOJAS[especie][VARIANTE[hechura]][estado];
 
   return (
     <View
@@ -190,7 +194,7 @@ export function SpriteMascota({
           width: lado,
           height: lado,
           opacity: opacidad,
-          transform: [{ scale: escala }, { scaleX: espejo ? -anchura : anchura }],
+          transform: [{ scale: escala }, { scaleX: espejo ? -1 : 1 }],
         },
       ]}
       pointerEvents="none"

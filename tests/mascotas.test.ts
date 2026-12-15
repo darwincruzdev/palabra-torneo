@@ -4,7 +4,6 @@ import { AVATAR_POR_DEFECTO } from '../src/game/avatares';
 import {
   adoptar,
   ALIMENTOS,
-  anchuraPorPeso,
   animo,
   COMIDAS,
   COSTE_RACION,
@@ -17,6 +16,9 @@ import {
   cerrarDias,
   comidoEl,
   despensaDe,
+  donar,
+  hacerAjena,
+  comioEl,
   EMPACHO,
   estadoAhora,
   ganadoPorDia,
@@ -25,6 +27,7 @@ import {
   impedimento,
   type Mascota,
   PESO_NORMAL,
+  PESO_ENCLENQUE,
   PESO_FLACA,
   PESO_GORDITA,
   rachaAhora,
@@ -485,19 +488,10 @@ describe('cómo está de carnes', () => {
     assert.equal(hechuraDe(PESO_GORDITA), 'normal');
   });
 
-  it('se ensancha con el peso, sin pasarse', () => {
-    assert.ok(anchuraPorPeso(140) > anchuraPorPeso(100));
-    assert.ok(anchuraPorPeso(100) > anchuraPorPeso(60));
-    assert.equal(anchuraPorPeso(PESO_NORMAL), 1);
-    // Topada por los dos lados: ni un palo ni una pelota.
-    assert.ok(anchuraPorPeso(1000) <= 1.32);
-    assert.ok(anchuraPorPeso(-1000) >= 0.7);
-  });
-
-  it('la diferencia se nota a simple vista', () => {
-    const flaca = anchuraPorPeso(70);
-    const gorda = anchuraPorPeso(135);
-    assert.ok(gorda - flaca > 0.4, `sólo ${gorda - flaca} de diferencia`);
+  it('por debajo de flaca está enclenque', () => {
+    assert.equal(hechuraDe(PESO_ENCLENQUE - 1), 'enclenque');
+    assert.equal(hechuraDe(PESO_ENCLENQUE), 'flaca');
+    assert.equal(hechuraDe(55), 'enclenque');
   });
 });
 
@@ -680,5 +674,89 @@ describe('cada liga va por su cuenta', () => {
     const olvidada = tras(7, 0);
     assert.ok(cuidada.crecimiento > olvidada.crecimiento);
     assert.equal(olvidada.crecimiento, CACHORRO, 'la que no come no crece');
+  });
+});
+
+describe('cuidar la mascota de otro', () => {
+  const llena = () => con({ hambre: 30, medida: T0 });
+
+  it('come igual que si fuera de su dueño', () => {
+    const antes = llena();
+    const despues = hacerAjena(antes, 'alimentar', T0, HOY, 'lucia', { alimento: 'tarta' });
+    assert.ok(despues.hambre > antes.hambre);
+    assert.ok(despues.peso > antes.peso);
+  });
+
+  it('no le gasta la despensa a su dueño', () => {
+    const antes = llena();
+    const despues = hacerAjena(antes, 'alimentar', T0, HOY, 'lucia');
+    assert.equal(despues.gastado, antes.gastado);
+    assert.deepEqual(despues.comido, antes.comido);
+    const ganado = { [HOY]: 5 };
+    assert.equal(despensaDe(ganado, despues, HOY), despensaDe(ganado, antes, HOY));
+  });
+
+  it('pero cuenta para lo que ha comido hoy', () => {
+    const despues = hacerAjena(llena(), 'alimentar', T0, HOY, 'lucia');
+    assert.equal(comioEl(despues, HOY), 1);
+  });
+
+  it('cebarla entre todos la engorda al cerrar el día', () => {
+    const regalada = con({
+      desde: '2026-08-01',
+      cerrado: '2026-08-13',
+      regalado: { [AYER]: 7 },
+    });
+    const cerrada = cerrarDias(regalada, HOY);
+    assert.ok(cerrada.peso > regalada.peso, `se quedó en ${cerrada.peso}`);
+  });
+
+  it('no le toca la racha ni el día a su dueño', () => {
+    const antes = con({ racha: 9, ultimoDia: AYER, hambre: 30 });
+    const despues = hacerAjena(antes, 'jugar', T0, HOY, 'lucia', { cobros: 3 });
+    assert.equal(despues.racha, 9);
+    assert.equal(despues.ultimoDia, AYER);
+  });
+
+  it('queda apuntado quién ha sido', () => {
+    const despues = hacerAjena(llena(), 'acariciar', T0, HOY, 'lucia', { mimo: 4 });
+    assert.deepEqual(despues.visita, { quien: 'lucia', que: 'acariciar', cuando: T0, dia: HOY });
+  });
+
+  it('jugar con la de otro no le baja ninguna barra', () => {
+    const antes = con({ hambre: 30, limpieza: 40, felicidad: 20, medida: T0 });
+    const despues = hacerAjena(antes, 'jugar', T0, HOY, 'lucia', { cobros: 9 });
+    assert.equal(despues.hambre, 30);
+    assert.equal(despues.limpieza, 40);
+    assert.ok(despues.felicidad > 20);
+  });
+
+  it('mimarla de más tampoco la entristece', () => {
+    const antes = con({ felicidad: 50, medida: T0 });
+    const despues = hacerAjena(antes, 'acariciar', T0, HOY, 'lucia', { mimo: 120 });
+    assert.ok(despues.felicidad >= 50, `se quedó en ${despues.felicidad}`);
+  });
+
+  it('lo que no sea comer deja el hambre como la deja el reloj', () => {
+    const antes = con({ hambre: 60, medida: T0 });
+    const ahora = T0 + 6 * 3600_000;
+    const despues = hacerAjena(antes, 'banar', ahora, HOY, 'lucia');
+    assert.equal(despues.hambre, estadoAhora(antes, ahora).hambre);
+    assert.equal(despues.regalado, antes.regalado);
+  });
+
+  it('llena la escupe y no cambia nada', () => {
+    const antes = con({ hambre: 100, medida: T0 });
+    assert.equal(hacerAjena(antes, 'alimentar', T0, HOY, 'lucia'), antes);
+  });
+
+  it('la comida sale de la despensa de quien la da', () => {
+    const mia = nueva();
+    const ganado = { [HOY]: 5 };
+    const tras = donar(mia, HOY, 2);
+    assert.equal(despensaDe(ganado, tras, HOY), despensaDe(ganado, mia, HOY) - 2);
+    assert.equal(tras.gastado, mia.gastado + 2);
+    // Y a la suya no le cuenta como comido.
+    assert.equal(comioEl(tras, HOY), comioEl(mia, HOY));
   });
 });

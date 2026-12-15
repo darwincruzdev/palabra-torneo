@@ -101,7 +101,10 @@ import {
   type Accion,
   type Especie,
   type Mascota,
+  costeDe,
+  donar,
   hacer,
+  hacerAjena,
   impedimento,
   type Detalle,
 } from '../game/mascotas';
@@ -209,6 +212,16 @@ type Estado = {
   adoptarMascota: (torneoId: string, especie: Especie, nombre: string) => Promise<void>;
   /** Hacerle algo. Devuelve por qué no se ha podido, o null si se hizo. */
   cuidar: (torneoId: string, accion: Accion, detalle?: Detalle) => Promise<string | null>;
+  /**
+   * Hacerle algo a la mascota de otro de la liga. La comida sale de mi
+   * despensa. Devuelve por qué no se ha podido, o null si se hizo.
+   */
+  cuidarAjena: (
+    torneoId: string,
+    duenyo: string,
+    accion: Accion,
+    detalle?: Detalle
+  ) => Promise<string | null>;
   logrosNuevosDe: (torneoId: string) => Logro[];
   /** Los míticos que han conseguido otros y aún no ha visto. */
   miticosNuevosDe: (torneoId: string) => AvisoMitico[];
@@ -1224,6 +1237,44 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, mascotas, comidaDe, hoy]
   );
+  const cuidarAjena = useCallback(
+    async (torneoId: string, duenyo: string, accion: Accion, detalle: Detalle = {}) => {
+      if (!uid) return 'No has entrado.';
+      if (duenyo === uid) return cuidar(torneoId, accion, detalle);
+      const crudo = mascotas[torneoId]?.[duenyo];
+      if (!crudo) return 'Esa mascota ya no está.';
+      const coste = costeDe(accion, detalle);
+      const mia = mascotas[torneoId]?.[uid];
+      // La comida sale de tu despensa, y la despensa va con tu mascota.
+      if (coste > 0 && !mia) return 'Adopta una para tener comida que dar.';
+      const motivo = impedimento(accion, comidaDe(torneoId), detalle);
+      if (motivo) return motivo;
+
+      // Tal cual está guardada, sin ponerla al día: eso es cosa de su dueño, y
+      // la regla sólo deja a una visita tocar las barras.
+      const suya = crudo;
+      const despues = hacerAjena(suya, accion, Date.now(), hoy, uid, detalle);
+      // Llena: la escupe, no come ni te cuesta nada.
+      if (despues === suya) return null;
+      const miaDespues = coste > 0 && mia ? donar(alDia(mia, hoy), hoy, coste) : null;
+
+      setMascotas((previo) => ({
+        ...previo,
+        [torneoId]: {
+          ...(previo[torneoId] ?? {}),
+          [duenyo]: despues,
+          ...(miaDespues ? { [uid]: miaDespues } : {}),
+        },
+      }));
+      if (datos.hayFirebase) {
+        await datos
+          .guardarCuidadoAjeno(torneoId, duenyo, despues, uid, miaDespues)
+          .catch(() => {});
+      }
+      return null;
+    },
+    [uid, mascotas, comidaDe, hoy, cuidar]
+  );
   const logrosNuevosDe = useCallback(
     (torneoId: string) => {
       const medido = uid ? logrosPorLiga[torneoId]?.porJugador.get(uid) : null;
@@ -1321,6 +1372,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     comidaDe,
     adoptarMascota,
     cuidar,
+    cuidarAjena,
     logrosNuevosDe,    miticosNuevosDe,
     marcarLogrosAvisados,
     marcarMiticosAvisados,

@@ -51,8 +51,10 @@ import {
   humorDe,
   PAUSA,
   pesosDe,
+  QUIETA_MS,
   SIESTA_MS,
   altoDelSalto,
+  descansoTrasAndar,
   jadeaTrasCorrer,
   leRugenLasTripas,
   meneoDe,
@@ -274,12 +276,17 @@ function pausaDe(v: Vivo): number {
 
 /* ------------------------------------------------------ qué sprite le toca */
 
-/** La cara que pone cuando no está haciendo nada en concreto. */
+/**
+ * La cara que pone cuando no está haciendo nada en concreto.
+ *
+ * Radiante también está de pie normal: antes ponía `happy`, que bota, y una
+ * mascota bien cuidada se pasaba el parque entero dando saltitos. Lo contenta
+ * que está ya se ve en el brillo y en que celebra más a menudo.
+ */
 function poseParada(humor: Humor): EstadoSprite {
   if (humor === 'enferma') return 'sick';
   if (humor === 'hambrienta') return 'hungry';
   if (humor === 'triste') return 'sad';
-  if (humor === 'radiante') return 'happy';
   return 'idle';
 }
 
@@ -352,6 +359,14 @@ function poseDe(v: Vivo, ahora: number): EstadoSprite {
 type Pinta = { uid: string; pose: EstadoSprite; burbuja: string | null };
 
 
+/** Cómo va de peso, para la ficha. En su peso no se dice nada. */
+const CARNES: Record<Hechura, string | null> = {
+  enclenque: 'En los huesos',
+  flaca: 'Flaca',
+  normal: null,
+  gordita: 'Gordita',
+};
+
 function comoEsta(estado: Estado): string {
   if (estado.enferma) return 'Enferma';
   if (estado.hambre < 25) return 'Hambrienta';
@@ -383,10 +398,13 @@ type BichoProps = {
  * van por el suyo, más lento, que es parte de que se les note el peso.
  */
 function ritmoDe(pose: EstadoSprite, hechura: Hechura, durmiendo: boolean): Ritmo {
-  const pesada = hechura === 'gordita';
+  // A la enclenque le pesan las patas por lo contrario que a la gordita.
+  const pesada = hechura === 'gordita' || hechura === 'enclenque';
   if (pose.startsWith('run')) return pesada ? 'correrPesado' : 'correr';
   if (pose.startsWith('walk')) return pesada ? 'andarPesado' : 'andar';
-  return durmiendo ? 'lento' : 'normal';
+  if (durmiendo) return 'lento';
+  // Fuera de su peso le falta fuelle hasta para respirar o poner caras.
+  return hechura === 'normal' ? 'normal' : 'pausado';
 }
 
 /**
@@ -452,7 +470,7 @@ const Bicho = memo(function Bicho({
       <Pressable
         onPress={onTocar}
         accessibilityRole="button"
-        accessibilityLabel={`${vivo.mascota.nombre}, de ${duenyo}`}
+        accessibilityLabel={`${vivo.mascota.nombre}, ${esMia ? 'la tuya' : `de ${duenyo}`}`}
         style={estilos.toque}
       >
         <View style={estilos.sombra} />
@@ -463,8 +481,9 @@ const Bicho = memo(function Bicho({
             transform: [{ translateY: vivo.salto }, { translateX: vivo.temblor }],
           }}
         >
-          <Texto style={estilos.duenyo} numberOfLines={1}>
-            {lleveCorona ? `👑 ${duenyo}` : duenyo}
+          {/* El cartel es de ella; de quién es lo dice su ficha. */}
+          <Texto style={estilos.etiqueta} numberOfLines={1}>
+            {lleveCorona ? `👑 ${vivo.mascota.nombre}` : vivo.mascota.nombre}
           </Texto>
           <VistaMascota
             mascota={vivo.mascota}
@@ -492,7 +511,7 @@ const Bicho = memo(function Bicho({
 /* ------------------------------------------------------------- la pantalla */
 
 export function PantallaParque({ torneoId, volver, cambiarDeLiga, irAMiMascota }: Props) {
-  const { torneos, mascotasDe, uid, jornadas, cuidar, comidaDe } = useApp();
+  const { torneos, mascotasDe, uid, jornadas, cuidarAjena, comidaDe } = useApp();
   const insets = useSafeAreaInsets();
   const ventana = useWindowDimensions();
   const torneo = torneos.find((t) => t.id === torneoId) ?? null;
@@ -541,7 +560,16 @@ export function PantallaParque({ torneoId, volver, cambiarDeLiga, irAMiMascota }
   const mundo = useRef<Map<string, Vivo>>(new Map()).current;
   const dadoDelParque = useRef(dadoDe(`parque:${torneoId}`)).current;
   const latirRef = useRef<() => void>(() => {});
-  const [cuidando, setCuidando] = useState(false);
+  /**
+   * A quién estás cuidando: la tuya o la de otro, o null si a ninguna.
+   *
+   * La de otro se cuida igual que la tuya —de comer, la pelota, la esponja,
+   * los mimos—; la diferencia es de quién sale la comida, y eso lo resuelve
+   * `cuidarAjena`. Así se puede cebar a la de un rival o echarle una mano a la
+   * que pasa hambre.
+   */
+  const [cuidandoA, setCuidandoA] = useState<string | null>(null);
+  const cuidando = cuidandoA !== null;
   const [manchasVivas, setManchasVivas] = useState<number[] | null>(null);
   const [pintas, setPintas] = useState<Pinta[]>([]);
   const [orden, setOrden] = useState<string[]>([]);
@@ -667,10 +695,14 @@ export function PantallaParque({ torneoId, volver, cambiarDeLiga, irAMiMascota }
           velocidadDe(v.especie, v.hechura) * (corriendo ? CORRIENDO : 1),
           ahora
         );
-        // Una gordita, después de la carrera, se sienta a resoplar. El jadeo
-        // va dentro de la misma acción: mientras dura sigue siendo "correr",
-        // pero ya ha llegado, así que se la pinta parada.
-        const jadeo = corriendo ? jadeaTrasCorrer(v.hechura) : 0;
+        // Una gordita, después de la carrera, se sienta a resoplar; y si el
+        // paseo ha sido largo, la gordita y la enclenque se paran a coger
+        // aire. Va dentro de la misma acción: mientras dura sigue siendo
+        // "correr" o "deambular", pero ya ha llegado, así que se la pinta
+        // parada.
+        const jadeo = corriendo
+          ? jadeaTrasCorrer(v.hechura)
+          : descansoTrasAndar(v.hechura, ms);
         v.finAccion = ahora + ms + jadeo;
         if (jadeo > 0) {
           v.burbuja = '💨';
@@ -687,8 +719,10 @@ export function PantallaParque({ torneoId, volver, cambiarDeLiga, irAMiMascota }
         v.finAccion = ahora + 580;
       } else {
         // Quieta, olisquear, jugar, rascarse, celebrar: se queda y lo hace.
+        // Estar quieta dura más: es el rato de pie sin hacer nada.
         plantar(v, ahora);
-        v.finAccion = ahora + entre(v.dado, 1200, 3200);
+        const [desde, hasta] = accion === 'quieta' ? QUIETA_MS : [1200, 3200];
+        v.finAccion = ahora + entre(v.dado, desde, hasta);
 
         // Y si está en los huesos y con el estómago vacío, le suenan.
         if (
@@ -951,8 +985,8 @@ export function PantallaParque({ torneoId, volver, cambiarDeLiga, irAMiMascota }
    * disposición. Las demás siguen a lo suyo, que es lo que hace que esto no
    * parezca una pantalla aparte.
    */
-  const ponerseACuidarla = useCallback(() => {
-    const v = uid ? mundo.get(uid) : null;
+  const ponerseACuidarla = useCallback((suUid: string) => {
+    const v = mundo.get(suUid);
     if (!v) return;
     const ahora = Date.now();
     soltar(v, ahora);
@@ -963,12 +997,23 @@ export function PantallaParque({ torneoId, volver, cambiarDeLiga, irAMiMascota }
     v.burbuja = null;
     v.finAccion = Infinity;
     v.finPausa = Infinity;
-    setCuidando(true);
+    // Sólo a una a la vez: si ya cuidabas a otra, se la suelta.
+    setCuidandoA((antes) => {
+      const otra = antes && antes !== suUid ? mundo.get(antes) : null;
+      if (otra) {
+        otra.que = 'quieta';
+        otra.poseFija = null;
+        otra.finAccion = ahora + 500;
+        otra.finPausa = ahora + 700;
+      }
+      return suUid;
+    });
+    setManchasVivas(null);
     latirRef.current();
-  }, [uid, mundo, soltar]);
+  }, [mundo, soltar]);
 
   const dejarDeCuidarla = useCallback(() => {
-    const v = uid ? mundo.get(uid) : null;
+    const v = cuidandoA ? mundo.get(cuidandoA) : null;
     if (v) {
       const ahora = Date.now();
       v.que = 'quieta';
@@ -978,17 +1023,19 @@ export function PantallaParque({ torneoId, volver, cambiarDeLiga, irAMiMascota }
       v.finPausa = ahora + 700;
     }
     setManchasVivas(null);
-    setCuidando(false);
+    setCuidandoA(null);
     latirRef.current();
-  }, [uid, mundo]);
+  }, [cuidandoA, mundo]);
 
   /** Tocarla: la tuya se deja cuidar; las demás se saludan y enseñan su ficha. */
   const tocar = useCallback(
     (suUid: string) => {
       if (suUid === uid) {
-        ponerseACuidarla();
+        ponerseACuidarla(suUid);
         return;
       }
+      // La que ya estás cuidando no se saluda: se sigue cuidando.
+      if (suUid === cuidandoA) return;
       const v = mundo.get(suUid);
       if (v) {
         const ahora = Date.now();
@@ -1004,7 +1051,7 @@ export function PantallaParque({ torneoId, volver, cambiarDeLiga, irAMiMascota }
       }
       setMirando(suUid);
     },
-    [mundo, soltar, uid, ponerseACuidarla]
+    [mundo, soltar, uid, cuidandoA, ponerseACuidarla]
   );
 
   /*
@@ -1016,18 +1063,18 @@ export function PantallaParque({ torneoId, volver, cambiarDeLiga, irAMiMascota }
     medias cada vez que baja una barra. Por eso lo de dentro se lee con
     captadores desde una referencia que sí se actualiza en cada vuelta.
   */
-  const cuidarRef = useRef(cuidar);
-  cuidarRef.current = cuidar;
+  const cuidarRef = useRef(cuidarAjena);
+  cuidarRef.current = cuidarAjena;
   const alDia = useRef({ mascota: null as Mascota | null, comida: 0, suelo });
   alDia.current = {
-    mascota: uid ? bichos[uid] ?? null : null,
+    mascota: cuidandoA ? bichos[cuidandoA] ?? null : null,
     comida: comidaDe(torneoId),
     suelo,
   };
 
   const mando = useMemo<Mando | null>(() => {
-    if (!cuidando || !uid) return null;
-    const v = mundo.get(uid);
+    if (!cuidandoA) return null;
+    const v = mundo.get(cuidandoA);
     if (!v) return null;
     return {
       get mascota() {
@@ -1057,10 +1104,10 @@ export function PantallaParque({ torneoId, volver, cambiarDeLiga, irAMiMascota }
       sacudir: () => sacudirse(v),
       manchas: setManchasVivas,
       terminar: (accion, detalle) => {
-        void cuidarRef.current(torneoId, accion, detalle);
+        void cuidarRef.current(torneoId, cuidandoA, accion, detalle);
       },
     };
-  }, [cuidando, uid, mundo, torneoId]);
+  }, [cuidandoA, mundo, torneoId]);
 
   const porUid = useMemo(() => new Map(pintas.map((p) => [p.uid, p])), [pintas]);
   const elegida = mirando ? bichos[mirando] : null;
@@ -1132,7 +1179,7 @@ export function PantallaParque({ torneoId, volver, cambiarDeLiga, irAMiMascota }
               lleveCorona={suUid === lider}
               suelo={suelo}
               orden={i + 1}
-              manchasVivas={suUid === uid ? manchasVivas : null}
+              manchasVivas={suUid === cuidandoA ? manchasVivas : null}
               onTocar={() => tocar(suUid)}
             />
           );
@@ -1153,14 +1200,24 @@ export function PantallaParque({ torneoId, volver, cambiarDeLiga, irAMiMascota }
           <Boton titulo="Adoptar una mascota" onPress={irAMiMascota} />
         ) : (
           <Sutil>
-            {cuidando
-              ? 'Elige una herramienta y úsala sobre ella.'
-              : 'Toca la tuya para cuidarla, o cualquier otra para saludarla.'}
+            {cuidandoA && cuidandoA !== uid
+              ? `Cuidando a ${bichos[cuidandoA]?.nombre ?? 'la de otro'}. Lo que le des sale de tu despensa: te quedan ${comidaDe(torneoId)}.`
+              : cuidando
+                ? 'Elige una herramienta y úsala sobre ella.'
+                : 'Toca la tuya para cuidarla, o cualquier otra para saludarla.'}
           </Sutil>
         )}
       </View>
 
-      <Hoja visible={Boolean(elegida)} cerrar={() => setMirando(null)} titulo={elegida?.nombre}>
+      <Hoja
+        visible={Boolean(elegida)}
+        cerrar={() => setMirando(null)}
+        titulo={
+          elegida && mirando
+            ? `${elegida.nombre} · ${mirando === uid ? 'la tuya' : `de ${nombreDe(mirando)}`}`
+            : undefined
+        }
+      >
         {elegida && mirando && (
           <View style={estilos.ficha}>
             <VistaMascota
@@ -1174,9 +1231,37 @@ export function PantallaParque({ torneoId, volver, cambiarDeLiga, irAMiMascota }
               <Texto style={estilos.fichaNombre}>{elegida.nombre}</Texto>
               <Sutil>De {mirando === uid ? 'ti' : nombreDe(mirando)}</Sutil>
               <Texto style={estilos.fichaLinea}>
-                {tallaDe(tamanoDe(elegida))} · {comoEsta(estadoAhora(elegida, Date.now()))}
+                {[
+                  tallaDe(tamanoDe(elegida)),
+                  CARNES[hechuraDe(estadoAhora(elegida, Date.now()).peso)],
+                  comoEsta(estadoAhora(elegida, Date.now())),
+                ]
+                  .filter(Boolean)
+                  .join(' · ')}
               </Texto>
             </View>
+          </View>
+        )}
+        {/*
+          La de otro también se puede cuidar: darle de comer de tu despensa
+          —para sacarla de un apuro o para cebarla a traición—, jugar con ella,
+          bañarla o mimarla.
+        */}
+        {elegida && mirando && mirando !== uid && (
+          <View style={estilos.fichaAcciones}>
+            <Boton
+              titulo={`Cuidar a ${elegida.nombre}`}
+              onPress={() => {
+                const suya = mirando;
+                setMirando(null);
+                ponerseACuidarla(suya);
+              }}
+            />
+            <Sutil>
+              {tengoMascota
+                ? `La comida que le des sale de tu despensa. Te quedan ${comidaDe(torneoId)}.`
+                : 'Para darle de comer necesitas tu propia mascota: la comida va con ella.'}
+            </Sutil>
           </View>
         )}
       </Hoja>
@@ -1302,7 +1387,7 @@ const estilos = StyleSheet.create({
     borderColor: colores.acento,
     opacity: 0.5,
   },
-  duenyo: {
+  etiqueta: {
     color: colores.texto,
     fontSize: escala.micro,
     fontFamily: fuentes.cuerpoFuerte,
@@ -1346,4 +1431,5 @@ const estilos = StyleSheet.create({
   fichaDatos: { flex: 1, gap: 2 },
   fichaNombre: { fontFamily: fuentes.titular, fontSize: escala.grande, color: colores.texto },
   fichaLinea: { color: colores.textoSuave },
+  fichaAcciones: { gap: espaciado.sm, marginTop: espaciado.md },
 });

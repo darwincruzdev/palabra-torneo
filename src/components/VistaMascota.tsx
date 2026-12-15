@@ -2,8 +2,8 @@ import { useMemo } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import {
-  anchuraPorPeso,
   animo,
+  hechuraDe,
   tamanoDe,
   reluce,
   suciedad,
@@ -18,7 +18,7 @@ import type { EstadoSprite } from './hojasMascota';
 /**
  * La mascota tal y como la ha dejado su dueño.
  *
- * Aquí no se decide nada: todo —el sprite, el tamaño, la anchura, el brillo y
+ * Aquí no se decide nada: todo —el sprite, el tamaño, las carnes, el brillo y
  * la mugre— sale de `mascotas.ts`. Esta pieza sólo lo pinta. Así la misma
  * mascota se ve igual en su pantalla, en el parque y en la tabla, y cambiar
  * cuándo se pone triste es tocar un sitio, no cuatro.
@@ -270,7 +270,7 @@ export function VistaMascota({
           ritmo={ritmo}
           desfase={desfase}
           espejo={espejo}
-          anchura={anchuraPorPeso(estado.peso)}
+          hechura={hechuraDe(estado.peso)}
           escala={escala}
           quieta={quieta}
         />

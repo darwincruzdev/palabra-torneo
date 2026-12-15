@@ -14,6 +14,7 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
   type Unsubscribe,
 } from 'firebase/firestore';
 import type {
@@ -711,6 +712,25 @@ export async function guardarMascota(
   mascota: Mascota
 ): Promise<void> {
   await setDoc(doc(baseDatos(), 'torneos', torneoId, 'mascotas', uid), mascota);
+}
+
+/**
+ * Cuidar la mascota de otro: la suya y, si le has dado de comer, la tuya.
+ *
+ * Van juntas en un lote porque una sin la otra es trampa o robo: su mascota
+ * comida sin que a ti te cueste, o tu comida gastada sin que ella coma.
+ */
+export async function guardarCuidadoAjeno(
+  torneoId: string,
+  duenyo: string,
+  suya: Mascota,
+  yo: string,
+  mia: Mascota | null
+): Promise<void> {
+  const lote = writeBatch(baseDatos());
+  lote.set(doc(baseDatos(), 'torneos', torneoId, 'mascotas', duenyo), suya);
+  if (mia) lote.set(doc(baseDatos(), 'torneos', torneoId, 'mascotas', yo), mia);
+  await lote.commit();
 }
 
 export async function borrarMascota(torneoId: string, uid: string): Promise<void> {

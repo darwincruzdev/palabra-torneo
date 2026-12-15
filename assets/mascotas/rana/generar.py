@@ -88,9 +88,9 @@ def draw_fly(cv, Q, cx, cy):
 # ---------------------------------------------------------------- de frente
 def render(p, with_fx=True):
     cv = np.zeros((G, G, 4), np.uint8)
-    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(p['sx'], p['sy'], PIV) @ S(BASE, BASE, PIV)
+    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(p['sx'], p['sy'], PIV) @ S(BASE * g.CHAR_SCALE, BASE * g.CHAR_SCALE, PIV)
     Mh = Mg @ T(p['hdx'], p['hdy']) @ R(p['hrot'], NECK)
-    Qg, Qh = coords(Mg), coords(Mh)
+    Qg, Qh = coords(g.body_M(Mg)), coords(Mh)
     if with_fx:
         for fx in p['fx']:
             if fx[0] == 'confetti':
@@ -102,6 +102,7 @@ def render(p, with_fx=True):
     belly = ell(32, 48.5, 10, 9.6)
     inside(cv, Qg, body, belly, CREAM)
     inside(cv, Qg, body, lambda qx, qy: belly(qx, qy) & ~belly(qx + 1.0, qy + 1.4), CREAM_SH)
+    g.ribs(cv, Qg, body & belly(*Qg), CREAM_SH)
 
     def arms():
         for sh, hd in (((21.5, 41.5), p['lh']), ((42.5, 41.5), p['rh'])):
@@ -124,7 +125,7 @@ def render(p, with_fx=True):
         ax, ay = fwd(Mh, (bx, 12.5))
         glyph(cv, rows, ax + p['look'], ay, k, mirror=(side == 1 and mir))
         if p['brows']:
-            ax, ay = fwd(Mh, (bx - 0.5 if side == 0 else bx + 0.5, 3.5))
+            ax, ay = fwd(Mh, (bx + 3 if side == 0 else bx - 3, 21.0))  # bajo los ojos, como en la referencia
             glyph(cv, g.BROWS[p['brows']], ax, ay, k, mirror=(side == 1))
     ax, ay = fwd(Mh, (32, 24.5))
     glyph(cv, g.MOUTHS[p['mouth']], ax, ay, k, valign='t')
@@ -154,9 +155,9 @@ g.SIDE_MOUTHS = {
 
 def render_side(p):
     cv = np.zeros((G, G, 4), np.uint8)
-    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(BASE, BASE, PIV)
+    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(BASE * g.CHAR_SCALE, BASE * g.CHAR_SCALE, PIV)
     Mh = Mg @ T(0, p['hdy']) @ R(p['hrot'], NECK)
-    Qg, Qh = coords(Mg), coords(Mh)
+    Qg, Qh = coords(g.body_M(Mg)), coords(Mh)
     (nfx, nfl), (ffx, ffl) = p['nf'], p['ff']
 
     part(cv, Qg, cap(29, 42.5, *p['fh'], 3.3), SKIN_FAR)
@@ -202,4 +203,5 @@ if __name__ == '__main__':
         shutil.copy(os.path.join(AQUI, '..', 'panda', 'preview.html'), plantilla)
         html = open(plantilla, encoding='utf-8').read().replace('Panda — animaciones', 'Rana — animaciones')
         open(plantilla, 'w', encoding='utf-8').write(html)
-    g.main()
+    import sys
+    g.main(sys.argv[1:])

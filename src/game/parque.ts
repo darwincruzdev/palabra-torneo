@@ -90,9 +90,15 @@ export const ACCIONES: readonly Accion[] = [
   'celebrar',
 ];
 
-/** Lo que haría una mascota sin nada que la condicione. */
+/**
+ * Lo que haría una mascota sin nada que la condicione.
+ *
+ * Estar quieta pesa tanto como pasear a propósito. Con menos, el parque era un
+ * no parar —saltos, carreras, caras— y un bicho de verdad pasa mucho rato de
+ * pie sin hacer nada. Con bastante más, parecían pasmadas.
+ */
 const BASE: Record<Accion, number> = {
-  quieta: 14,
+  quieta: 30,
   deambular: 34,
   olisquear: 10,
   saltar: 6,
@@ -125,13 +131,35 @@ const POR_HUMOR: Record<Humor, Partial<Record<Accion, number>>> = {
 /**
  * Y lo que cambian las carnes.
  *
- * Las dos puntas se mueven menos que una mascota en su peso, pero por motivos
+ * Las puntas se mueven menos que una mascota en su peso, pero por motivos
  * distintos: la flaca no tiene fuerza y la gordita no tiene ganas. Por eso la
- * flaca husmea mucho —busca comida— y la gordita se sienta.
+ * flaca husmea mucho —busca comida— y la gordita se sienta y da cabezadas.
+ *
+ * La enclenque es la flaca llevada al límite: no le queda para correr ni para
+ * saltar, apenas juega, se pasa el rato buscando algo que comer y, cuando no,
+ * descansa. Que se vea apagada es el aviso de que hay que darle de comer.
  */
 const POR_HECHURA: Record<Hechura, Partial<Record<Accion, number>>> = {
-  flaca: { correr: 0.5, saltar: 0.6, olisquear: 2, quieta: 1.35, jugar: 0.7 },
-  gordita: { correr: 0.4, saltar: 0.45, deambular: 0.85, quieta: 1.7, jugar: 0.8 },
+  enclenque: {
+    correr: 0,
+    saltar: 0.12,
+    celebrar: 0.2,
+    jugar: 0.3,
+    deambular: 0.55,
+    olisquear: 2.6,
+    quieta: 1.5,
+    siesta: 2.2,
+  },
+  flaca: { correr: 0.5, saltar: 0.6, olisquear: 2, quieta: 1.35, jugar: 0.7, siesta: 1.3 },
+  gordita: {
+    correr: 0.3,
+    saltar: 0.35,
+    deambular: 0.8,
+    quieta: 1.6,
+    jugar: 0.7,
+    celebrar: 0.6,
+    siesta: 1.8,
+  },
   normal: {},
 };
 
@@ -262,6 +290,7 @@ export const CORRIENDO = 2.8;
  * que mirarle la silueta.
  */
 export const POR_CARNES: Record<Hechura, number> = {
+  enclenque: 0.5,
   flaca: 0.72,
   normal: 1,
   gordita: 0.66,
@@ -287,14 +316,16 @@ export function velocidadTrasLaPelota(especie: Especie, hechura: Hechura): numbe
 
 /** Cómo se contonea al andar. */
 export function meneoDe(hechura: Hechura): 'ninguno' | 'tambaleo' | 'pato' {
-  if (hechura === 'flaca') return 'tambaleo';
+  if (hechura === 'flaca' || hechura === 'enclenque') return 'tambaleo';
   if (hechura === 'gordita') return 'pato';
   return 'ninguno';
 }
 
-/** Lo alto que salta: la gordita, poco. */
+/** Lo alto que salta: la gordita y la enclenque, poco. */
 export function altoDelSalto(hechura: Hechura): number {
-  return hechura === 'gordita' ? 7 : hechura === 'flaca' ? 14 : 17;
+  if (hechura === 'gordita') return 7;
+  if (hechura === 'enclenque') return 6;
+  return hechura === 'flaca' ? 14 : 17;
 }
 
 /** Lo que se queda resoplando después de una carrera. 0 si no le hace falta. */
@@ -302,6 +333,20 @@ export const JADEO_MS = 2400;
 
 export function jadeaTrasCorrer(hechura: Hechura): number {
   return hechura === 'gordita' ? JADEO_MS : 0;
+}
+
+/**
+ * Lo que descansa al llegar después de un paseo largo. 0 si no le hace falta.
+ *
+ * A una mascota en su peso o flaca un paseo no le cuesta. A la gordita la
+ * cansa el lastre y a la enclenque la falta de fuerzas: las dos se paran a
+ * coger aire en cuanto el paseo pasa de unos pasos.
+ */
+export function descansoTrasAndar(hechura: Hechura, msAndando: number): number {
+  if (msAndando < 2500) return 0;
+  if (hechura === 'gordita') return 1600;
+  if (hechura === 'enclenque') return 2000;
+  return 0;
 }
 
 /**
@@ -315,6 +360,8 @@ export function leRugenLasTripas(
   hambre: number,
   dado: () => number
 ): boolean {
+  // La enclenque tiene hambre atrasada: le suenan aunque haya comido algo.
+  if (hechura === 'enclenque') return hambre <= 80 && dado() < 0.5;
   if (hechura !== 'flaca') return false;
   if (hambre > 55) return false;
   return dado() < 0.3;
@@ -333,13 +380,25 @@ export const TRAMO: Record<Estilo, [number, number]> = {
   acecho: [50, 150],
 };
 
+/**
+ * Lo que se queda de pie entre una cosa y la siguiente.
+ *
+ * Es el rato de no hacer nada, y tiene que notarse: con medio segundo parecía
+ * que encadenaban una cosa con otra sin respirar.
+ */
 export const PAUSA: Record<Estilo, [number, number]> = {
-  normal: [400, 1700],
-  brincos: [250, 900],
-  tirones: [180, 650],
-  torpe: [900, 2800],
-  acecho: [700, 2400],
+  normal: [900, 2600],
+  brincos: [600, 1700],
+  tirones: [450, 1300],
+  torpe: [1500, 3800],
+  acecho: [1200, 3400],
 };
+
+/**
+ * Lo que dura un "quieta" elegido a propósito: más que una pausa, para que se
+ * le vea de pie a lo suyo, respirando, unos segundos seguidos.
+ */
+export const QUIETA_MS: [number, number] = [2800, 6500];
 
 /* ----------------------------------------------------------- moverse en 2D */
 
@@ -601,8 +660,12 @@ export function burbujaDe(
   if (accion === 'enfadarse') return '💢';
   if (accion === 'jugar') return '🎾';
 
-  // Una flaca piensa en comer mucho más a menudo que las demás.
+  // Una flaca piensa en comer mucho más a menudo que las demás, y una
+  // enclenque casi no piensa en otra cosa.
+  if (hechura === 'enclenque' && dado() < 0.55) return '🍎';
   if (hechura === 'flaca' && dado() < 0.4) return '🍎';
+  // La gordita, en dulces: de hambre no es.
+  if (hechura === 'gordita' && dado() < 0.15) return '🍰';
 
   // Lo demás, sólo a ratos.
   if (dado() > 0.22) return null;

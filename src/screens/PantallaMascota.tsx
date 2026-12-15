@@ -6,6 +6,7 @@ import { Texto } from '../components/Texto';
 import { Boton, Rotulo, Sutil, Tarjeta } from '../components/ui';
 import { VistaMascota } from '../components/VistaMascota';
 import { SpriteMascota } from '../components/SpriteMascota';
+import { CasaMascota } from '../components/CasaMascota';
 import { useApp } from '../estado/AppContext';
 import { colorDeTorneo } from '../game/emblema';
 import { fechaJuego } from '../game/fecha';
@@ -14,12 +15,13 @@ import {
   ESPECIES,
   NECESIDAD_DIARIA,
   TOPE_DESPENSA,
-  comidoEl,
+  comioEl,
   tallaDe,
   tamanoDe,
   LARGO_NOMBRE,
   PESO_NORMAL,
   type Especie,
+  type Visita as DatosVisita,
   type Estado,
   estadoAhora,
   hechuraDe,
@@ -43,13 +45,44 @@ const NOMBRE_ESPECIE: Record<Especie, string> = {
   rana: 'Rana',
 };
 
+const QUE_LE_HIZO: Record<DatosVisita['que'], string> = {
+  alimentar: 'le ha dado de comer',
+  banar: 'la ha bañado',
+  jugar: 'ha jugado con ella',
+  acariciar: 'la ha mimado',
+};
+
+/** Hace cuánto, en palabras. */
+function haceCuanto(ms: number): string {
+  const min = Math.round(ms / 60_000);
+  if (min < 2) return 'ahora mismo';
+  if (min < 60) return `hace ${min} min`;
+  const horas = Math.round(min / 60);
+  return horas === 1 ? 'hace una hora' : `hace ${horas} h`;
+}
+
+/**
+ * Quién ha pasado por aquí. Sólo lo último, y sólo si es de hace poco: es
+ * para enterarse de que alguien te la ha cebado o la ha sacado de un apuro,
+ * no un historial.
+ */
+function Visita({ visita, quien }: { visita: DatosVisita; quien: string }) {
+  const hace = Date.now() - visita.cuando;
+  if (hace > 2 * 86_400_000) return null;
+  return (
+    <Sutil>
+      {quien} {QUE_LE_HIZO[visita.que]} {haceCuanto(hace)}
+    </Sutil>
+  );
+}
+
 /**
  * La ficha de tu mascota: cómo está y cómo va.
  *
- * Aquí **no se la cuida**. Esto es la hoja de datos —las barras, la racha, el
- * peso, lo que cuesta cada comida— y cuidarla se hace en el parque, donde se
- * le puede dar de comer a mano, frotarla con la esponja o tirarle la pelota.
- * Un botón que sube una barra no es cuidar a nadie.
+ * Las barras, la racha, el peso, lo que cuesta cada comida… y la mascota en
+ * su sitio, donde se la puede cuidar igual que en el parque: darle de comer a
+ * mano, frotarla con la esponja, tirarle la pelota o mimarla. Son los mismos
+ * cuidados, no botones que suben una barra.
  *
  * Las barras bajan solas, así que la pantalla se repinta cada veinte segundos
  * aunque nadie toque nada. No se guarda nada al repintar: lo guardado son los
@@ -68,6 +101,7 @@ export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
   }, [torneo, cargarResumenes]);
 
   const [, repintar] = useState(0);
+  const [cuidando, setCuidando] = useState(false);
   useEffect(() => {
     const t = setInterval(() => repintar((n) => n + 1), REFRESCO_MS);
     return () => clearInterval(t);
@@ -96,7 +130,8 @@ export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
   const estado = estadoAhora(mascota, Date.now());
   const comida = comidaDe(torneoId);
   const hoy = fechaJuego();
-  const comidoHoy = comidoEl(mascota, hoy);
+  // Cuenta también lo que le hayan dado otros: comido es comido.
+  const comidoHoy = comioEl(mascota, hoy);
   // Si hoy no hay jornada mía, hoy no ha entrado comida: es el enganche entre
   // jugar la palabra y tener algo que darle.
   const jugadaHoy = Boolean(jornadas[torneoId]?.find((d) => d.fecha === hoy)?.resultados?.[uid ?? '']);
@@ -105,6 +140,8 @@ export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
     <View style={[estilos.pantalla, { paddingTop: insets.top }]}>
       {cabecera}
       <ScrollView
+        // Mientras la cuidas, arrastrar es frotar o lanzar, no desplazar.
+        scrollEnabled={!cuidando}
         contentContainerStyle={[estilos.cuerpo, { paddingBottom: insets.bottom + espaciado.lg }]}
       >
         <Texto style={estilos.nombre}>{mascota.nombre}</Texto>
@@ -112,16 +149,22 @@ export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
           {NOMBRE_ESPECIE[mascota.especie]} · {tallaDe(tamanoDe(mascota))}
         </Sutil>
 
-        <Pressable
-          onPress={irAlParque}
-          accessibilityRole="button"
-          accessibilityLabel={`Cuidar a ${mascota.nombre} en el parque`}
-          style={estilos.escenario}
-        >
-          <VistaMascota mascota={mascota} estado={estado} lado={200} ritmo="lento" />
-        </Pressable>
+        <CasaMascota
+          torneoId={torneoId}
+          mascota={mascota}
+          estado={estado}
+          comida={comida}
+          cuidando={cuidando}
+          setCuidando={setCuidando}
+        />
 
         <Comentario estado={estado} nombre={mascota.nombre} />
+        {mascota.visita && (
+          <Visita
+            visita={mascota.visita}
+            quien={torneo?.perfiles?.[mascota.visita.quien]?.nombre ?? 'Alguien'}
+          />
+        )}
 
         <Tarjeta>
           <Barra nombre="Hambre" valor={estado.hambre} />
@@ -130,7 +173,20 @@ export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
           <Barra nombre="Salud" valor={estado.salud} />
         </Tarjeta>
 
-        <Boton titulo="Cuidarla en el parque" onPress={irAlParque} />
+        <View style={estilos.botones}>
+          <Boton
+            titulo={cuidando ? 'Ya está' : 'Cuidarla'}
+            variante={cuidando ? 'secundario' : 'principal'}
+            onPress={() => setCuidando(!cuidando)}
+            estilo={estilos.boton}
+          />
+          <Boton
+            titulo="Al parque"
+            variante="secundario"
+            onPress={irAlParque}
+            estilo={estilos.boton}
+          />
+        </View>
 
         <Tarjeta>
           <Fila

@@ -23,6 +23,7 @@ import {
   type Suelo,
   topeDormidas,
   altoDelSalto,
+  descansoTrasAndar,
   jadeaTrasCorrer,
   leRugenLasTripas,
   meneoDe,
@@ -531,7 +532,7 @@ describe('las carnes se notan al moverse', () => {
   it('nadie se queda clavado ni se sale de la pantalla yendo a por ella', () => {
     const todas = (['panda', 'hamster', 'conejo', 'gatito', 'rana'] as const).flatMap(
       (especie) =>
-        (['flaca', 'normal', 'gordita'] as const).map((h) =>
+        (['enclenque', 'flaca', 'normal', 'gordita'] as const).map((h) =>
           velocidadTrasLaPelota(especie, h)
         )
     );
@@ -581,5 +582,69 @@ describe('las carnes se notan al moverse', () => {
       return manzanas;
     };
     assert.ok(cuenta('flaca') > cuenta('normal') * 3, 'no se le nota el hambre');
+  });
+});
+
+describe('la enclenque y la gordita, según su salud', () => {
+  it('la enclenque no corre y casi no salta', () => {
+    const enclenque = pesosDe(circunstancias({ hechura: 'enclenque' }));
+    const flaca = pesosDe(circunstancias({ hechura: 'flaca' }));
+    assert.equal(enclenque.correr, 0);
+    assert.ok(enclenque.saltar < flaca.saltar);
+    assert.ok(enclenque.jugar < flaca.jugar);
+  });
+
+  it('la enclenque busca comida y descansa más que la flaca', () => {
+    const enclenque = pesosDe(circunstancias({ hechura: 'enclenque' }));
+    const flaca = pesosDe(circunstancias({ hechura: 'flaca' }));
+    assert.ok(enclenque.olisquear > flaca.olisquear);
+    assert.ok(enclenque.siesta > flaca.siesta);
+  });
+
+  it('la gordita duerme más que una en su peso', () => {
+    const gordita = pesosDe(circunstancias({ hechura: 'gordita' }));
+    assert.ok(gordita.siesta > pesosDe(circunstancias()).siesta);
+  });
+
+  it('la enclenque es la más lenta de todas', () => {
+    for (const h of ['flaca', 'normal', 'gordita'] as const) {
+      assert.ok(POR_CARNES.enclenque < POR_CARNES[h], h);
+    }
+  });
+
+  it('la gordita y la enclenque se paran a coger aire tras un paseo largo', () => {
+    assert.ok(descansoTrasAndar('gordita', 4000) > 0);
+    assert.ok(descansoTrasAndar('enclenque', 4000) > 0);
+    assert.equal(descansoTrasAndar('normal', 4000), 0);
+    assert.equal(descansoTrasAndar('flaca', 4000), 0);
+    // Unos pasos no cansan a nadie.
+    assert.equal(descansoTrasAndar('gordita', 1000), 0);
+  });
+
+  it('a la enclenque le suenan las tripas aunque haya comido algo', () => {
+    const siempre = () => 0;
+    assert.equal(leRugenLasTripas('enclenque', 70, siempre), true);
+    assert.equal(leRugenLasTripas('flaca', 70, siempre), false);
+  });
+
+  it('la enclenque se tambalea y salta poquísimo', () => {
+    assert.equal(meneoDe('enclenque'), 'tambaleo');
+    assert.ok(altoDelSalto('enclenque') < altoDelSalto('flaca'));
+  });
+});
+
+describe('ratos de pie sin hacer nada', () => {
+  it('quedarse quieta sale casi tanto como pasear', () => {
+    const p = pesosDe(circunstancias());
+    const total = ACCIONES.reduce((suma, a) => suma + p[a], 0);
+    const quieta = p.quieta / total;
+    assert.ok(quieta > 0.25, `sólo un ${Math.round(quieta * 100)} %`);
+    assert.ok(quieta < 0.5, `un ${Math.round(quieta * 100)} %: se quedan pasmadas`);
+  });
+
+  it('radiante no se pasa el día botando', () => {
+    const p = pesosDe(circunstancias({ humor: 'radiante' }));
+    const total = ACCIONES.reduce((suma, a) => suma + p[a], 0);
+    assert.ok(p.quieta / total > 0.15);
   });
 });
