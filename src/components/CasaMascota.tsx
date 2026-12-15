@@ -13,7 +13,8 @@ import { useRutina } from './useRutina';
 import { VistaMascota } from './VistaMascota';
 
 /**
- * Tu mascota en su pantalla, y cuidarla ahí mismo.
+ * Una mascota en su pantalla, y cuidarla ahí mismo: la tuya, o la de otro si
+ * vienes de visita (`duenyo`).
  *
  * Los cuidados son los del parque, tal cual: la comida a mano, la esponja, la
  * pelota y los mimos. Lo que cambia es el escenario —uno pequeño, sólo para
@@ -40,6 +41,13 @@ type Props = {
   comida: number;
   cuidando: boolean;
   setCuidando: (si: boolean) => void;
+  /**
+   * De quién es, si no es tuya. Entonces lo que le hagas va por
+   * `cuidarAjena`: la comida sale de tu despensa y queda firmado en su libro.
+   */
+  duenyo?: string | null;
+  /** Por qué no se le puede dar de comer, si no se puede. Ver `Mando`. */
+  sinDespensa?: string | null;
 };
 
 /** A qué paso pasa los fotogramas cada pose. */
@@ -49,8 +57,17 @@ function ritmoDe(pose: EstadoSprite, pesada: boolean, deRutina: Ritmo): Ritmo {
   return deRutina;
 }
 
-export function CasaMascota({ torneoId, mascota, estado, comida, cuidando, setCuidando }: Props) {
-  const { cuidar } = useApp();
+export function CasaMascota({
+  torneoId,
+  mascota,
+  estado,
+  comida,
+  cuidando,
+  setCuidando,
+  duenyo = null,
+  sinDespensa = null,
+}: Props) {
+  const { cuidar, cuidarAjena } = useApp();
   const [medidas, setMedidas] = useState({ ancho: 0, alto: ALTO });
   const [fija, setFija] = useState<EstadoSprite | null>(null);
   const [manchasVivas, setManchasVivas] = useState<number[] | null>(null);
@@ -151,10 +168,15 @@ export function CasaMascota({ torneoId, mascota, estado, comida, cuidando, setCu
     que cambia se lee de aquí. Si cambiara, los minijuegos guardarían a medias
     cada vez que baja una barra.
   */
-  const alDia = useRef({ mascota, estado, comida, suelo, tam });
-  alDia.current = { mascota, estado, comida, suelo, tam };
-  const cuidarRef = useRef(cuidar);
-  cuidarRef.current = cuidar;
+  const alDia = useRef({ mascota, estado, comida, suelo, tam, sinDespensa });
+  alDia.current = { mascota, estado, comida, suelo, tam, sinDespensa };
+  const hacerle: Mando['terminar'] = (accion, detalle) => {
+    void (duenyo
+      ? cuidarAjena(torneoId, duenyo, accion, detalle)
+      : cuidar(torneoId, accion, detalle));
+  };
+  const cuidarRef = useRef(hacerle);
+  cuidarRef.current = hacerle;
 
   const mando = useMemo<Mando | null>(() => {
     if (!cuidando) return null;
@@ -171,6 +193,9 @@ export function CasaMascota({ torneoId, mascota, estado, comida, cuidando, setCu
       get suelo() {
         return alDia.current.suelo;
       },
+      get sinDespensa() {
+        return alDia.current.sinDespensa;
+      },
       lado: LADO,
       donde,
       escala: () => alDia.current.tam,
@@ -179,10 +204,10 @@ export function CasaMascota({ torneoId, mascota, estado, comida, cuidando, setCu
       sacudir,
       manchas: setManchasVivas,
       terminar: (accion, detalle) => {
-        void cuidarRef.current(torneoId, accion, detalle);
+        cuidarRef.current(accion, detalle);
       },
     };
-  }, [cuidando, donde, poner, mover, sacudir, torneoId]);
+  }, [cuidando, donde, poner, mover, sacudir]);
 
   const empezar = useCallback(() => {
     if (cuidando) return;

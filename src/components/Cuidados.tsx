@@ -97,6 +97,12 @@ export type Mando = {
   manchas: (vivas: number[] | null) => void;
   /** Guarda lo que ha pasado. Una sola vez, al terminar. */
   terminar: (accion: Accion, detalle?: Detalle) => void;
+  /**
+   * Si no hay de dónde sacar comida —visitas a la de otro sin tener mascota
+   * propia, que es la que lleva la despensa—, por qué. La comida sale
+   * bloqueada y al tocarla se dice esto.
+   */
+  sinDespensa?: string | null;
 };
 
 /* --------------------------------------------------------------- chispas */
@@ -249,7 +255,14 @@ function BarraHerramientas({
           onPress={() => elegir(elegida === herramienta.cual ? null : herramienta.cual)}
           accessibilityRole="button"
           accessibilityLabel={herramienta.nombre}
-          style={[estilos.util, elegida === herramienta.cual && estilos.utilElegida]}
+          accessibilityState={{
+            disabled: herramienta.cual === 'comida' && Boolean(mando.sinDespensa),
+          }}
+          style={[
+            estilos.util,
+            elegida === herramienta.cual && estilos.utilElegida,
+            herramienta.cual === 'comida' && mando.sinDespensa ? estilos.utilBloqueada : null,
+          ]}
         >
           <Texto style={estilos.utilIcono}>{herramienta.icono}</Texto>
         </Pressable>
@@ -832,6 +845,18 @@ export function Cuidados({
 
   const decir = useCallback((que: string) => setAviso(que), []);
 
+  const elegir = useCallback(
+    (cual: Herramienta | null) => {
+      if (cual === 'comida' && mando.sinDespensa) {
+        negativa();
+        decir(mando.sinDespensa);
+        return;
+      }
+      setHerramienta(cual);
+    },
+    [mando, decir]
+  );
+
   return (
     <>
       {herramienta === 'comida' && (
@@ -850,7 +875,7 @@ export function Cuidados({
       <BarraHerramientas
         mando={mando}
         elegida={herramienta}
-        elegir={setHerramienta}
+        elegir={elegir}
         cerrar={cerrar}
         medidas={medidas}
       />
@@ -881,6 +906,7 @@ const estilos = StyleSheet.create({
     backgroundColor: colores.elevado,
   },
   utilElegida: { backgroundColor: colores.acento },
+  utilBloqueada: { opacity: 0.35 },
   utilIcono: { fontSize: 18 },
 
   racion: {

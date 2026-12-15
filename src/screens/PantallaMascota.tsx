@@ -21,15 +21,27 @@ import {
   LARGO_NOMBRE,
   PESO_NORMAL,
   type Especie,
-  type Visita as DatosVisita,
   type Estado,
   estadoAhora,
   hechuraDe,
 } from '../game/mascotas';
+import {
+  comidasDeHoy,
+  cuandoFue,
+  fraseDeVisita,
+  ultimasVisitas,
+  type VisitaGuardada,
+} from '../game/visitas';
 import { colores, espaciado, fuentes, radio, texto as escala } from '../tema';
 
 type Props = {
   torneoId: string;
+  /**
+   * De quién es la que se mira. Sin él, o si es el mío, es la mía; si es de
+   * otro, se abre de visita: se la puede cuidar, pero lo que es sólo de su
+   * dueño —el nombre, su despensa, su libro de visitas— no se toca ni se ve.
+   */
+  duenyo?: string;
   volver?: () => void;
   irAlParque: () => void;
 };
@@ -45,36 +57,8 @@ const NOMBRE_ESPECIE: Record<Especie, string> = {
   rana: 'Rana',
 };
 
-const QUE_LE_HIZO: Record<DatosVisita['que'], string> = {
-  alimentar: 'le ha dado de comer',
-  banar: 'la ha bañado',
-  jugar: 'ha jugado con ella',
-  acariciar: 'la ha mimado',
-};
-
-/** Hace cuánto, en palabras. */
-function haceCuanto(ms: number): string {
-  const min = Math.round(ms / 60_000);
-  if (min < 2) return 'ahora mismo';
-  if (min < 60) return `hace ${min} min`;
-  const horas = Math.round(min / 60);
-  return horas === 1 ? 'hace una hora' : `hace ${horas} h`;
-}
-
-/**
- * Quién ha pasado por aquí. Sólo lo último, y sólo si es de hace poco: es
- * para enterarse de que alguien te la ha cebado o la ha sacado de un apuro,
- * no un historial.
- */
-function Visita({ visita, quien }: { visita: DatosVisita; quien: string }) {
-  const hace = Date.now() - visita.cuando;
-  if (hace > 2 * 86_400_000) return null;
-  return (
-    <Sutil>
-      {quien} {QUE_LE_HIZO[visita.que]} {haceCuanto(hace)}
-    </Sutil>
-  );
-}
+const SIN_DESPENSA =
+  'Para darle de comer necesitas tu propia mascota en esta liga: la despensa va con ella.';
 
 /**
  * La ficha de tu mascota: cómo está y cómo va.
@@ -88,20 +72,35 @@ function Visita({ visita, quien }: { visita: DatosVisita; quien: string }) {
  * aunque nadie toque nada. No se guarda nada al repintar: lo guardado son los
  * números de la última acción, y lo que se enseña se calcula al vuelo.
  */
-export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
+export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props) {
   const {
     torneos,
     miMascota,
+    mascotasDe,
     comidaDe,
     adoptarMascota,
     renombrarMascota,
+    escucharVisitas,
     cargarResumenes,
     jornadas,
     uid,
   } = useApp();
   const insets = useSafeAreaInsets();
   const torneo = torneos.find((t) => t.id === torneoId) ?? null;
-  const mascota = miMascota(torneoId);
+  const deVisita = Boolean(duenyo && duenyo !== uid);
+  const mia = miMascota(torneoId);
+  // La de otro, tal cual está guardada, como en el parque: cerrarle los días
+  // es cosa de su dueño.
+  const mascota = deVisita ? (mascotasDe(torneoId)[duenyo!] ?? null) : mia;
+  const nombreDe = (quien: string) => torneo?.perfiles?.[quien]?.nombre ?? 'Alguien';
+
+  // Mi libro de visitas. El de otro no se lee: es suyo.
+  const [visitas, setVisitas] = useState<VisitaGuardada[]>([]);
+  const hayMascota = Boolean(mascota);
+  useEffect(() => {
+    if (deVisita || !hayMascota) return;
+    return escucharVisitas(torneoId, setVisitas);
+  }, [deVisita, hayMascota, torneoId, escucharVisitas]);
 
   // La comida sale de los puntos de todo el historial, que sólo llega con esto.
   useEffect(() => {
@@ -120,11 +119,23 @@ export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
     <CabeceraTorneo
       nombre={torneo?.nombre ?? 'Mi mascota'}
       torneoId={torneoId}
-      detalle="Mi mascota"
+      detalle={deVisita ? 'De visita' : 'Mi mascota'}
       volver={volver}
       color={colorDeTorneo(torneoId)}
     />
   );
+
+  if (!mascota && deVisita) {
+    return (
+      <View style={[estilos.pantalla, { paddingTop: insets.top }]}>
+        {cabecera}
+        <View style={estilos.cuerpo}>
+          <Sutil>Esa mascota ya no está en esta liga.</Sutil>
+          <Boton titulo="Al parque" variante="secundario" onPress={irAlParque} />
+        </View>
+      </View>
+    );
+  }
 
   if (!mascota) {
     return (
@@ -152,10 +163,16 @@ export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
         scrollEnabled={!cuidando}
         contentContainerStyle={[estilos.cuerpo, { paddingBottom: insets.bottom + espaciado.lg }]}
       >
-        <Nombre
-          nombre={mascota.nombre}
-          renombrar={(nuevo) => renombrarMascota(torneoId, nuevo)}
-        />
+        {deVisita ? (
+          <Texto style={estilos.nombre}>
+            {mascota.nombre} · de {nombreDe(duenyo!)}
+          </Texto>
+        ) : (
+          <Nombre
+            nombre={mascota.nombre}
+            renombrar={(nuevo) => renombrarMascota(torneoId, nuevo)}
+          />
+        )}
         <Sutil>
           {NOMBRE_ESPECIE[mascota.especie]} · {tallaDe(tamanoDe(mascota))}
         </Sutil>
@@ -167,15 +184,11 @@ export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
           comida={comida}
           cuidando={cuidando}
           setCuidando={setCuidando}
+          duenyo={deVisita ? duenyo : null}
+          sinDespensa={deVisita && !mia ? SIN_DESPENSA : null}
         />
 
         <Comentario estado={estado} nombre={mascota.nombre} />
-        {mascota.visita && (
-          <Visita
-            visita={mascota.visita}
-            quien={torneo?.perfiles?.[mascota.visita.quien]?.nombre ?? 'Alguien'}
-          />
-        )}
 
         <Tarjeta>
           <Barra nombre="Hambre" valor={estado.hambre} />
@@ -205,12 +218,30 @@ export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
             valor={`${comidoHoy}/${NECESIDAD_DIARIA}`}
             flojo={comidoHoy < NECESIDAD_DIARIA}
           />
-          <Fila etiqueta="Comida" valor={`${comida}`} />
+          {!deVisita && <Fila etiqueta="Comida" valor={`${comida}`} />}
           <Fila etiqueta="Tamaño" valor={tallaDe(tamanoDe(mascota))} />
           <Fila etiqueta="Peso" valor={comoVaDePeso(estado.peso)} />
         </Tarjeta>
 
-        {!jugadaHoy && (
+        {/*
+          De visita, lo que importa de la comida es la tuya: es la que gastas.
+        */}
+        {deVisita && (
+          <Tarjeta>
+            {mia ? (
+              <>
+                <Fila etiqueta="Tu comida en esta liga" valor={`${comida}`} flojo={comida === 0} />
+                <Sutil>Lo que le des a {mascota.nombre} sale de tu despensa.</Sutil>
+              </>
+            ) : (
+              <Sutil>{SIN_DESPENSA} Bañarla, jugar con ella y mimarla sí puedes.</Sutil>
+            )}
+          </Tarjeta>
+        )}
+
+        {!deVisita && <Visitas visitas={visitas} hoy={hoy} nombreDe={nombreDe} />}
+
+        {!deVisita && !jugadaHoy && (
           <Tarjeta>
             <Texto style={estilos.llamada}>
               Juega la palabra de hoy para conseguir comida.
@@ -218,25 +249,71 @@ export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
           </Tarjeta>
         )}
 
-        <Tarjeta>
-          <Rotulo>La despensa</Rotulo>
-          {(['manzana', 'galleta', 'tarta'] as const).map((cual) => (
-            <Fila
-              key={cual}
-              etiqueta={`${COMIDAS[cual].emoji}  ${COMIDAS[cual].nombre}`}
-              valor={`${COMIDAS[cual].coste} de comida`}
-            />
-          ))}
-        </Tarjeta>
+        {!deVisita && (
+          <Tarjeta>
+            <Rotulo>La despensa</Rotulo>
+            {(['manzana', 'galleta', 'tarta'] as const).map((cual) => (
+              <Fila
+                key={cual}
+                etiqueta={`${COMIDAS[cual].emoji}  ${COMIDAS[cual].nombre}`}
+                valor={`${COMIDAS[cual].coste} de comida`}
+              />
+            ))}
+          </Tarjeta>
+        )}
 
-        <Sutil>
-          Cada punto de la jornada es una comida, y necesita {NECESIDAD_DIARIA} al día para
-          estar sana y seguir creciendo. Se guardan hasta {TOPE_DESPENSA} de un día para
-          otro. Bañarla, jugar con ella y mimarla no cuestan nada, y todo se hace en el
-          parque.
-        </Sutil>
+        {!deVisita && (
+          <Sutil>
+            Cada punto de la jornada es una comida, y necesita {NECESIDAD_DIARIA} al día para
+            estar sana y seguir creciendo. Se guardan hasta {TOPE_DESPENSA} de un día para
+            otro. Bañarla, jugar con ella y mimarla no cuestan nada.
+          </Sutil>
+        )}
       </ScrollView>
     </View>
+  );
+}
+
+/**
+ * Quién ha venido a cuidarla, de lo más nuevo a lo más viejo, y quién le ha
+ * dado de comer hoy: para enterarse de que alguien te la está cebando, o de
+ * quién la sacó de un apuro.
+ */
+function Visitas({
+  visitas,
+  hoy,
+  nombreDe,
+}: {
+  visitas: VisitaGuardada[];
+  hoy: string;
+  nombreDe: (uid: string) => string;
+}) {
+  const ahora = Date.now();
+  const hoyComio = comidasDeHoy(visitas, hoy);
+  return (
+    <Tarjeta>
+      <Rotulo>Visitas</Rotulo>
+      {visitas.length === 0 ? (
+        <Sutil>Todavía no ha venido nadie a verla.</Sutil>
+      ) : (
+        <>
+          {hoyComio.length > 0 && (
+            <Texto style={estilos.resumen}>
+              Hoy le han dado de comer:{' '}
+              {hoyComio.map((c) => `${nombreDe(c.quien)} ${c.veces}`).join(', ')}
+            </Texto>
+          )}
+          {ultimasVisitas(visitas).map((v) => (
+            <View key={v.id} style={estilos.fila}>
+              <Texto style={estilos.visitaQue} numberOfLines={1}>
+                {fraseDeVisita(v, nombreDe(v.quien))}
+              </Texto>
+              <Texto style={estilos.visitaCuando}>{cuandoFue(v.cuando, ahora)}</Texto>
+            </View>
+          ))}
+        </>
+      )}
+    </Tarjeta>
   );
 }
 
@@ -471,6 +548,9 @@ const estilos = StyleSheet.create({
     textAlign: 'center',
   },
   filaValor: { color: colores.texto },
+  resumen: { color: colores.texto, paddingVertical: 4 },
+  visitaQue: { color: colores.texto, flex: 1 },
+  visitaCuando: { color: colores.textoSuave, marginLeft: espaciado.sm },
 
   corral: { flexDirection: 'row', flexWrap: 'wrap', gap: espaciado.sm, justifyContent: 'center' },
   jaula: {

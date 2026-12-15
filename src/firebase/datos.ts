@@ -7,14 +7,18 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
+  orderBy,
   query,
   runTransaction,
   serverTimestamp,
   setDoc,
+  startAfter,
   updateDoc,
   where,
   writeBatch,
+  type Timestamp,
   type Unsubscribe,
 } from 'firebase/firestore';
 import type {
@@ -31,6 +35,7 @@ import type {
 } from '../tipos';
 import { fechaJuego } from '../game/fecha';
 import type { Mascota } from '../game/mascotas';
+import { TOPE_VISITAS, type VisitaGuardada } from '../game/visitas';
 import { generarSemilla } from '../game/semilla';
 import { normalizarAvatar } from '../game/avatares';
 import { REGLAS_POR_DEFECTO } from '../game/reglas';
@@ -725,15 +730,81 @@ export async function guardarCuidadoAjeno(
   duenyo: string,
   suya: Mascota,
   yo: string,
-  mia: Mascota | null
+  mia: Mascota | null,
+  asiento: VisitaGuardada
 ): Promise<void> {
   const lote = writeBatch(baseDatos());
   lote.set(doc(baseDatos(), 'torneos', torneoId, 'mascotas', duenyo), suya);
   if (mia) lote.set(doc(baseDatos(), 'torneos', torneoId, 'mascotas', yo), mia);
+  // Y apuntado en su libro de visitas, en el mismo lote: la regla no deja
+  // cuidarla sin firmar. La hora la pone el servidor.
+  const { id, cuando: _, ...resto } = asiento;
+  lote.set(doc(baseDatos(), 'torneos', torneoId, 'mascotas', duenyo, 'visitas', id), {
+    ...resto,
+    cuando: serverTimestamp(),
+  });
+  await lote.commit();
+}
+
+function visitasDe(torneoId: string, duenyo: string) {
+  return collection(baseDatos(), 'torneos', torneoId, 'mascotas', duenyo, 'visitas');
+}
+
+/**
+ * El libro de visitas de mi mascota, en vivo y de la más nueva a la más vieja.
+ *
+ * Sólo lo puede leer su dueño. Al abrirlo se borran las que pasen del tope:
+ * quien visita no puede borrar nada, así que el que recorta es el dueño.
+ */
+export function observarVisitas(
+  torneoId: string,
+  duenyo: string,
+  callback: (visitas: VisitaGuardada[]) => void
+): Unsubscribe {
+  void recortarVisitas(torneoId, duenyo).catch(() => {});
+  return onSnapshot(
+    query(visitasDe(torneoId, duenyo), orderBy('cuando', 'desc'), limit(TOPE_VISITAS)),
+    (instantanea) => {
+      callback(
+        instantanea.docs.map((d) => {
+          const datos = d.data();
+          const cuando = datos.cuando as Timestamp | null;
+          // Recién escrita en este móvil aún no trae la hora del servidor.
+          return { ...datos, id: d.id, cuando: cuando?.toMillis() ?? Date.now() } as VisitaGuardada;
+        })
+      );
+    },
+    () => callback([])
+  );
+}
+
+async function recortarVisitas(torneoId: string, duenyo: string): Promise<void> {
+  const quedan = await getDocs(
+    query(visitasDe(torneoId, duenyo), orderBy('cuando', 'desc'), limit(TOPE_VISITAS))
+  );
+  if (quedan.size < TOPE_VISITAS) return;
+  const sobran = await getDocs(
+    query(
+      visitasDe(torneoId, duenyo),
+      orderBy('cuando', 'desc'),
+      startAfter(quedan.docs[quedan.docs.length - 1]),
+      limit(400)
+    )
+  );
+  if (sobran.empty) return;
+  const lote = writeBatch(baseDatos());
+  for (const d of sobran.docs) lote.delete(d.ref);
   await lote.commit();
 }
 
 export async function borrarMascota(torneoId: string, uid: string): Promise<void> {
+  // Su libro de visitas se va con ella: lleva los nombres de quien la cuidó.
+  const libro = await getDocs(query(visitasDe(torneoId, uid), limit(400))).catch(() => null);
+  if (libro && !libro.empty) {
+    const lote = writeBatch(baseDatos());
+    for (const d of libro.docs) lote.delete(d.ref);
+    await lote.commit().catch(() => {});
+  }
   await deleteDoc(doc(baseDatos(), 'torneos', torneoId, 'mascotas', uid));
 }
 

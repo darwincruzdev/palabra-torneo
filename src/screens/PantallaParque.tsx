@@ -80,6 +80,8 @@ type Props = {
    */
   cambiarDeLiga?: (id: string) => void;
   irAMiMascota: () => void;
+  /** La pantalla de la de otro, para cuidarla de visita. */
+  irAMascotaDe: (duenyo: string) => void;
 };
 
 /**
@@ -511,7 +513,13 @@ const Bicho = memo(function Bicho({
 
 /* ------------------------------------------------------------- la pantalla */
 
-export function PantallaParque({ torneoId, volver, cambiarDeLiga, irAMiMascota }: Props) {
+export function PantallaParque({
+  torneoId,
+  volver,
+  cambiarDeLiga,
+  irAMiMascota,
+  irAMascotaDe,
+}: Props) {
   const { torneos, mascotasDe, uid, jornadas, cuidarAjena, comidaDe } = useApp();
   const insets = useSafeAreaInsets();
   const ventana = useWindowDimensions();
@@ -1258,7 +1266,8 @@ export function PantallaParque({ torneoId, volver, cambiarDeLiga, irAMiMascota }
         {/*
           La de otro también se puede cuidar: darle de comer de tu despensa
           —para sacarla de un apuro o para cebarla a traición—, jugar con ella,
-          bañarla o mimarla.
+          bañarla o mimarla. Se hace en su pantalla, la misma que la de la tuya
+          pero de visita: ahí se ven sus barras y su peso con calma.
         */}
         {elegida && mirando && mirando !== uid && (
           <View style={estilos.fichaAcciones}>
@@ -1267,7 +1276,7 @@ export function PantallaParque({ torneoId, volver, cambiarDeLiga, irAMiMascota }
               onPress={() => {
                 const suya = mirando;
                 setMirando(null);
-                ponerseACuidarla(suya);
+                irAMascotaDe(suya);
               }}
             />
             <Sutil>

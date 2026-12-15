@@ -53,6 +53,8 @@ type Props = {
   volver?: () => void;
   irAAjustes: (torneoId: string) => void;
   irALogros: (torneoId: string) => void;
+  /** La pantalla de su mascota: la mía, o la de otro de visita. */
+  irAMascota: (duenyo: string) => void;
   /** Abre la hoja de invitar al entrar. Sólo capturas. */
   invitarInicial?: boolean;
   arsenalInicial?: boolean;
@@ -77,6 +79,7 @@ export function PantallaTabla({
   volver,
   irAAjustes,
   irALogros,
+  irAMascota,
   invitarInicial,
   arsenalInicial,
 }: Props) {
@@ -251,17 +254,32 @@ export function PantallaTabla({
                       <Texto style={estilos.nombre} numberOfLines={1}>
                         {fila.nombre}
                       </Texto>
+                      {/*
+                        Tocar el bicho lleva a su pantalla, a cuidarlo; tocar
+                        el resto de la fila, a su marca de arcade, como antes.
+                      */}
                       {bichos[fila.uid] && (
-                        <SpriteMascota
-                          especie={bichos[fila.uid].especie}
-                          hechura={hechuraDe(bichos[fila.uid].peso)}
-                          estado="idle"
-                          lado={22}
-                          ritmo="lento"
-                          // Cada una en un fotograma: veinte bichos idénticos
-                          // moviéndose a la vez parecen un error de pintado.
-                          desfase={(fila.uid.charCodeAt(0) % 11) / 11}
-                        />
+                        <Pressable
+                          onPress={() => irAMascota(fila.uid)}
+                          hitSlop={10}
+                          accessibilityRole="button"
+                          accessibilityLabel={
+                            fila.uid === uid
+                              ? `Tu mascota, ${bichos[fila.uid].nombre}`
+                              : `Visitar a ${bichos[fila.uid].nombre}, de ${fila.nombre}`
+                          }
+                        >
+                          <SpriteMascota
+                            especie={bichos[fila.uid].especie}
+                            hechura={hechuraDe(bichos[fila.uid].peso)}
+                            estado="idle"
+                            lado={22}
+                            ritmo="lento"
+                            // Cada una en un fotograma: veinte bichos idénticos
+                            // moviéndose a la vez parecen un error de pintado.
+                            desfase={(fila.uid.charCodeAt(0) % 11) / 11}
+                          />
+                        </Pressable>
                       )}
                       {/*
                         La pegatina que se ha puesto hoy, del tamaño de los

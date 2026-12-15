@@ -92,6 +92,7 @@ import { useSesionGoogle, type EstadoSesion } from '../firebase/sesion';
 import { FACTOR_LETRA_GRANDE, ProveedorEscala } from './escala';
 import * as datos from '../firebase/datos';
 import { construirMaqueta, MAQUETA_ACTIVA, UID_MAQUETA } from '../maqueta/datos';
+import { asientoDe, type VisitaGuardada } from '../game/visitas';
 import {
   adoptar,
   alDia,
@@ -212,6 +213,8 @@ type Estado = {
   comidaDe: (torneoId: string) => number;
   adoptarMascota: (torneoId: string, especie: Especie, nombre: string) => Promise<void>;
   renombrarMascota: (torneoId: string, nombre: string) => Promise<void>;
+  /** El libro de visitas de mi mascota en esa liga, en vivo. Devuelve cómo dejar de escuchar. */
+  escucharVisitas: (torneoId: string, callback: (visitas: VisitaGuardada[]) => void) => () => void;
   /** Hacerle algo. Devuelve por qué no se ha podido, o null si se hizo. */
   cuidar: (torneoId: string, accion: Accion, detalle?: Detalle) => Promise<string | null>;
   /**
@@ -313,6 +316,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const [jornadas, setJornadas] = useState<Record<string, DiaTorneo[]>>({});
   /** Las mascotas de cada liga, por uid. Se escuchan en vivo: el parque las saca juntas. */
   const [mascotas, setMascotas] = useState<Record<string, Record<string, Mascota>>>({});
+  const [visitasDeMaqueta, setVisitasDeMaqueta] = useState<Record<string, VisitaGuardada[]>>({});
   /**
    * La comida ganada en los meses ya cerrados de cada liga.
    *
@@ -441,6 +445,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     setTorneos(inventados.torneos);
     setJornadas(inventados.jornadas);
     setMascotas(inventados.mascotas);
+    setVisitasDeMaqueta(inventados.visitas);
     setResumenes(inventados.resumenes);
     /**
      * Los logros de la maqueta se miden de sus jornadas inventadas.
@@ -1210,6 +1215,25 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, hoy]
   );
+  const escucharVisitas = useCallback(
+    (torneoId: string, callback: (visitas: VisitaGuardada[]) => void) => {
+      if (!uid) {
+        callback([]);
+        return () => {};
+      }
+      // La maqueta no tiene servidor: su libro es inventado y no cambia.
+      if (MAQUETA_ACTIVA && !sesion.usuario) {
+        callback(visitasDeMaqueta[torneoId] ?? []);
+        return () => {};
+      }
+      if (!datos.hayFirebase) {
+        callback([]);
+        return () => {};
+      }
+      return datos.observarVisitas(torneoId, uid, callback);
+    },
+    [uid, sesion.usuario, visitasDeMaqueta]
+  );
   /** Cambiarle el nombre. Lo demás se queda como estaba. */
   const renombrarMascota = useCallback(
     async (torneoId: string, nombre: string) => {
@@ -1287,7 +1311,14 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       }));
       if (datos.hayFirebase) {
         await datos
-          .guardarCuidadoAjeno(torneoId, duenyo, despues, uid, miaDespues)
+          .guardarCuidadoAjeno(
+            torneoId,
+            duenyo,
+            despues,
+            uid,
+            miaDespues,
+            asientoDe(despues, detalle.alimento)
+          )
           .catch(() => {});
       }
       return null;
@@ -1391,6 +1422,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     comidaDe,
     adoptarMascota,
     renombrarMascota,
+    escucharVisitas,
     cuidar,
     cuidarAjena,
     logrosNuevosDe,    miticosNuevosDe,

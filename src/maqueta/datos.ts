@@ -3,6 +3,7 @@ import { sumarDias } from '../game/fecha';
 import { mesAnterior, mesDe, primerDiaDelMes } from '../game/temporada';
 import type { Avatar, DiaTorneo, RecordArcade, ResumenMes, ResultadoDia, Torneo } from '../tipos';
 import { cerrarDias, CACHORRO, type Mascota } from '../game/mascotas';
+import type { VisitaGuardada } from '../game/visitas';
 
 /** Encendida sólo al hacer capturas. Una build normal no la lleva. */
 export const MAQUETA_ACTIVA = process.env.EXPO_PUBLIC_MAQUETA === '1';
@@ -66,6 +67,8 @@ export function construirMaqueta(hoy: string): {
   jornadas: Record<string, DiaTorneo[]>;
   resumenes: Record<string, ResumenMes[]>;
   mascotas: Record<string, Record<string, Mascota>>;
+  /** El libro de visitas de mi mascota en cada liga. */
+  visitas: Record<string, VisitaGuardada[]>;
   activoId: string;
   record: RecordArcade;
 } {
@@ -309,18 +312,56 @@ export function construirMaqueta(hoy: string): {
    * Otra liga con otra mascota mía, que es como se ve si de verdad son
    * independientes: en Familia tengo un panda y aquí un gato, con otro nombre,
    * otro estado y la comida de los puntos de *esta* liga, que son otros. La
-   * tercera liga se queda sin ninguna a propósito, para que salga la pantalla
-   * de adoptar.
+   * tercera liga se queda sin la mía a propósito, para que salga la pantalla
+   * de adoptar; ahí sólo tiene una Lucía, para ver cómo se visita a otra sin
+   * tener despensa.
    */
   const mascotasCurro: Record<string, Mascota> = {
     darwin: bicho('gatito', 'Michi', { raciones: 3, dias: 5, felicidad: 70 }),
     lucia: bicho('rana', 'Croac', { raciones: 2, dias: 10, felicidad: 85 }),
   };
 
+  /*
+    Quién ha pasado a ver a Tomate: hoy, ayer y hace días, con comidas de las
+    tres clases, para que se vean la lista y el resumen de hoy.
+  */
+  const HORA = 3_600_000;
+  const visita = (
+    quien: string,
+    que: VisitaGuardada['que'],
+    horas: number,
+    alimento?: VisitaGuardada['alimento']
+  ): VisitaGuardada => {
+    const cuando = ahora - horas * HORA;
+    return {
+      id: `${quien}-${cuando}`,
+      quien,
+      que,
+      ...(alimento ? { alimento } : {}),
+      cuando,
+      dia: sumarDias(hoy, -Math.floor(horas / 24)),
+    };
+  };
+  const visitasFamilia = [
+    visita('lucia', 'alimentar', 0.4, 'tarta'),
+    visita('lucia', 'alimentar', 1.2, 'tarta'),
+    visita('mama', 'alimentar', 2, 'manzana'),
+    visita('paco', 'jugar', 3),
+    visita('carmen', 'acariciar', 5),
+    visita('papa', 'banar', 26),
+    visita('lucia', 'alimentar', 28, 'galleta'),
+    visita('mama', 'jugar', 75),
+  ];
+
   return {
     nombre: 'Darwin',
     avatar: AV.darwin,
-    mascotas: { [familia]: mascotasFamilia, [curro]: mascotasCurro },
+    mascotas: {
+      [familia]: mascotasFamilia,
+      [curro]: mascotasCurro,
+      [padel]: { lucia: bicho('panda', 'Bola', { raciones: 2, dias: 6, felicidad: 40 }) },
+    },
+    visitas: { [familia]: visitasFamilia },
     activoId: familia,
     torneos: [
       base(familia, 'Familia Cruz', 'K7P20X', 'semilla-familia-cruz'),

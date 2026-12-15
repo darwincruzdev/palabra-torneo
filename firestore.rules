@@ -617,13 +617,62 @@ service cloud.firestore {
                 && racionPagada(dia, despues[dia] - antes.get(dia, 0)));
         }
 
+        // Y queda apuntada en su libro de visitas, en el mismo lote: sin
+        // asiento no hay visita. El asiento se llama `quien-cuando`, con el
+        // `cuando` de la firma, y su propia regla (abajo) comprueba que es
+        // de esta visita y no de otra.
+        function apuntadaEnElLibro() {
+          let v = request.resource.data.visita;
+          return existsAfter(/databases/$(database)/documents/torneos/$(torneoId)/mascotas/$(duenyo)/visitas/$(request.auth.uid + '-' + string(v.cuando)));
+        }
+
         allow update: if esVisita() && datosCreibles()
           && soloLoDeUnaVisita() && visitaFirmada()
-          && barrasNoEmpeoran() && comidaPagada();
+          && barrasNoEmpeoran() && comidaPagada()
+          && apuntadaEnElLibro();
 
         // Borrarla es renunciar a ella: se pierden la racha, la etapa y el
         // nombre. Hace falta para que borrar la cuenta no deje rastro.
         allow delete: if esMia();
+
+        // El libro de visitas: quién la ha cuidado y qué le hizo.
+        //
+        // Lo lee y lo recorta su dueño, nadie más: es suyo, y con un tope
+        // (`TOPE_VISITAS`) que se aplica borrando lo viejo. Quien visita sólo
+        // puede añadir su asiento, firmado con su uid y con la hora del
+        // servidor; ni editar el suyo ni tocar los de otros. No hay `update`:
+        // como el nombre del asiento es fijo, escribir encima de uno que ya
+        // existe es editarlo, y eso no se puede.
+        match /visitas/{asiento} {
+          allow read, delete: if esMia();
+          allow create: if esVisita() && asientoCreible(asiento);
+        }
+
+        // El asiento es el de la visita que la mascota firma en este mismo
+        // lote: misma persona, mismo cuidado, mismo día, y una firma nueva
+        // (la de antes del lote era otra). Si fue de comer, la mascota se
+        // llevó una ración más ese día.
+        function asientoCreible(asiento) {
+          let d = request.resource.data;
+          let suya = /databases/$(database)/documents/torneos/$(torneoId)/mascotas/$(duenyo);
+          let antes = get(suya).data;
+          let firma = getAfter(suya).data.visita;
+          return d.keys().hasOnly(['quien', 'que', 'alimento', 'cuando', 'dia'])
+            && d.quien == request.auth.uid
+            && d.cuando == request.time
+            && d.que in ['alimentar', 'banar', 'jugar', 'acariciar']
+            && d.dia is string && d.dia.size() == 10
+            && ((d.que == 'alimentar' && d.get('alimento', '') in ['manzana', 'galleta', 'tarta'])
+                || (d.que != 'alimentar' && !('alimento' in d)))
+            && firma.quien == request.auth.uid
+            && firma.que == d.que
+            && firma.get('dia', '') == d.dia
+            && asiento == request.auth.uid + '-' + string(firma.cuando)
+            && firma.cuando != antes.get('visita', {}).get('cuando', -1)
+            && (d.que != 'alimentar'
+                || getAfter(suya).data.get('regalado', {}).get(d.dia, 0)
+                   == antes.get('regalado', {}).get(d.dia, 0) + 1);
+        }
       }
     }
   }

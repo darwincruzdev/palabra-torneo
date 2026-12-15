@@ -60,7 +60,8 @@ export type RutasApp = {
   /** Sin torneo, se elige liga antes de entrar. */
   Logros: { torneoId?: string } | undefined;
   /** Sin torneo, se elige liga antes de entrar, igual que los logros. */
-  Mascota: { torneoId?: string } | undefined;
+  /** Sin `duenyo`, la mía; con el de otro, la suya, de visita. */
+  Mascota: { torneoId?: string; duenyo?: string } | undefined;
   Normas: undefined;
   Arcade: undefined;
   Duelos: undefined;
@@ -305,6 +306,9 @@ function Raiz() {
                         volver={volver}
                         irAAjustes={(id) => navigation.navigate('Ajustes', { torneoId: id })}
                         irALogros={(id) => navigation.navigate('Logros', { torneoId: id })}
+                        irAMascota={(duenyo) =>
+                          navigation.navigate('Mascota', { torneoId, duenyo })
+                        }
                         invitarInicial={vista.hoja === 'invitar'}
                         arsenalInicial={vista.hoja === 'arsenal'}
                       />
@@ -347,6 +351,9 @@ function Raiz() {
                         volver={volver}
                         cambiarDeLiga={cambiar}
                         irAMiMascota={() => navigation.navigate('Mascota', { torneoId })}
+                        irAMascotaDe={(duenyo) =>
+                          navigation.navigate('Mascota', { torneoId, duenyo })
+                        }
                       />
                     )}
                   </VistaTorneo>
@@ -407,6 +414,7 @@ function Raiz() {
               {(torneoId, volver) => (
                 <PantallaMascota
                   torneoId={torneoId}
+                  duenyo={route.params?.duenyo}
                   volver={volver ?? (() => navigation.goBack())}
                   irAlParque={() =>
                     navigation.navigate('Principal', {
