@@ -28,6 +28,7 @@ import {
   meneoDe,
   POR_CARNES,
   velocidadDe,
+  velocidadTrasLaPelota,
   VELOCIDAD,
 } from '../src/game/parque';
 
@@ -516,6 +517,32 @@ describe('las carnes se notan al moverse', () => {
     assert.ok(jadeaTrasCorrer('gordita') > 0);
     assert.equal(jadeaTrasCorrer('normal'), 0);
     assert.equal(jadeaTrasCorrer('flaca'), 0);
+  });
+
+  it('a por la pelota se va mucho más deprisa que paseando', () => {
+    for (const especie of ['panda', 'hamster', 'conejo', 'gatito', 'rana'] as const) {
+      assert.ok(
+        velocidadTrasLaPelota(especie, 'normal') > velocidadDe(especie, 'normal') * 2,
+        especie
+      );
+    }
+  });
+
+  it('nadie se queda clavado ni se sale de la pantalla yendo a por ella', () => {
+    const todas = (['panda', 'hamster', 'conejo', 'gatito', 'rana'] as const).flatMap(
+      (especie) =>
+        (['flaca', 'normal', 'gordita'] as const).map((h) =>
+          velocidadTrasLaPelota(especie, h)
+        )
+    );
+    assert.ok(Math.min(...todas) >= 70, `el más lento va a ${Math.min(...todas)}`);
+    assert.ok(Math.max(...todas) <= 190, `el más rápido va a ${Math.max(...todas)}`);
+  });
+
+  it('y dentro de la horquilla el peso se sigue notando', () => {
+    assert.ok(
+      velocidadTrasLaPelota('hamster', 'gordita') < velocidadTrasLaPelota('hamster', 'normal')
+    );
   });
 
   it('la flaca se mueve menos y husmea más', () => {

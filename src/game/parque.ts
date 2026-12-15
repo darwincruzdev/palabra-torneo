@@ -271,6 +271,20 @@ export function velocidadDe(especie: Especie, hechura: Hechura): number {
   return VELOCIDAD[especie] * POR_CARNES[hechura];
 }
 
+/**
+ * Lo que corre cuando va a por la pelota.
+ *
+ * Mucho más que paseando: ir a por la pelota se hace con ganas, hasta un
+ * panda espabila. Va acotada por los dos lados porque las velocidades de
+ * paseo, multiplicadas, se vuelven absurdas: sin suelo una partida con un
+ * panda gordito se hace eterna, y sin techo el hámster cruza el parque antes
+ * de que la pelota toque el suelo. Dentro de la horquilla cada especie y cada
+ * peso siguen notándose.
+ */
+export function velocidadTrasLaPelota(especie: Especie, hechura: Hechura): number {
+  return Math.min(190, Math.max(70, velocidadDe(especie, hechura) * 5));
+}
+
 /** Cómo se contonea al andar. */
 export function meneoDe(hechura: Hechura): 'ninguno' | 'tambaleo' | 'pato' {
   if (hechura === 'flaca') return 'tambaleo';
