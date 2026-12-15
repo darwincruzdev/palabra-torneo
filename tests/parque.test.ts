@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import type { Estado } from '../src/game/mascotas';
 import {
   ACCIONES,
+  burbujaDe,
   CORRIENDO,
   type Accion,
   type Candidata,
@@ -21,6 +22,12 @@ import {
   queHacenJuntas,
   type Suelo,
   topeDormidas,
+  altoDelSalto,
+  jadeaTrasCorrer,
+  leRugenLasTripas,
+  meneoDe,
+  POR_CARNES,
+  velocidadDe,
   VELOCIDAD,
 } from '../src/game/parque';
 
@@ -48,6 +55,7 @@ function circunstancias(cambios: Partial<Parameters<typeof pesosDe>[0]> = {}) {
   return {
     humor: 'normal' as const,
     especie: 'conejo' as const,
+    hechura: 'normal' as const,
     estado: estado(),
     puedeDormir: true,
     destacada: false,
@@ -473,5 +481,78 @@ describe('emparejar a las que están cerca', () => {
     const parejas = emparejar(todas, dado);
     const metidas = parejas.flatMap((p) => [p.una, p.otra]);
     assert.equal(new Set(metidas).size, metidas.length);
+  });
+});
+
+
+describe('las carnes se notan al moverse', () => {
+  it('las dos puntas van más lentas que una en su peso', () => {
+    assert.ok(velocidadDe('conejo', 'flaca') < velocidadDe('conejo', 'normal'));
+    assert.ok(velocidadDe('conejo', 'gordita') < velocidadDe('conejo', 'normal'));
+    assert.equal(velocidadDe('conejo', 'normal'), VELOCIDAD.conejo);
+  });
+
+  it('la gordita es la que menos corre', () => {
+    assert.ok(POR_CARNES.gordita < POR_CARNES.flaca);
+  });
+
+  it('pero cada especie sigue siendo ella', () => {
+    // Un hámster gordito sigue corriendo más que un panda en su peso.
+    assert.ok(velocidadDe('hamster', 'gordita') > velocidadDe('panda', 'normal'));
+  });
+
+  it('cada una se contonea a su manera', () => {
+    assert.equal(meneoDe('flaca'), 'tambaleo');
+    assert.equal(meneoDe('gordita'), 'pato');
+    assert.equal(meneoDe('normal'), 'ninguno');
+  });
+
+  it('la gordita salta poquísimo', () => {
+    assert.ok(altoDelSalto('gordita') < altoDelSalto('flaca'));
+    assert.ok(altoDelSalto('flaca') < altoDelSalto('normal'));
+  });
+
+  it('sólo la gordita se queda resoplando', () => {
+    assert.ok(jadeaTrasCorrer('gordita') > 0);
+    assert.equal(jadeaTrasCorrer('normal'), 0);
+    assert.equal(jadeaTrasCorrer('flaca'), 0);
+  });
+
+  it('la flaca se mueve menos y husmea más', () => {
+    const normal = pesosDe(circunstancias());
+    const flaca = pesosDe(circunstancias({ hechura: 'flaca' }));
+    assert.ok(flaca.correr < normal.correr);
+    assert.ok(flaca.olisquear > normal.olisquear);
+  });
+
+  it('la gordita se sienta más que nadie', () => {
+    const gordita = pesosDe(circunstancias({ hechura: 'gordita' }));
+    assert.ok(gordita.quieta > pesosDe(circunstancias({ hechura: 'flaca' })).quieta);
+    assert.ok(gordita.correr < pesosDe(circunstancias()).correr);
+  });
+
+  it('a la flaca le rugen las tripas, y sólo con hambre', () => {
+    const siempre = () => 0;
+    assert.equal(leRugenLasTripas('flaca', 20, siempre), true);
+    assert.equal(leRugenLasTripas('flaca', 90, siempre), false);
+    assert.equal(leRugenLasTripas('normal', 20, siempre), false);
+    assert.equal(leRugenLasTripas('gordita', 20, siempre), false);
+  });
+
+  it('las tripas no suenan todo el rato', () => {
+    const nunca = () => 0.99;
+    assert.equal(leRugenLasTripas('flaca', 20, nunca), false);
+  });
+
+  it('la flaca piensa en comer mucho más que las demás', () => {
+    const cuenta = (hechura: 'flaca' | 'normal') => {
+      const dado = dadoDe(`hambre:${hechura}`);
+      let manzanas = 0;
+      for (let i = 0; i < 400; i += 1) {
+        if (burbujaDe('normal', 'deambular', dado, hechura) === '🍎') manzanas += 1;
+      }
+      return manzanas;
+    };
+    assert.ok(cuenta('flaca') > cuenta('normal') * 3, 'no se le nota el hambre');
   });
 });

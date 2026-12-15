@@ -397,6 +397,7 @@ function Raiz() {
                 <PantallaMascota
                   torneoId={torneoId}
                   volver={volver ?? (() => navigation.goBack())}
+                  irAlParque={() => navigation.navigate('Principal', { screen: 'Parque' })}
                 />
               )}
             </VistaTorneo>

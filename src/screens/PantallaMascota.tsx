@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CabeceraTorneo } from '../components/CabeceraTorneo';
@@ -6,20 +6,19 @@ import { Texto } from '../components/Texto';
 import { Boton, Rotulo, Sutil, Tarjeta } from '../components/ui';
 import { VistaMascota } from '../components/VistaMascota';
 import { SpriteMascota } from '../components/SpriteMascota';
-import type { EstadoSprite } from '../components/hojasMascota';
 import { useApp } from '../estado/AppContext';
 import { colorDeTorneo } from '../game/emblema';
 import { fechaJuego } from '../game/fecha';
 import {
-  COSTE,
+  COMIDAS,
   ESPECIES,
   ETAPAS,
   LARGO_NOMBRE,
   PESO_NORMAL,
-  type Accion,
   type Especie,
   type Estado,
   estadoAhora,
+  hechuraDe,
   rachaAhora,
 } from '../game/mascotas';
 import { colores, espaciado, fuentes, radio, texto as escala } from '../tema';
@@ -27,20 +26,11 @@ import { colores, espaciado, fuentes, radio, texto as escala } from '../tema';
 type Props = {
   torneoId: string;
   volver?: () => void;
+  irAlParque: () => void;
 };
 
 /** Cada cuánto se repintan las barras para que bajen a la vista. */
 const REFRESCO_MS = 20_000;
-
-/** Lo que dura la animación de cada cosa que se le hace. */
-const DURA_ACCION_MS = 2400;
-
-const SPRITE_DE: Record<Accion, EstadoSprite> = {
-  alimentar: 'eat',
-  banar: 'surprised',
-  jugar: 'play',
-  acariciar: 'pet',
-};
 
 const NOMBRE_ESPECIE: Record<Especie, string> = {
   conejo: 'Conejo',
@@ -53,14 +43,19 @@ const NOMBRE_ESPECIE: Record<Especie, string> = {
 const ETIQUETA_ETAPA = ['Cría', 'Joven', 'Adulta', 'Veterana'];
 
 /**
- * La mascota de esta liga: adoptarla si no la hay, y cuidarla si la hay.
+ * La ficha de tu mascota: cómo está y cómo va.
+ *
+ * Aquí **no se la cuida**. Esto es la hoja de datos —las barras, la racha, el
+ * peso, lo que cuesta cada comida— y cuidarla se hace en el parque, donde se
+ * le puede dar de comer a mano, frotarla con la esponja o tirarle la pelota.
+ * Un botón que sube una barra no es cuidar a nadie.
  *
  * Las barras bajan solas, así que la pantalla se repinta cada veinte segundos
  * aunque nadie toque nada. No se guarda nada al repintar: lo guardado son los
  * números de la última acción, y lo que se enseña se calcula al vuelo.
  */
-export function PantallaMascota({ torneoId, volver }: Props) {
-  const { torneos, miMascota, comidaDe, adoptarMascota, cuidar, cargarResumenes } = useApp();
+export function PantallaMascota({ torneoId, volver, irAlParque }: Props) {
+  const { torneos, miMascota, comidaDe, adoptarMascota, cargarResumenes } = useApp();
   const insets = useSafeAreaInsets();
   const torneo = torneos.find((t) => t.id === torneoId) ?? null;
   const mascota = miMascota(torneoId);
@@ -76,27 +71,6 @@ export function PantallaMascota({ torneoId, volver }: Props) {
     return () => clearInterval(t);
   }, []);
 
-  const [haciendo, setHaciendo] = useState<Accion | null>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
-  const temporizador = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(
-    () => () => {
-      if (temporizador.current) clearTimeout(temporizador.current);
-    },
-    []
-  );
-
-  async function hacerle(accion: Accion) {
-    const motivo = await cuidar(torneoId, accion);
-    if (motivo) {
-      setAviso(motivo);
-      return;
-    }
-    setAviso(null);
-    setHaciendo(accion);
-    if (temporizador.current) clearTimeout(temporizador.current);
-    temporizador.current = setTimeout(() => setHaciendo(null), DURA_ACCION_MS);
-  }
 
   const cabecera = (
     <CabeceraTorneo
@@ -133,20 +107,13 @@ export function PantallaMascota({ torneoId, volver }: Props) {
           {NOMBRE_ESPECIE[mascota.especie]} · {ETIQUETA_ETAPA[mascota.etapa]}
         </Sutil>
 
-        {/* Acariciarla es gratis y no tiene botón: se la toca y ya. */}
         <Pressable
-          onPress={() => hacerle('acariciar')}
+          onPress={irAlParque}
           accessibilityRole="button"
-          accessibilityLabel={`Acariciar a ${mascota.nombre}`}
+          accessibilityLabel={`Cuidar a ${mascota.nombre} en el parque`}
           style={estilos.escenario}
         >
-          <VistaMascota
-            mascota={mascota}
-            estado={estado}
-            lado={200}
-            ritmo={haciendo ? 'normal' : 'lento'}
-            sprite={haciendo ? SPRITE_DE[haciendo] : undefined}
-          />
+          <VistaMascota mascota={mascota} estado={estado} lado={200} ritmo="lento" />
         </Pressable>
 
         <Comentario estado={estado} nombre={mascota.nombre} />
@@ -158,31 +125,10 @@ export function PantallaMascota({ torneoId, volver }: Props) {
           <Barra nombre="Salud" valor={estado.salud} />
         </Tarjeta>
 
-        {aviso && <Texto style={estilos.aviso}>{aviso}</Texto>}
-
-        <View style={estilos.botones}>
-          <Boton
-            titulo="Alimentar"
-            onPress={() => hacerle('alimentar')}
-            deshabilitado={comida < COSTE.alimentar}
-            estilo={estilos.boton}
-          />
-          <Boton
-            titulo="Bañar"
-            onPress={() => hacerle('banar')}
-            variante="secundario"
-            estilo={estilos.boton}
-          />
-          <Boton
-            titulo="Jugar"
-            onPress={() => hacerle('jugar')}
-            variante="secundario"
-            estilo={estilos.boton}
-          />
-        </View>
+        <Boton titulo="Cuidarla en el parque" onPress={irAlParque} />
 
         <Tarjeta>
-          <Fila etiqueta="Comida" valor={`${comida} · cada ración ${COSTE.alimentar}`} />
+          <Fila etiqueta="Comida" valor={`${comida}`} />
           <Fila etiqueta="Días seguidos" valor={`${racha}`} />
           <Fila
             etiqueta="Siguiente etapa"
@@ -191,9 +137,20 @@ export function PantallaMascota({ torneoId, volver }: Props) {
           <Fila etiqueta="Peso" valor={comoVaDePeso(estado.peso)} />
         </Tarjeta>
 
+        <Tarjeta>
+          <Rotulo>La despensa</Rotulo>
+          {(['manzana', 'galleta', 'tarta'] as const).map((cual) => (
+            <Fila
+              key={cual}
+              etiqueta={`${COMIDAS[cual].emoji}  ${COMIDAS[cual].nombre}`}
+              valor={`${COMIDAS[cual].coste} de comida`}
+            />
+          ))}
+        </Tarjeta>
+
         <Sutil>
           La comida sale de los puntos que haces cada jornada. Bañarla, jugar con ella y
-          acariciarla no cuestan nada.
+          mimarla no cuestan nada, y todo se hace en el parque.
         </Sutil>
       </ScrollView>
     </View>

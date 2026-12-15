@@ -1,4 +1,4 @@
-import type { Especie, Estado } from './mascotas';
+import type { Especie, Estado, Hechura } from './mascotas';
 
 /**
  * El cerebro de las mascotas del parque.
@@ -122,6 +122,19 @@ const POR_HUMOR: Record<Humor, Partial<Record<Accion, number>>> = {
   normal: {},
 };
 
+/**
+ * Y lo que cambian las carnes.
+ *
+ * Las dos puntas se mueven menos que una mascota en su peso, pero por motivos
+ * distintos: la flaca no tiene fuerza y la gordita no tiene ganas. Por eso la
+ * flaca husmea mucho —busca comida— y la gordita se sienta.
+ */
+const POR_HECHURA: Record<Hechura, Partial<Record<Accion, number>>> = {
+  flaca: { correr: 0.5, saltar: 0.6, olisquear: 2, quieta: 1.35, jugar: 0.7 },
+  gordita: { correr: 0.4, saltar: 0.45, deambular: 0.85, quieta: 1.7, jugar: 0.8 },
+  normal: {},
+};
+
 /** Y lo que cambia según qué bicho sea. */
 const POR_ESPECIE: Record<Especie, Partial<Record<Accion, number>>> = {
   rana: { saltar: 3.2, deambular: 0.7, correr: 0.6 },
@@ -134,6 +147,7 @@ const POR_ESPECIE: Record<Especie, Partial<Record<Accion, number>>> = {
 type Circunstancias = {
   humor: Humor;
   especie: Especie;
+  hechura: Hechura;
   estado: Estado;
   /** Si no, el peso de la siesta se pone a cero: ya duermen bastantes. */
   puedeDormir: boolean;
@@ -150,6 +164,9 @@ export function pesosDe(c: Circunstancias): Record<Accion, number> {
         : pesos[accion as Accion] * (factor as number);
   }
   for (const [accion, factor] of Object.entries(POR_ESPECIE[c.especie])) {
+    pesos[accion as Accion] *= factor as number;
+  }
+  for (const [accion, factor] of Object.entries(POR_HECHURA[c.hechura])) {
     pesos[accion as Accion] *= factor as number;
   }
 
@@ -236,6 +253,58 @@ export const VELOCIDAD: Record<Especie, number> = {
 };
 
 export const CORRIENDO = 2.8;
+
+/**
+ * Lo que la frena el peso.
+ *
+ * Las dos puntas van más lentas: una porque le falta fuerza y la otra porque
+ * le sobra lastre. Es lo que hace que el peso se note desde lejos sin tener
+ * que mirarle la silueta.
+ */
+export const POR_CARNES: Record<Hechura, number> = {
+  flaca: 0.72,
+  normal: 1,
+  gordita: 0.66,
+};
+
+export function velocidadDe(especie: Especie, hechura: Hechura): number {
+  return VELOCIDAD[especie] * POR_CARNES[hechura];
+}
+
+/** Cómo se contonea al andar. */
+export function meneoDe(hechura: Hechura): 'ninguno' | 'tambaleo' | 'pato' {
+  if (hechura === 'flaca') return 'tambaleo';
+  if (hechura === 'gordita') return 'pato';
+  return 'ninguno';
+}
+
+/** Lo alto que salta: la gordita, poco. */
+export function altoDelSalto(hechura: Hechura): number {
+  return hechura === 'gordita' ? 7 : hechura === 'flaca' ? 14 : 17;
+}
+
+/** Lo que se queda resoplando después de una carrera. 0 si no le hace falta. */
+export const JADEO_MS = 2400;
+
+export function jadeaTrasCorrer(hechura: Hechura): number {
+  return hechura === 'gordita' ? JADEO_MS : 0;
+}
+
+/**
+ * Si ahora mismo le suenan las tripas.
+ *
+ * Sólo a una flaca, y sólo con el estómago bajo: es la señal de que hay que
+ * darle de comer, y si sonara siempre dejaría de serlo.
+ */
+export function leRugenLasTripas(
+  hechura: Hechura,
+  hambre: number,
+  dado: () => number
+): boolean {
+  if (hechura !== 'flaca') return false;
+  if (hambre > 55) return false;
+  return dado() < 0.3;
+}
 
 /** Lo que recorre de una tirada, y lo que descansa entre tirada y tirada. */
 export const TRAMO: Record<Estilo, [number, number]> = {
@@ -510,12 +579,16 @@ export function emparejar(
 export function burbujaDe(
   humor: Humor,
   accion: Accion | Interaccion,
-  dado: () => number
+  dado: () => number,
+  hechura: Hechura = 'normal'
 ): string | null {
   if (accion === 'siesta' || accion === 'dormirJunto') return '💤';
   if (accion === 'jugarJuntas') return '❤️';
   if (accion === 'enfadarse') return '💢';
   if (accion === 'jugar') return '🎾';
+
+  // Una flaca piensa en comer mucho más a menudo que las demás.
+  if (hechura === 'flaca' && dado() < 0.4) return '🍎';
 
   // Lo demás, sólo a ratos.
   if (dado() > 0.22) return null;

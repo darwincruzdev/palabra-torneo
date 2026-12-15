@@ -21,9 +21,11 @@ import { colorDeTorneo } from '../game/emblema';
 import { fechaJuego } from '../game/fecha';
 import {
   estadoAhora,
+  hechuraDe,
   reluce,
   type Especie,
   type Estado,
+  type Hechura,
   type Mascota,
 } from '../game/mascotas';
 import {
@@ -44,7 +46,11 @@ import {
   PAUSA,
   pesosDe,
   SIESTA_MS,
-  VELOCIDAD,
+  altoDelSalto,
+  jadeaTrasCorrer,
+  leRugenLasTripas,
+  meneoDe,
+  velocidadDe,
   type Accion,
   type Candidata,
   type Humor,
@@ -101,6 +107,7 @@ type Vivo = {
   estado: Estado;
   humor: Humor;
   especie: Especie;
+  hechura: Hechura;
   dado: () => number;
   /** Dónde arranca su vuelta de patas, para que no muevan todas a la vez. */
   desfase: number;
@@ -138,6 +145,8 @@ type Vivo = {
   ax: Animated.Value;
   ay: Animated.Value;
   salto: Animated.Value;
+  /** El meneo de las tripas cuando rugen. */
+  temblor: Animated.Value;
   animacion: Animated.CompositeAnimation | null;
 };
 
@@ -200,10 +209,26 @@ function plantar(v: Vivo, ahora: number) {
 
 function brincar(v: Vivo) {
   v.salto.stopAnimation();
+  // Una gordita despega poco del suelo, y eso se ve antes que cualquier barra.
+  const alto = altoDelSalto(v.hechura);
   Animated.sequence([
-    Animated.timing(v.salto, { toValue: -17, duration: 260, useNativeDriver: NATIVO }),
+    Animated.timing(v.salto, { toValue: -alto, duration: 260, useNativeDriver: NATIVO }),
     Animated.timing(v.salto, { toValue: 0, duration: 300, useNativeDriver: NATIVO }),
   ]).start();
+}
+
+/** El tembleque de cuando le suenan las tripas. */
+function temblar(v: Vivo) {
+  v.temblor.stopAnimation();
+  Animated.sequence(
+    [2, -2, 1.5, -1.5, 0].map((donde) =>
+      Animated.timing(v.temblor, {
+        toValue: donde,
+        duration: 70,
+        useNativeDriver: NATIVO,
+      })
+    )
+  ).start();
 }
 
 function pausaDe(v: Vivo): number {
@@ -369,7 +394,11 @@ const Bicho = memo(function Bicho({
         <View style={estilos.sombra} />
         {esMia && <View style={estilos.marcaMia} />}
 
-        <Animated.View style={{ transform: [{ translateY: vivo.salto }] }}>
+        <Animated.View
+          style={{
+            transform: [{ translateY: vivo.salto }, { translateX: vivo.temblor }],
+          }}
+        >
           <Texto style={estilos.duenyo} numberOfLines={1}>
             {lleveCorona ? `👑 ${duenyo}` : duenyo}
           </Texto>
@@ -382,6 +411,7 @@ const Bicho = memo(function Bicho({
             desfase={vivo.desfase}
             conEtapa={false}
             brillo={reluce(vivo.estado)}
+            meneo={pose.startsWith('walk') ? meneoDe(vivo.hechura) : 'ninguno'}
           />
           {burbuja && (
             <View style={estilos.burbuja}>
@@ -459,6 +489,7 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
         existente.mascota = mascota;
         existente.estado = estado;
         existente.humor = humorDe(estado, reluce(estado));
+        existente.hechura = hechuraDe(estado.peso);
         continue;
       }
       const dado = dadoDe(`${torneoId}:${suUid}`);
@@ -472,6 +503,7 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
         estado,
         humor: humorDe(estado, reluce(estado)),
         especie: mascota.especie,
+        hechura: hechuraDe(estado.peso),
         dado,
         desfase: dado(),
         x0: donde.x,
@@ -496,6 +528,7 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
         ax: new Animated.Value(donde.x),
         ay: new Animated.Value(donde.y),
         salto: new Animated.Value(0),
+        temblor: new Animated.Value(0),
         animacion: null,
       });
     }
@@ -535,6 +568,7 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
         pesosDe({
           humor: v.humor,
           especie: v.especie,
+          hechura: v.hechura,
           estado: v.estado,
           puedeDormir: cabeOtraDormida(dormidas, total),
           destacada: destacados.has(v.uid),
@@ -542,7 +576,7 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
         v.dado()
       );
       v.que = accion;
-      v.burbuja = burbujaDe(v.humor, accion, v.dado);
+      v.burbuja = burbujaDe(v.humor, accion, v.dado, v.hechura);
       v.burbujaHasta = ahora + DURA_BURBUJA;
 
       if (accion === 'deambular' || accion === 'correr') {
@@ -558,10 +592,18 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
         const ms = irA(
           v,
           destino,
-          VELOCIDAD[v.especie] * (corriendo ? CORRIENDO : 1),
+          velocidadDe(v.especie, v.hechura) * (corriendo ? CORRIENDO : 1),
           ahora
         );
-        v.finAccion = ahora + ms;
+        // Una gordita, después de la carrera, se sienta a resoplar. El jadeo
+        // va dentro de la misma acción: mientras dura sigue siendo "correr",
+        // pero ya ha llegado, así que se la pinta parada.
+        const jadeo = corriendo ? jadeaTrasCorrer(v.hechura) : 0;
+        v.finAccion = ahora + ms + jadeo;
+        if (jadeo > 0) {
+          v.burbuja = '💨';
+          v.burbujaHasta = v.finAccion;
+        }
       } else if (accion === 'siesta') {
         plantar(v, ahora);
         v.duracionSiesta = entre(v.dado, SIESTA_MS.min, SIESTA_MS.max);
@@ -575,6 +617,16 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
         // Quieta, olisquear, jugar, rascarse, celebrar: se queda y lo hace.
         plantar(v, ahora);
         v.finAccion = ahora + entre(v.dado, 1200, 3200);
+
+        // Y si está en los huesos y con el estómago vacío, le suenan.
+        if (
+          accion === 'quieta' &&
+          leRugenLasTripas(v.hechura, v.estado.hambre, v.dado)
+        ) {
+          temblar(v);
+          v.burbuja = 'grrr';
+          v.burbujaHasta = ahora + 1600;
+        }
       }
 
       v.finPausa = v.finAccion + pausaDe(v);
@@ -648,7 +700,7 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
           suelo
         );
         plantar(durmiente, ahora);
-        const ms = irA(visita, sitio, VELOCIDAD[visita.especie], ahora);
+        const ms = irA(visita, sitio, velocidadDe(visita.especie, visita.hechura), ahora);
         const dura = entre(una.dado, SIESTA_MS.min, SIESTA_MS.max);
         durmiente.que = 'dormirJunto';
         visita.que = 'dormirJunto';
@@ -665,8 +717,8 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
           { x: (aqui.x + alli.x) / 2, y: (aqui.y + alli.y) / 2 },
           suelo
         );
-        const msUna = irA(una, { x: medio.x - 22, y: medio.y }, VELOCIDAD[una.especie], ahora);
-        const msOtra = irA(otra, { x: medio.x + 22, y: medio.y }, VELOCIDAD[otra.especie], ahora);
+        const msUna = irA(una, { x: medio.x - 22, y: medio.y }, velocidadDe(una.especie, una.hechura), ahora);
+        const msOtra = irA(otra, { x: medio.x + 22, y: medio.y }, velocidadDe(otra.especie, otra.hechura), ahora);
         const dura = que === 'jugarJuntas' ? 3200 : 2400;
         una.finAccion = ahora + Math.max(msUna, msOtra) + dura;
         otra.finAccion = una.finAccion;
@@ -711,7 +763,7 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
         }
 
         if (v.que === 'pillar') {
-          irA(v, suya, VELOCIDAD[v.especie] * CORRIENDO, ahora);
+          irA(v, suya, velocidadDe(v.especie, v.hechura) * CORRIENDO, ahora);
           v.reapunta = ahora + 420;
         } else if (v.que === 'huir') {
           // Con la perseguidora encima no hay vector del que huir, así que
@@ -730,12 +782,17 @@ export function PantallaParque({ torneoId, volver, irAMiMascota }: Props) {
               },
               suelo
             ),
-            VELOCIDAD[v.especie] * CORRIENDO,
+            velocidadDe(v.especie, v.hechura) * CORRIENDO,
             ahora
           );
           v.reapunta = ahora + 420;
         } else if (v.que === 'seguir' && distancia(yo, suya) > 38) {
-          irA(v, dentroDelSuelo({ x: suya.x - 32, y: suya.y + 5 }, suelo), VELOCIDAD[v.especie], ahora);
+          irA(
+            v,
+            dentroDelSuelo({ x: suya.x - 32, y: suya.y + 5 }, suelo),
+            velocidadDe(v.especie, v.hechura),
+            ahora
+          );
           v.reapunta = ahora + 620;
         }
       }

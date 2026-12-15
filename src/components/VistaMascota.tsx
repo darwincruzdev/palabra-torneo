@@ -2,9 +2,9 @@ import { useMemo } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 import Svg, { Defs, RadialGradient, Rect, Stop } from 'react-native-svg';
 import {
+  anchuraPorPeso,
   animo,
   escalaDeEtapa,
-  PESO_NORMAL,
   reluce,
   suciedad,
   type Estado,
@@ -23,11 +23,6 @@ import type { EstadoSprite } from './hojasMascota';
  * mascota se ve igual en su pantalla, en el parque y en la tabla, y cambiar
  * cuándo se pone triste es tocar un sitio, no cuatro.
  */
-
-/** Lo que se ensancha o se estrecha con el peso. Suave a propósito. */
-function anchuraPorPeso(peso: number): number {
-  return 1 + (peso - PESO_NORMAL) * 0.0045;
-}
 
 /** Tres moscas dando vueltas, para cuando lleva días sin bañarse. */
 const MOSCAS = [
@@ -81,8 +76,68 @@ function Moscas({ lado, fuerza }: { lado: number; fuerza: number }) {
   );
 }
 
-/** Manchas de mugre encima del bicho. Siempre en el mismo sitio. */
-const MANCHAS = [
+/**
+ * Cómo se contonea al andar, según las carnes.
+ *
+ * Sale del reloj compartido, así que da igual cuántas mascotas haya andando a
+ * la vez: no añade ni una animación más. El desfase es el de cada bicho, que
+ * es lo que evita que quince gorditas boten todas a la vez como un coro.
+ *
+ * La flaca se tambalea —poca fuerza, mucho bamboleo— y la gordita anda como un
+ * pato, con la barriga botando. Son dos gestos distintos a propósito: si
+ * ambas se movieran igual, el peso sólo se vería en lo ancha que es.
+ */
+function Meneo({
+  como,
+  desfase,
+  children,
+}: {
+  como: 'tambaleo' | 'pato';
+  desfase: number;
+  children: React.ReactNode;
+}) {
+  arrancarReloj();
+  const vaiven = useMemo(
+    () => Animated.modulo(Animated.add(reloj, desfase), 1),
+    [desfase]
+  );
+  const paso = [0, 0.25, 0.5, 0.75, 1];
+
+  const giro = vaiven.interpolate({
+    inputRange: paso,
+    outputRange:
+      como === 'tambaleo'
+        ? ['-5deg', '0deg', '5deg', '0deg', '-5deg']
+        : ['-3deg', '2deg', '3deg', '-2deg', '-3deg'],
+  });
+  // La flaca se bambolea de lado; la gordita bota de arriba abajo.
+  const bote = vaiven.interpolate({
+    inputRange: paso,
+    outputRange: como === 'tambaleo' ? [0, 0, 0, 0, 0] : [0, -2.5, 0, -2.5, 0],
+  });
+  const vaivenLateral = vaiven.interpolate({
+    inputRange: paso,
+    outputRange: como === 'tambaleo' ? [-1.5, 0, 1.5, 0, -1.5] : [-1, 1, 1, -1, -1],
+  });
+
+  return (
+    <Animated.View
+      style={{
+        transform: [{ translateX: vaivenLateral }, { translateY: bote }, { rotate: giro }],
+      }}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+/**
+ * Manchas de mugre encima del bicho. Siempre en el mismo sitio.
+ *
+ * Fijas y exportadas porque el baño del parque frota sobre ellas: si cambiaran
+ * de sitio en cada pintada no habría nada a lo que apuntar con la esponja.
+ */
+export const MANCHAS = [
   { x: 0.3, y: 0.46, r: 0.07 },
   { x: 0.62, y: 0.54, r: 0.055 },
   { x: 0.45, y: 0.68, r: 0.045 },
@@ -113,7 +168,40 @@ type Props = {
    * se quiere es justo lo contrario, que se note cuál está cuidada.
    */
   brillo?: boolean;
+  /**
+   * Cuánto queda de cada mancha, de 0 a 1, para el baño.
+   *
+   * Por defecto no se usa y las manchas salen todas según la suciedad. El baño
+   * las va borrando una a una según frotas, y esto es por dónde se entera.
+   */
+  manchasVivas?: number[];
+  /**
+   * Cómo se mueve al andar, según las carnes que tenga.
+   *
+   * No sale del estado por sí solo porque sólo tiene sentido mientras camina:
+   * una gordita sentada no se contonea. Quien sabe si está andando es quien la
+   * pinta, así que lo manda desde fuera.
+   */
+  meneo?: 'ninguno' | 'tambaleo' | 'pato';
 };
+
+/** Envuelve en el meneo sólo si hay meneo: así no añade capas de balde. */
+function Cuerpo({
+  como,
+  desfase,
+  children,
+}: {
+  como: 'ninguno' | 'tambaleo' | 'pato';
+  desfase: number;
+  children: React.ReactNode;
+}) {
+  if (como === 'ninguno') return <>{children}</>;
+  return (
+    <Meneo como={como} desfase={desfase}>
+      {children}
+    </Meneo>
+  );
+}
 
 export function VistaMascota({
   mascota,
@@ -126,16 +214,28 @@ export function VistaMascota({
   conEtapa = true,
   quieta = false,
   brillo,
+  manchasVivas,
+  meneo = 'ninguno',
 }: Props) {
   const mugre = suciedad(estado);
   const brilla = brillo ?? (reluce(estado) && !sprite);
   const escala = conEtapa ? escalaDeEtapa(mascota.etapa) : 1;
 
   const pose: EstadoSprite = sprite ?? (animo(estado) as EstadoSprite);
+  /*
+    Cuántas manchas se ven, y cuánto queda de cada una. Sin baño en marcha son
+    todas enteras y salen tantas como mugre lleve; durante el baño manda lo que
+    diga la esponja, que es lo que permite borrarlas de una en una.
+  */
   const manchas = useMemo(
-    () => MANCHAS.slice(0, Math.ceil(mugre * MANCHAS.length)),
-    [mugre]
+    () =>
+      MANCHAS.map((mancha, i) => ({
+        ...mancha,
+        vida: manchasVivas ? (manchasVivas[i] ?? 0) : i < Math.ceil(mugre * MANCHAS.length) ? 1 : 0,
+      })).filter((mancha) => mancha.vida > 0),
+    [mugre, manchasVivas]
   );
+  const hayMugre = manchas.length > 0;
 
   return (
     <View style={{ width: lado, height: lado }}>
@@ -162,19 +262,21 @@ export function VistaMascota({
         </Svg>
       )}
 
-      <SpriteMascota
-        especie={mascota.especie}
-        estado={pose}
-        lado={lado}
-        ritmo={ritmo}
-        desfase={desfase}
-        espejo={espejo}
-        anchura={anchuraPorPeso(estado.peso)}
-        escala={escala}
-        quieta={quieta}
-      />
+      <Cuerpo como={meneo} desfase={desfase}>
+        <SpriteMascota
+          especie={mascota.especie}
+          estado={pose}
+          lado={lado}
+          ritmo={ritmo}
+          desfase={desfase}
+          espejo={espejo}
+          anchura={anchuraPorPeso(estado.peso)}
+          escala={escala}
+          quieta={quieta}
+        />
+      </Cuerpo>
 
-      {mugre > 0 && (
+      {hayMugre && (
         <View style={estilos.encima} pointerEvents="none">
           {manchas.map((mancha, i) => (
             <View
@@ -182,7 +284,7 @@ export function VistaMascota({
               style={[
                 estilos.mancha,
                 {
-                  opacity: mugre * 0.75,
+                  opacity: Math.max(mugre, manchasVivas ? 0.8 : 0) * mancha.vida * 0.85,
                   width: lado * mancha.r * 2,
                   height: lado * mancha.r * 1.5,
                   borderRadius: lado * mancha.r,

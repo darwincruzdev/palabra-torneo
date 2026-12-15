@@ -77,8 +77,50 @@ export type Mascota = {
 /** Comida por punto de la jornada. Un día bueno da 7, uno flojo 1. */
 export const COMIDA_POR_PUNTO = 1;
 
-/** Lo que cuesta una ración. */
+/** Lo que cuesta una ración normal. */
 export const COSTE_RACION = 3;
+
+/**
+ * Lo que se le puede dar de comer.
+ *
+ * Tres cosas y no una, porque dar de comer tiene que ser una decisión y no un
+ * botón. La manzana llena menos pero no engorda jamás: es lo que le das a una
+ * que ya va gordita. La tarta alegra como nada y engorda el doble y medio: es
+ * un capricho, y como capricho hay que pagarlo.
+ */
+export type Alimento = 'manzana' | 'galleta' | 'tarta';
+
+export type Comida = {
+  nombre: string;
+  emoji: string;
+  coste: number;
+  /** Lo que sube el hambre. */
+  llena: number;
+  /** Lo que sube la felicidad. */
+  alegra: number;
+  /** Multiplica lo que engordaría una ración. Cero es no engordar nunca. */
+  engorda: number;
+};
+
+export const COMIDAS: Record<Alimento, Comida> = {
+  manzana: { nombre: 'Manzana', emoji: '🍎', coste: 2, llena: 45, alegra: 3, engorda: 0 },
+  galleta: { nombre: 'Galleta', emoji: '🍪', coste: COSTE_RACION, llena: 60, alegra: 12, engorda: 1 },
+  tarta: { nombre: 'Tarta', emoji: '🍰', coste: 5, llena: 55, alegra: 30, engorda: 2.5 },
+};
+
+export const ALIMENTOS: readonly Alimento[] = ['manzana', 'galleta', 'tarta'];
+
+/**
+ * Por encima de aquí ya no le cabe nada.
+ *
+ * Insistir con una mascota llena no la engorda: la escupe y no cuesta comida.
+ * Cebarla tiene que costar varias visitas, no una sentada dándole al botón.
+ */
+export const UMBRAL_LLENA = 92;
+
+export function estaLlena(estado: Estado): boolean {
+  return estado.hambre >= UMBRAL_LLENA;
+}
 
 /**
  * La comida ganada en esa liga, de todo el historial.
@@ -240,13 +282,41 @@ export function estadoAhora(mascota: Mascota, ahora: number): Estado {
 
 export type Accion = 'alimentar' | 'banar' | 'jugar' | 'acariciar';
 
-/** Lo que cuesta cada cosa. Sólo la comida se paga. */
-export const COSTE: Record<Accion, number> = {
-  alimentar: COSTE_RACION,
-  banar: 0,
-  jugar: 0,
-  acariciar: 0,
+/**
+ * Cómo ha ido la acción, que ya no es un sí o un no.
+ *
+ * Los minijuegos no dan todos lo mismo: no es igual una partida de pelota en
+ * la que la ha traído seis veces que una en la que se cansó a la segunda. Esto
+ * es lo que trae el resultado desde la pantalla hasta las barras.
+ */
+export type Detalle = {
+  /** Qué le has dado. Si no se dice, una galleta. */
+  alimento?: Alimento;
+  /** Veces que ha traído la pelota. */
+  cobros?: number;
+  /** Segundos seguidos de mimo. */
+  mimo?: number;
 };
+
+/** Cada cuántos cobros seguidos hay premio. */
+export const RACHA_PELOTA = 3;
+const FELICIDAD_POR_COBRO = 12;
+const PREMIO_RACHA = 18;
+
+/**
+ * Segundos de mimo a partir de los cuales ya se cansa.
+ *
+ * Mimarla es bueno, pero insistir sin parar no: pasado el tope deja de sumar y
+ * empieza a restar, que es lo que justifica que en la pantalla se aparte.
+ */
+export const MIMO_TOPE = 6;
+const FELICIDAD_POR_MIMO = 3;
+
+/** Lo que cuesta. Sólo se paga la comida, y cada una lo suyo. */
+export function costeDe(accion: Accion, detalle: Detalle = {}): number {
+  if (accion !== 'alimentar') return 0;
+  return COMIDAS[detalle.alimento ?? 'galleta'].coste;
+}
 
 /**
  * Lo que engorda una ración, según el hambre que tuviera.
@@ -262,8 +332,12 @@ function engordaPorRacion(hambre: number): number {
 }
 
 /** Por qué no se puede hacer algo, o `null` si sí se puede. */
-export function impedimento(accion: Accion, saldoActual: number): string | null {
-  if (COSTE[accion] > saldoActual) return 'No te queda comida.';
+export function impedimento(
+  accion: Accion,
+  saldoActual: number,
+  detalle: Detalle = {}
+): string | null {
+  if (costeDe(accion, detalle) > saldoActual) return 'No te queda comida.';
   return null;
 }
 
@@ -301,24 +375,39 @@ export function hacer(
   mascota: Mascota,
   accion: Accion,
   ahora: number,
-  hoy: string
+  hoy: string,
+  detalle: Detalle = {}
 ): Mascota {
   const estado = estadoAhora(mascota, ahora);
 
+  // Una mascota llena escupe lo que le des: ni come, ni engorda, ni te cuesta
+  // comida. Devolverla tal cual es además lo que hace que la pantalla no tenga
+  // que escribir nada en Firestore cuando pasa esto.
+  if (accion === 'alimentar' && estaLlena(estado)) return mascota;
+
   let { hambre, limpieza, felicidad, peso } = estado;
   if (accion === 'alimentar') {
-    peso += engordaPorRacion(hambre);
-    hambre += 60;
-    felicidad += 5;
+    const comida = COMIDAS[detalle.alimento ?? 'galleta'];
+    peso += engordaPorRacion(hambre) * comida.engorda;
+    hambre += comida.llena;
+    felicidad += comida.alegra;
   } else if (accion === 'banar') {
     limpieza = 100;
   } else if (accion === 'jugar') {
-    felicidad += 35;
-    limpieza -= 8;
-    hambre -= 5;
-    peso -= 0.8;
+    // Cada carrera suma, y cada tres seguidas hay premio: es lo que convierte
+    // tirar la pelota en algo que apetece repetir.
+    const cobros = Math.max(1, Math.round(detalle.cobros ?? 1));
+    const premios = Math.floor(cobros / RACHA_PELOTA);
+    felicidad += cobros * FELICIDAD_POR_COBRO + premios * PREMIO_RACHA;
+    limpieza -= cobros * 3;
+    hambre -= cobros * 3;
+    peso -= cobros * 0.5;
   } else {
-    felicidad += 18;
+    // Mimar suma hasta que se cansa; a partir de ahí resta.
+    const segundos = entre(detalle.mimo ?? MIMO_TOPE, 0, 120);
+    felicidad +=
+      Math.min(segundos, MIMO_TOPE) * FELICIDAD_POR_MIMO -
+      Math.max(0, segundos - MIMO_TOPE) * 1.5;
   }
 
   // La racha cuenta días, no acciones: da igual cuántas veces la toques hoy.
@@ -338,7 +427,7 @@ export function hacer(
     salud: estado.salud,
     peso: entre(peso, PESO_MIN, PESO_MAX),
     medida: ahora,
-    gastado: mascota.gastado + COSTE[accion],
+    gastado: mascota.gastado + costeDe(accion, detalle),
     ultimoDia: hoy,
     racha,
     etapa: Math.max(mascota.etapa, etapaPorRacha(racha)),
@@ -395,6 +484,36 @@ export function reluce(estado: Estado): boolean {
     estado.limpieza > 80 &&
     Math.abs(estado.peso - PESO_NORMAL) < 12
   );
+}
+
+/**
+ * Cómo está de carnes, que es lo que se ve de lejos.
+ *
+ * Son tres y no un número porque todo lo que depende del peso —lo ancha que se
+ * pinta, lo que corre, si se tambalea o jadea— se decide por tramos. Tener el
+ * tramo con nombre evita repetir el mismo `peso > 115` por media app.
+ */
+export type Hechura = 'flaca' | 'normal' | 'gordita';
+
+export const PESO_FLACA = 88;
+export const PESO_GORDITA = 115;
+
+export function hechuraDe(peso: number): Hechura {
+  if (peso < PESO_FLACA) return 'flaca';
+  if (peso > PESO_GORDITA) return 'gordita';
+  return 'normal';
+}
+
+/**
+ * Lo ancha que se pinta, de 0,70 a 1,32.
+ *
+ * Exagerado a propósito respecto a lo que dice la báscula: en el parque se la
+ * ve del tamaño de una uña, y una diferencia honrada del quince por ciento no
+ * se distingue desde ahí. Lo que tiene que leerse es "esa está gordita", no el
+ * número exacto.
+ */
+export function anchuraPorPeso(peso: number): number {
+  return entre(1 + (peso - PESO_NORMAL) * 0.0075, 0.7, 1.32);
 }
 
 /** Cuánta porquería lleva encima, de 0 a 1. */

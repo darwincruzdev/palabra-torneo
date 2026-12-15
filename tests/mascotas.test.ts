@@ -3,8 +3,16 @@ import { describe, it } from 'node:test';
 import { AVATAR_POR_DEFECTO } from '../src/game/avatares';
 import {
   adoptar,
+  ALIMENTOS,
+  anchuraPorPeso,
   animo,
+  COMIDAS,
   COSTE_RACION,
+  costeDe,
+  estaLlena,
+  hechuraDe,
+  MIMO_TOPE,
+  RACHA_PELOTA,
   comidaGanada,
   escalaDeEtapa,
   estadoAhora,
@@ -13,6 +21,8 @@ import {
   impedimento,
   type Mascota,
   PESO_NORMAL,
+  PESO_FLACA,
+  PESO_GORDITA,
   rachaAhora,
   reluce,
   saldo,
@@ -127,9 +137,19 @@ describe('la salud y la enfermedad', () => {
 });
 
 describe('el peso', () => {
-  it('insistir con la comida cuando ya está llena la engorda', () => {
+  it('engorda comiendo de más día tras día, no de una sentada', () => {
     let m = nueva();
+    // Cinco seguidas: se llena a la primera y escupe el resto.
     for (let i = 0; i < 5; i += 1) m = hacer(m, 'alimentar', T0, HOY);
+    assert.ok(m.peso < PESO_NORMAL + 6, `de una sentada ya pesa ${m.peso}`);
+
+    // Pero volver por la tarde a darle otra, eso sí se acumula. Y tiene que
+    // ser más tarde: a las dos horas sigue llena y la escupiría.
+    for (let dia = 0; dia < 25; dia += 1) {
+      const cuando = T0 + dia * 24 * HORA;
+      m = hacer(m, 'alimentar', cuando, HOY);
+      m = hacer(m, 'alimentar', cuando + 8 * HORA, HOY);
+    }
     assert.ok(m.peso > PESO_NORMAL + 15, `peso ${m.peso}`);
   });
 
@@ -236,11 +256,13 @@ describe('la comida', () => {
 
   it('no se puede gastar más de lo ganado', () => {
     const ganada = COSTE_RACION * 2;
-    let m = nueva();
+    // Con hambre de verdad, para que las dos raciones entren: una llena no
+    // come, y lo que no come no se paga.
+    let m = con({ hambre: 0 });
     assert.equal(impedimento('alimentar', saldo(ganada, m)), null);
 
     m = hacer(m, 'alimentar', T0, HOY);
-    m = hacer(m, 'alimentar', T0, HOY);
+    m = hacer(m, 'alimentar', T0 + 12 * HORA, HOY);
     assert.equal(saldo(ganada, m), 0);
     assert.ok(impedimento('alimentar', saldo(ganada, m)));
   });
@@ -285,10 +307,173 @@ describe('cómo se la ve', () => {
     assert.equal(hacer(sucia, 'banar', T0, HOY).limpieza, 100);
 
     const triste = con({ felicidad: 10 });
-    assert.ok(hacer(triste, 'jugar', T0, HOY).felicidad > 30);
+    // Una carrera suelta alegra poco; una partida entera, mucho.
+    assert.ok(hacer(triste, 'jugar', T0, HOY).felicidad > 15);
+    assert.ok(hacer(triste, 'jugar', T0, HOY, { cobros: 4 }).felicidad > 60);
     assert.ok(hacer(triste, 'acariciar', T0, HOY).felicidad > 20);
 
     const hambrienta = con({ hambre: 10 });
     assert.ok(hacer(hambrienta, 'alimentar', T0, HOY).hambre > 50);
+  });
+});
+
+
+describe('lo que se le da de comer', () => {
+  it('la manzana llena y no engorda nunca', () => {
+    // Con el estómago lleno es cuando engorda cualquier otra cosa.
+    const casiLlena = con({ hambre: 85 });
+    const antes = estadoAhora(casiLlena, T0).peso;
+    const m = hacer(casiLlena, 'alimentar', T0, HOY, { alimento: 'manzana' });
+    assert.equal(m.peso, antes);
+    assert.ok(m.hambre > casiLlena.hambre);
+  });
+
+  it('la tarta alegra más que nada y engorda más que nada', () => {
+    const base = con({ hambre: 80, felicidad: 40 });
+    const conTarta = hacer(base, 'alimentar', T0, HOY, { alimento: 'tarta' });
+    const conGalleta = hacer(base, 'alimentar', T0, HOY, { alimento: 'galleta' });
+    const conManzana = hacer(base, 'alimentar', T0, HOY, { alimento: 'manzana' });
+
+    assert.ok(conTarta.felicidad > conGalleta.felicidad);
+    assert.ok(conGalleta.felicidad > conManzana.felicidad);
+    assert.ok(conTarta.peso > conGalleta.peso);
+    assert.ok(conGalleta.peso > conManzana.peso);
+  });
+
+  it('sin decir qué, es una galleta', () => {
+    assert.deepEqual(
+      hacer(con({ hambre: 50 }), 'alimentar', T0, HOY),
+      hacer(con({ hambre: 50 }), 'alimentar', T0, HOY, { alimento: 'galleta' })
+    );
+  });
+
+  it('cada una cuesta lo suyo, y lo que no se come es gratis', () => {
+    assert.equal(costeDe('alimentar', { alimento: 'manzana' }), COMIDAS.manzana.coste);
+    assert.equal(costeDe('alimentar', { alimento: 'tarta' }), COMIDAS.tarta.coste);
+    assert.equal(costeDe('alimentar'), COSTE_RACION);
+    assert.equal(costeDe('jugar', { alimento: 'tarta' }), 0);
+    assert.equal(costeDe('banar'), 0);
+    assert.equal(costeDe('acariciar'), 0);
+  });
+
+  it('con poca comida aún alcanza para una manzana', () => {
+    assert.equal(impedimento('alimentar', 2, { alimento: 'manzana' }), null);
+    assert.ok(impedimento('alimentar', 2, { alimento: 'tarta' }));
+  });
+
+  it('todas llenan algo y ninguna es gratis', () => {
+    for (const cual of ALIMENTOS) {
+      assert.ok(COMIDAS[cual].llena > 0, cual);
+      assert.ok(COMIDAS[cual].coste > 0, cual);
+    }
+  });
+});
+
+describe('una mascota llena no come más', () => {
+  it('se sabe cuándo ya no le cabe', () => {
+    assert.equal(estaLlena(estadoAhora(con({ hambre: 100 }), T0)), true);
+    assert.equal(estaLlena(estadoAhora(con({ hambre: 60 }), T0)), false);
+  });
+
+  it('la escupe: ni come, ni engorda, ni cuesta comida', () => {
+    const llena = con({ hambre: 100, gastado: 7 });
+    const m = hacer(llena, 'alimentar', T0, HOY, { alimento: 'tarta' });
+    assert.deepEqual(m, llena);
+    assert.equal(m.gastado, 7);
+  });
+
+  it('cebarla a base de insistir no cuela', () => {
+    let m = con({ hambre: 20 });
+    for (let i = 0; i < 30; i += 1) {
+      m = hacer(m, 'alimentar', T0, HOY, { alimento: 'tarta' });
+    }
+    // Se llena a la segunda o tercera y a partir de ahí no admite más.
+    assert.ok(m.peso < 112, `engordó hasta ${m.peso} de una sentada`);
+  });
+
+  it('pero comiendo cada día sí engorda', () => {
+    let m = con({ hambre: 20 });
+    for (let dia = 0; dia < 20; dia += 1) {
+      m = hacer(m, 'alimentar', T0 + dia * 24 * HORA, HOY, { alimento: 'tarta' });
+      m = hacer(m, 'alimentar', T0 + dia * 24 * HORA + 8 * HORA, HOY, { alimento: 'tarta' });
+    }
+    assert.ok(m.peso > PESO_GORDITA, `se quedó en ${m.peso}`);
+  });
+});
+
+describe('la pelota', () => {
+  it('cuantas más trae, más contenta', () => {
+    const triste = con({ felicidad: 10 });
+    const una = hacer(triste, 'jugar', T0, HOY, { cobros: 1 });
+    const cuatro = hacer(triste, 'jugar', T0, HOY, { cobros: 4 });
+    assert.ok(cuatro.felicidad > una.felicidad);
+  });
+
+  it('cada tres seguidas hay premio', () => {
+    const triste = con({ felicidad: 0 });
+    const dos = hacer(triste, 'jugar', T0, HOY, { cobros: 2 }).felicidad;
+    const tres = hacer(triste, 'jugar', T0, HOY, { cobros: RACHA_PELOTA }).felicidad;
+    // El salto de dos a tres es mayor que el de una a dos: eso es el premio.
+    const una = hacer(triste, 'jugar', T0, HOY, { cobros: 1 }).felicidad;
+    assert.ok(tres - dos > dos - una, `${tres - dos} no supera ${dos - una}`);
+  });
+
+  it('correr cansa, ensucia y adelgaza', () => {
+    const base = con({ hambre: 80, limpieza: 80, peso: 120 });
+    const m = hacer(base, 'jugar', T0, HOY, { cobros: 5 });
+    assert.ok(m.hambre < 80);
+    assert.ok(m.limpieza < 80);
+    assert.ok(m.peso < 120);
+  });
+
+  it('sin decir cuántas, cuenta una', () => {
+    assert.equal(
+      hacer(con({ felicidad: 0 }), 'jugar', T0, HOY).felicidad,
+      hacer(con({ felicidad: 0 }), 'jugar', T0, HOY, { cobros: 1 }).felicidad
+    );
+  });
+});
+
+describe('los mimos', () => {
+  it('mimarla la alegra', () => {
+    const triste = con({ felicidad: 10 });
+    assert.ok(hacer(triste, 'acariciar', T0, HOY, { mimo: 4 }).felicidad > 10);
+  });
+
+  it('pasado el tope deja de sumar', () => {
+    const triste = con({ felicidad: 0 });
+    const justo = hacer(triste, 'acariciar', T0, HOY, { mimo: MIMO_TOPE }).felicidad;
+    const pasado = hacer(triste, 'acariciar', T0, HOY, { mimo: MIMO_TOPE * 4 }).felicidad;
+    assert.ok(pasado < justo, `insistir salió a cuenta: ${pasado} vs ${justo}`);
+  });
+
+  it('insistir mucho no la deja peor de lo que estaba', () => {
+    const m = hacer(con({ felicidad: 30 }), 'acariciar', T0, HOY, { mimo: 300 });
+    assert.ok(m.felicidad >= 0);
+  });
+});
+
+describe('cómo está de carnes', () => {
+  it('cada tramo tiene su nombre', () => {
+    assert.equal(hechuraDe(PESO_NORMAL), 'normal');
+    assert.equal(hechuraDe(PESO_FLACA - 1), 'flaca');
+    assert.equal(hechuraDe(PESO_GORDITA + 1), 'gordita');
+    assert.equal(hechuraDe(PESO_FLACA), 'normal');
+    assert.equal(hechuraDe(PESO_GORDITA), 'normal');
+  });
+
+  it('se ensancha con el peso, sin pasarse', () => {
+    assert.ok(anchuraPorPeso(140) > anchuraPorPeso(100));
+    assert.ok(anchuraPorPeso(100) > anchuraPorPeso(60));
+    assert.equal(anchuraPorPeso(PESO_NORMAL), 1);
+    // Topada por los dos lados: ni un palo ni una pelota.
+    assert.ok(anchuraPorPeso(1000) <= 1.32);
+    assert.ok(anchuraPorPeso(-1000) >= 0.7);
+  });
+
+  it('la diferencia se nota a simple vista', () => {
+    const flaca = anchuraPorPeso(70);
+    const gorda = anchuraPorPeso(135);
+    assert.ok(gorda - flaca > 0.4, `sólo ${gorda - flaca} de diferencia`);
   });
 });
