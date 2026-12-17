@@ -1,4 +1,5 @@
 import type { AccesoriosGuardados } from '../tipos';
+import { compradoEl, type Mascota } from './mascotas';
 
 /**
  * Lo que se le puede poner a una mascota encima: un accesorio por ranura.
@@ -7,17 +8,24 @@ import type { AccesoriosGuardados } from '../tipos';
  * ninguno— y cada accesorio dice en cuál va. Añadir uno es sumar aquí su
  * entrada, su dibujo en `assets/mascotas/accesorios/` y dónde se apoya en
  * `src/components/accesoriosMascota.ts`; la regla de Firestore tiene su propia
- * lista de ids, que hay que ampliar a la vez.
+ * lista de ids, y sus precios, que hay que ampliar a la vez.
+ *
+ * No son gratis: cada uno se compra una vez por liga con puntos de la
+ * despensa (`precio`, 1 punto = 1 ración) y desde entonces se pone y se quita
+ * sin pagar.
  */
 export type Ranura = 'cabeza' | 'ojos';
 
 export const RANURAS: readonly Ranura[] = ['cabeza', 'ojos'];
 
 export const ACCESORIOS = {
-  gorro_navidad: { ranura: 'cabeza', nombre: 'Gorro de Navidad', emoji: '🎅' },
-  gafas_sol: { ranura: 'ojos', nombre: 'Gafas de sol', emoji: '🕶️' },
-  gafas_meme: { ranura: 'ojos', nombre: 'Gafas de meme', emoji: '😎' },
-} as const satisfies Record<string, { ranura: Ranura; nombre: string; emoji: string }>;
+  gafas_sol: { ranura: 'ojos', nombre: 'Gafas de sol', emoji: '🕶️', precio: 1 },
+  gorro_navidad: { ranura: 'cabeza', nombre: 'Gorro de Navidad', emoji: '🎅', precio: 3 },
+  gafas_meme: { ranura: 'ojos', nombre: 'Gafas de meme', emoji: '😎', precio: 5 },
+} as const satisfies Record<
+  string,
+  { ranura: Ranura; nombre: string; emoji: string; precio: number }
+>;
 
 export type IdAccesorio = keyof typeof ACCESORIOS;
 
@@ -65,14 +73,63 @@ export function llevaAlgo(accesorios: AccesoriosMascota): boolean {
 export function conAccesorio(
   actual: unknown,
   ranura: Ranura,
-  id: IdAccesorio | null
+  id: IdAccesorio | null,
+  desbloqueados: readonly string[]
 ): AccesoriosGuardados {
   if (id !== null && !vaEn(ranura, id)) {
     throw new Error(`${id} no va en ${ranura}`);
+  }
+  if (id !== null && !desbloqueados.includes(id)) {
+    throw new Error(`${id} no está comprado`);
   }
   const limpio = normalizarAccesorios(actual);
   return {
     cabeza: ranura === 'cabeza' ? id : (limpio.cabeza ?? null),
     ojos: ranura === 'ojos' ? id : (limpio.ojos ?? null),
+  };
+}
+
+/** Lo comprado, limpio: sólo ids que existen y sin repetir. */
+export function desbloqueadosDe(mascota: { desbloqueados?: unknown }): IdAccesorio[] {
+  const lista = Array.isArray(mascota.desbloqueados) ? mascota.desbloqueados : [];
+  return [...new Set(lista.filter(esAccesorio))];
+}
+
+export type Compra =
+  | { ok: true; mascota: Mascota }
+  | { ok: false; motivo: 'no-existe' | 'ya-comprado' | 'sin-puntos' };
+
+/**
+ * Comprar un accesorio con puntos de la despensa, y ponérselo.
+ *
+ * Se paga como lo que se da a otras mascotas: sube `gastado` y se apunta en
+ * `comprado` del día, que `despensaDe` descuenta. No es comida: ni el hambre,
+ * ni el peso, ni el cierre del día se enteran.
+ *
+ * `despensa` es lo que queda ahora (`despensaDe`), que sólo sabe calcular el
+ * cliente: la regla de Firestore no puede sumar el historial de la liga, así
+ * que lo que comprueba allí es que `gastado` suba lo que vale.
+ */
+export function comprarAccesorio(
+  mascota: Mascota,
+  id: string,
+  despensa: number,
+  hoy: string
+): Compra {
+  if (!esAccesorio(id)) return { ok: false, motivo: 'no-existe' };
+  const tiene = desbloqueadosDe(mascota);
+  if (tiene.includes(id)) return { ok: false, motivo: 'ya-comprado' };
+  const { precio, ranura } = ACCESORIOS[id];
+  if (despensa < precio) return { ok: false, motivo: 'sin-puntos' };
+  const desbloqueados = [...tiene, id];
+  return {
+    ok: true,
+    mascota: {
+      ...mascota,
+      gastado: mascota.gastado + precio,
+      comprado: { ...(mascota.comprado ?? {}), [hoy]: compradoEl(mascota, hoy) + precio },
+      desbloqueados,
+      accesorios: conAccesorio(mascota.accesorios, ranura, id, desbloqueados),
+    },
   };
 }

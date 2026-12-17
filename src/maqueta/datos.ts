@@ -290,12 +290,22 @@ export function construirMaqueta(hoy: string): {
     // para probar que una manzana la cura aunque no le quepa nada más.
     paco: bicho('gatito', 'Bigotes', { raciones: 3, dias: 1, felicidad: 60, salud: 30, hambre: 100 }),
   };
-  // Algunas con accesorios, para ver cómo quedan en el parque y en la Tabla.
-  // La mía va sin nada: se le ponen desde su pantalla.
-  mascotasFamilia.lucia.accesorios = { cabeza: null, ojos: 'gafas_meme' };
-  mascotasFamilia.papa.accesorios = { cabeza: 'gorro_navidad', ojos: null };
-  mascotasFamilia.mama.accesorios = { cabeza: 'gorro_navidad', ojos: 'gafas_sol' };
-  mascotasFamilia.carmen.accesorios = { cabeza: 'gorro_navidad', ojos: 'gafas_meme' };
+  // Algunas con accesorios, comprados, para ver cómo quedan en el parque y
+  // en la Tabla. La mía va sin nada: se compran desde su pantalla.
+  const conPuesto = (m: Mascota, accesorios: NonNullable<Mascota['accesorios']>) => {
+    m.accesorios = accesorios;
+    m.desbloqueados = [accesorios.cabeza, accesorios.ojos].filter(
+      (id): id is NonNullable<Mascota['desbloqueados']>[number] => Boolean(id)
+    );
+  };
+  conPuesto(mascotasFamilia.lucia, { cabeza: null, ojos: 'gafas_meme' });
+  conPuesto(mascotasFamilia.papa, { cabeza: 'gorro_navidad', ojos: null });
+  conPuesto(mascotasFamilia.mama, { cabeza: 'gorro_navidad', ojos: 'gafas_sol' });
+  conPuesto(mascotasFamilia.carmen, { cabeza: 'gorro_navidad', ojos: 'gafas_meme' });
+  // Con puntos para probar la tienda: los dos últimos días no le dio nada de
+  // la despensa (ya cerrados, así que ni el tamaño ni el peso cambian), y le
+  // quedan diez, uno más de lo que cuesta todo.
+  for (const atras of [1, 2]) mascotasFamilia.darwin.comido[sumarDias(hoy, -atras)] = 0;
 
   /**
    * Seis más, sólo para el parque.

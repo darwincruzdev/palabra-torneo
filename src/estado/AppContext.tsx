@@ -93,7 +93,13 @@ import { FACTOR_LETRA_GRANDE, ProveedorEscala } from './escala';
 import * as datos from '../firebase/datos';
 import { construirMaqueta, MAQUETA_ACTIVA, UID_MAQUETA } from '../maqueta/datos';
 import { asientoDe, type VisitaGuardada } from '../game/visitas';
-import { conAccesorio, type IdAccesorio, type Ranura } from '../game/accesorios';
+import {
+  comprarAccesorio,
+  conAccesorio,
+  desbloqueadosDe,
+  type IdAccesorio,
+  type Ranura,
+} from '../game/accesorios';
 import { puestoEn, suerteDe as suerteDelPuesto, type Puesto } from '../game/puesto';
 import {
   adoptar,
@@ -225,6 +231,11 @@ type Estado = {
   renombrarMascota: (torneoId: string, nombre: string) => Promise<void>;
   /** Ponerle o quitarle un accesorio a la mía, sin tocar la otra ranura. */
   ponerAccesorio: (torneoId: string, ranura: Ranura, id: IdAccesorio | null) => Promise<void>;
+  /**
+   * Comprar un accesorio con puntos de la despensa de esa liga, y ponérselo.
+   * Devuelve por qué no se ha podido, o null si se compró.
+   */
+  comprarAccesorio: (torneoId: string, id: IdAccesorio) => Promise<string | null>;
   /** El libro de visitas de mi mascota en esa liga, en vivo. Devuelve cómo dejar de escuchar. */
   escucharVisitas: (torneoId: string, callback: (visitas: VisitaGuardada[]) => void) => () => void;
   /** Hacerle algo. Devuelve por qué no se ha podido, o null si se hizo. */
@@ -1295,7 +1306,10 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       if (!uid) return;
       const crudo = mascotas[torneoId]?.[uid];
       if (!crudo) return;
-      const accesorios = conAccesorio(crudo.accesorios, ranura, id);
+      // Sólo lo comprado: lo que no lo esté ni se pinta ni lo aceptaría la regla.
+      const tiene = desbloqueadosDe(crudo);
+      if (id !== null && !tiene.includes(id)) return;
+      const accesorios = conAccesorio(crudo.accesorios, ranura, id, tiene);
       const bicho = { ...alDia(crudo, hoy), accesorios };
       setMascotas((previo) => ({
         ...previo,
@@ -1305,6 +1319,41 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       await datos.guardarMascota(torneoId, uid, bicho).catch(() => {});
     },
     [uid, mascotas, hoy]
+  );
+  const comprarAccesorioDe = useCallback(
+    async (torneoId: string, id: IdAccesorio): Promise<string | null> => {
+      if (!uid) return 'Hay que entrar para comprar.';
+      const crudo = mascotas[torneoId]?.[uid];
+      if (!crudo) return 'Primero adopta una mascota en esta liga.';
+      // El saldo lo calcula el cliente con el historial de la liga; la regla
+      // sólo puede comprobar que lo gastado suba lo que vale.
+      const compra = comprarAccesorio(alDia(crudo, hoy), id, comidaDe(torneoId), hoy);
+      if (!compra.ok) {
+        return compra.motivo === 'sin-puntos'
+          ? 'No te llegan los puntos.'
+          : compra.motivo === 'ya-comprado'
+            ? 'Ya lo tienes.'
+            : 'Ese accesorio no existe.';
+      }
+      const antes = mascotas[torneoId]?.[uid];
+      setMascotas((previo) => ({
+        ...previo,
+        [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: compra.mascota },
+      }));
+      if (!datos.hayFirebase) return null;
+      try {
+        await datos.guardarMascota(torneoId, uid, compra.mascota);
+        return null;
+      } catch {
+        // Si no se ha guardado, no se ha comprado: se deshace.
+        setMascotas((previo) => ({
+          ...previo,
+          [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: antes },
+        }));
+        return 'No se ha podido comprar. Prueba otra vez.';
+      }
+    },
+    [uid, mascotas, hoy, comidaDe]
   );
   /**
    * Cuidarla. Devuelve el motivo si no se ha podido, o null si sí.
@@ -1488,6 +1537,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     adoptarMascota,
     renombrarMascota,
     ponerAccesorio,
+    comprarAccesorio: comprarAccesorioDe,
     escucharVisitas,
     cuidar,
     cuidarAjena,

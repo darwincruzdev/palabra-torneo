@@ -1,4 +1,5 @@
 import type { AccesoriosGuardados, DiaTorneo } from '../tipos';
+import type { IdAccesorio } from './accesorios';
 import { sumarDias } from './fecha';
 
 /**
@@ -123,6 +124,20 @@ export type Mascota = {
    * para su cierre: ella no se lo ha comido.
    */
   donado?: Record<string, number>;
+
+  /**
+   * Lo que su dueño ha gastado en la tienda, AAAA-MM-DD → puntos.
+   *
+   * Como `donado`: sale de la despensa, pero ni es comida ni cuenta para el
+   * cierre del día ni para el peso.
+   */
+  comprado?: Record<string, number>;
+
+  /**
+   * Los accesorios que su dueño ya ha comprado en esta liga. Sólo crece:
+   * lo comprado se queda, se lleve puesto o no. Ver `comprarAccesorio`.
+   */
+  desbloqueados?: IdAccesorio[];
 
   /** La última vez que alguien que no es su dueño le hizo algo. */
   visita?: Visita;
@@ -295,6 +310,11 @@ export function donadoEl(mascota: Mascota, fecha: string): number {
   return mascota.donado?.[fecha] ?? 0;
 }
 
+/** Lo que su dueño ha gastado ese día en la tienda. */
+export function compradoEl(mascota: Mascota, fecha: string): number {
+  return mascota.comprado?.[fecha] ?? 0;
+}
+
 /**
  * Lo que le queda en la despensa.
  *
@@ -325,8 +345,9 @@ export function despensaDe(
   for (let n = 0; n < 1200 && fecha <= hoy; n += 1) {
     despensa = Math.min(TOPE_DESPENSA, despensa);
     despensa += ganadoPorDia[fecha] ?? 0;
-    // Lo que le dio a la suya y lo que dio a las de otros sale de lo mismo.
-    despensa -= comidoEl(mascota, fecha) + donadoEl(mascota, fecha);
+    // Lo que le dio a la suya, lo que dio a las de otros y lo que compró en
+    // la tienda sale de lo mismo.
+    despensa -= comidoEl(mascota, fecha) + donadoEl(mascota, fecha) + compradoEl(mascota, fecha);
     despensa = Math.max(0, despensa);
     fecha = sumarDias(fecha, 1);
   }
@@ -665,6 +686,7 @@ export function cerrarDias(mascota: Mascota, hoy: string): Mascota {
     comido: podar(mascota.comido, hoy),
     ...(mascota.regalado ? { regalado: podar(mascota.regalado, hoy) } : {}),
     ...(mascota.donado ? { donado: podar(mascota.donado, hoy) } : {}),
+    ...(mascota.comprado ? { comprado: podar(mascota.comprado, hoy) } : {}),
   };
 }
 

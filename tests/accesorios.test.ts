@@ -6,12 +6,21 @@ import {
   ACCESORIOS,
   RANURAS,
   conAccesorio,
+  comprarAccesorio,
+  desbloqueadosDe,
   llevaAlgo,
   normalizarAccesorios,
   vaEn,
   type IdAccesorio,
 } from '../src/game/accesorios';
 import { DIBUJOS, colocar, colocarTodos } from '../src/components/accesoriosMascota';
+import {
+  adoptar,
+  comidoEl,
+  compradoEl,
+  despensaDe,
+  type Mascota,
+} from '../src/game/mascotas';
 import { MEDIDAS } from '../src/components/anclajesMascota';
 import type { EstadoSprite, Variante } from '../src/components/hojasMascota';
 import type { Especie } from '../src/game/mascotas';
@@ -19,6 +28,8 @@ import type { Especie } from '../src/game/mascotas';
 const ESPECIES: Especie[] = ['conejo', 'gatito', 'hamster', 'panda', 'rana'];
 const VARIANTES: Variante[] = ['normal', 'flaco', 'enclenque', 'obeso'];
 const IDS = Object.keys(ACCESORIOS) as IdAccesorio[];
+/** Con todo comprado, para probar sólo las ranuras. */
+const TODOS: IdAccesorio[] = IDS;
 
 /** Ancho y alto de un PNG, de su cabecera. */
 function medidasPng(nombre: string): [number, number] {
@@ -53,24 +64,31 @@ describe('normalizar y validar', () => {
   });
 
   it('las ranuras son independientes: gafas solas, gorro solo, los dos o nada', () => {
-    let a = conAccesorio(undefined, 'ojos', 'gafas_sol');
+    let a = conAccesorio(undefined, 'ojos', 'gafas_sol', TODOS);
     assert.deepEqual(a, { cabeza: null, ojos: 'gafas_sol' });
-    a = conAccesorio(a, 'cabeza', 'gorro_navidad');
+    a = conAccesorio(a, 'cabeza', 'gorro_navidad', TODOS);
     assert.deepEqual(a, { cabeza: 'gorro_navidad', ojos: 'gafas_sol' });
-    a = conAccesorio(a, 'ojos', null);
+    a = conAccesorio(a, 'ojos', null, TODOS);
     assert.deepEqual(a, { cabeza: 'gorro_navidad', ojos: null });
-    a = conAccesorio(a, 'cabeza', null);
+    a = conAccesorio(a, 'cabeza', null, TODOS);
     assert.deepEqual(a, { cabeza: null, ojos: null });
     assert.equal(llevaAlgo(normalizarAccesorios(a)), false);
   });
 
   it('unas gafas quitan las otras: van en la misma ranura', () => {
-    const a = conAccesorio({ cabeza: 'gorro_navidad', ojos: 'gafas_sol' }, 'ojos', 'gafas_meme');
+    const a = conAccesorio({ cabeza: 'gorro_navidad', ojos: 'gafas_sol' }, 'ojos', 'gafas_meme', TODOS);
     assert.deepEqual(a, { cabeza: 'gorro_navidad', ojos: 'gafas_meme' });
   });
 
+  it('no deja ponerse lo que no está comprado', () => {
+    assert.throws(() => conAccesorio({}, 'ojos', 'gafas_sol', []), /no está comprado/);
+    assert.throws(() => conAccesorio({}, 'cabeza', 'gorro_navidad', ['gafas_sol']));
+    // Quitarse algo siempre se puede.
+    assert.deepEqual(conAccesorio({ ojos: 'gafas_sol' }, 'ojos', null, []), { cabeza: null, ojos: null });
+  });
+
   it('no deja poner algo en la ranura que no es', () => {
-    assert.throws(() => conAccesorio({}, 'cabeza', 'gafas_sol' as IdAccesorio));
+    assert.throws(() => conAccesorio({}, 'cabeza', 'gafas_sol' as IdAccesorio, TODOS));
   });
 });
 
@@ -223,5 +241,81 @@ describe('colocar un accesorio', () => {
         }
       }
     }
+  });
+});
+
+describe('la tienda', () => {
+  const HOY = '2026-12-17';
+  const nueva = (): Mascota => adoptar('panda', 'Nube', 0, HOY);
+
+  it('los precios: gafas de sol 1, gorro 3, gafas de meme 5', () => {
+    assert.equal(ACCESORIOS.gafas_sol.precio, 1);
+    assert.equal(ACCESORIOS.gorro_navidad.precio, 3);
+    assert.equal(ACCESORIOS.gafas_meme.precio, 5);
+  });
+
+  it('con puntos de sobra se compra, se paga y se lo pone', () => {
+    const compra = comprarAccesorio(nueva(), 'gorro_navidad', 4, HOY);
+    assert.ok(compra.ok);
+    const m = compra.mascota;
+    assert.deepEqual(m.desbloqueados, ['gorro_navidad']);
+    assert.equal(m.gastado, 3);
+    assert.equal(compradoEl(m, HOY), 3);
+    assert.deepEqual(m.accesorios, { cabeza: 'gorro_navidad', ojos: null });
+  });
+
+  it('con los puntos justos también', () => {
+    assert.ok(comprarAccesorio(nueva(), 'gafas_meme', 5, HOY).ok);
+  });
+
+  it('sin puntos suficientes no se compra', () => {
+    assert.deepEqual(comprarAccesorio(nueva(), 'gafas_meme', 4, HOY), { ok: false, motivo: 'sin-puntos' });
+    assert.deepEqual(comprarAccesorio(nueva(), 'gafas_sol', 0, HOY), { ok: false, motivo: 'sin-puntos' });
+  });
+
+  it('lo ya comprado no se vuelve a pagar', () => {
+    const primera = comprarAccesorio(nueva(), 'gafas_sol', 9, HOY);
+    assert.ok(primera.ok);
+    assert.deepEqual(comprarAccesorio(primera.mascota, 'gafas_sol', 9, HOY), {
+      ok: false,
+      motivo: 'ya-comprado',
+    });
+  });
+
+  it('un id que no existe no se compra', () => {
+    assert.deepEqual(comprarAccesorio(nueva(), 'corona', 99, HOY), { ok: false, motivo: 'no-existe' });
+  });
+
+  it('comprar unas gafas con otras puestas las cambia, y suma lo del día', () => {
+    let m = nueva();
+    for (const id of ['gafas_sol', 'gorro_navidad', 'gafas_meme']) {
+      const compra = comprarAccesorio(m, id, 99, HOY);
+      assert.ok(compra.ok);
+      m = compra.mascota;
+    }
+    assert.deepEqual(m.desbloqueados, ['gafas_sol', 'gorro_navidad', 'gafas_meme']);
+    assert.deepEqual(m.accesorios, { cabeza: 'gorro_navidad', ojos: 'gafas_meme' });
+    assert.equal(compradoEl(m, HOY), 9);
+    assert.equal(m.gastado, 9);
+  });
+
+  it('la despensa descuenta lo comprado, sin que cuente como comida', () => {
+    const ganado = { [HOY]: 7 };
+    const antes = nueva();
+    const compra = comprarAccesorio(antes, 'gorro_navidad', despensaDe(ganado, antes, HOY), HOY);
+    assert.ok(compra.ok);
+    assert.equal(despensaDe(ganado, antes, HOY), 7);
+    assert.equal(despensaDe(ganado, compra.mascota, HOY), 4);
+    assert.equal(comidoEl(compra.mascota, HOY), 0);
+    assert.deepEqual(compra.mascota.comido, {});
+    // Ni hambre ni peso: comprar no es comer.
+    assert.equal(compra.mascota.hambre, antes.hambre);
+    assert.equal(compra.mascota.peso, antes.peso);
+  });
+
+  it('lo comprado se lee limpio: sin repetidos ni ids raros', () => {
+    assert.deepEqual(desbloqueadosDe({ desbloqueados: ['gafas_sol', 'corona', 'gafas_sol', 3] }), ['gafas_sol']);
+    assert.deepEqual(desbloqueadosDe({}), []);
+    assert.deepEqual(desbloqueadosDe({ desbloqueados: 'gafas_sol' }), []);
   });
 });
