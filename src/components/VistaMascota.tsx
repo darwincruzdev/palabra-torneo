@@ -11,6 +11,7 @@ import {
   type Mascota,
 } from '../game/mascotas';
 import { colores } from '../tema';
+import { normalizarAccesorios, type AccesoriosMascota } from '../game/accesorios';
 import { arrancarReloj, reloj } from './reloj';
 import { SpriteMascota, type Ritmo } from './SpriteMascota';
 import type { EstadoSprite } from './hojasMascota';
@@ -184,6 +185,12 @@ type Props = {
    * pinta, así que lo manda desde fuera.
    */
   meneo?: 'ninguno' | 'tambaleo' | 'pato';
+  /**
+   * Lo que lleva puesto. Por defecto, lo que tenga guardado la mascota: así
+   * sale con sus gafas en el parque, en su pantalla y en las fichas sin que
+   * cada sitio tenga que acordarse.
+   */
+  accesorios?: AccesoriosMascota;
 };
 
 function nivelDe(brillo: boolean | number): number {
@@ -358,6 +365,7 @@ export function VistaMascota({
   brillo,
   manchasVivas,
   meneo = 'ninguno',
+  accesorios,
 }: Props) {
   const mugre = suciedad(estado);
   const nivel = nivelDe(brillo ?? (reluce(estado) && !sprite));
@@ -399,6 +407,7 @@ export function VistaMascota({
           hechura={hechuraDe(estado.peso)}
           escala={escala}
           quieta={quieta}
+          accesorios={accesorios ?? normalizarAccesorios(mascota.accesorios)}
         />
       </Cuerpo>
 

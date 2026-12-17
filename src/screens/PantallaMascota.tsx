@@ -9,6 +9,13 @@ import { SpriteMascota } from '../components/SpriteMascota';
 import { CasaMascota } from '../components/CasaMascota';
 import { animoDelPuesto, fraseDelPuesto } from '../game/puesto';
 import { useApp } from '../estado/AppContext';
+import {
+  ACCESORIOS,
+  normalizarAccesorios,
+  type AccesoriosMascota,
+  type IdAccesorio,
+  type Ranura,
+} from '../game/accesorios';
 import { colorDeTorneo } from '../game/emblema';
 import { fechaJuego } from '../game/fecha';
 import {
@@ -81,6 +88,7 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
     comidaDe,
     adoptarMascota,
     renombrarMascota,
+    ponerAccesorio,
     escucharVisitas,
     cargarResumenes,
     jornadas,
@@ -255,6 +263,13 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
               <Sutil>{SIN_DESPENSA} Bañarla, jugar con ella y mimarla sí puedes.</Sutil>
             )}
           </Tarjeta>
+        )}
+
+        {!deVisita && (
+          <Armario
+            puestos={normalizarAccesorios(mascota.accesorios)}
+            poner={(ranura, id) => ponerAccesorio(torneoId, ranura, id)}
+          />
         )}
 
         {!deVisita && <Visitas visitas={visitas} hoy={hoy} nombreDe={nombreDe} />}
@@ -444,6 +459,46 @@ function Barra({ nombre, valor }: { nombre: string; valor: number }) {
   );
 }
 
+/**
+ * Lo que se le puede poner, cada cosa con su interruptor.
+ *
+ * Una ranura, una cosa: ponerle unas gafas le quita las otras, pero las gafas
+ * y el gorro van cada uno a lo suyo. Se guarda al tocar.
+ */
+function Armario({
+  puestos,
+  poner,
+}: {
+  puestos: AccesoriosMascota;
+  poner: (ranura: Ranura, id: IdAccesorio | null) => void;
+}) {
+  return (
+    <Tarjeta>
+      <Rotulo>Accesorios</Rotulo>
+      <View style={estilos.armario}>
+        {(Object.keys(ACCESORIOS) as IdAccesorio[]).map((id) => {
+          const { ranura, nombre, emoji } = ACCESORIOS[id];
+          const puesto = puestos[ranura] === id;
+          return (
+            <Pressable
+              key={id}
+              onPress={() => poner(ranura, puesto ? null : id)}
+              accessibilityRole="switch"
+              accessibilityState={{ checked: puesto }}
+              accessibilityLabel={nombre}
+              style={[estilos.prenda, puesto && estilos.prendaPuesta]}
+            >
+              <Texto style={[estilos.prendaTexto, puesto && estilos.prendaTextoPuesta]}>
+                {emoji} {nombre}
+              </Texto>
+            </Pressable>
+          );
+        })}
+      </View>
+    </Tarjeta>
+  );
+}
+
 function Fila({
   etiqueta,
   valor,
@@ -561,6 +616,18 @@ const estilos = StyleSheet.create({
   fila: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 },
   filaEtiqueta: { color: colores.textoSuave },
   filaFloja: { color: colores.penalizacion },
+  armario: { flexDirection: 'row', flexWrap: 'wrap', gap: espaciado.sm },
+  prenda: {
+    paddingHorizontal: espaciado.md,
+    paddingVertical: espaciado.sm,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colores.borde,
+    backgroundColor: colores.elevado,
+  },
+  prendaPuesta: { borderColor: colores.acento, backgroundColor: colores.acentoApagado },
+  prendaTexto: { color: colores.textoSuave, fontSize: 13 },
+  prendaTextoPuesta: { color: colores.texto },
   llamada: {
     color: colores.acento,
     fontFamily: fuentes.cuerpoFuerte,

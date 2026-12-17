@@ -3,6 +3,7 @@
 import { getAssetByID } from 'react-native-web/dist/modules/AssetRegistry';
 import type { Especie, Hechura } from '../game/mascotas';
 import { HOJAS, VARIANTE } from './hojasMascota';
+import { IMAGENES_ACCESORIOS } from './imagenesAccesorios';
 
 /**
  * La dirección de una hoja, sacada igual que la saca el `<Image>` de
@@ -39,7 +40,9 @@ export function precargarHojas(especie: Especie, hechura: Hechura) {
   const clave = `${especie}/${variante}`;
   if (hechas.has(clave) || typeof window === 'undefined') return;
   hechas.add(clave);
-  for (const fuente of Object.values(HOJAS[especie][variante])) {
+  // Con los dibujos de los accesorios: son pocos y los comparten todas.
+  const accesorios = Object.values(IMAGENES_ACCESORIOS).flatMap((a) => Object.values(a));
+  for (const fuente of [...Object.values(HOJAS[especie][variante]), ...accesorios]) {
     const uri = uriDe(fuente);
     if (!uri || vivas.has(uri)) continue;
     const imagen = new window.Image();

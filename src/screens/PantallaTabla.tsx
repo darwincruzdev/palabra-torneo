@@ -21,6 +21,7 @@ import { HojaArsenal } from './HojaArsenal';
 import { normalizarAvatar } from '../game/avatares';
 import { estadoAhora, hechuraDe, reluce } from '../game/mascotas';
 import { nivelDeBrillo } from '../game/puesto';
+import { normalizarAccesorios } from '../game/accesorios';
 import { Aura } from '../components/VistaMascota';
 import {
   campeonDelAno,
@@ -292,6 +293,7 @@ export function PantallaTabla({
                           <SpriteMascota
                             especie={bichos[fila.uid].especie}
                             hechura={hechuraDe(bichos[fila.uid].peso)}
+                            accesorios={normalizarAccesorios(bichos[fila.uid].accesorios)}
                             estado="idle"
                             lado={22}
                             ritmo="lento"

@@ -1,6 +1,7 @@
 import { Image } from 'react-native';
 import type { Especie, Hechura } from '../game/mascotas';
 import { HOJAS, VARIANTE } from './hojasMascota';
+import { IMAGENES_ACCESORIOS } from './imagenesAccesorios';
 
 /**
  * Pedir de antemano las veinte hojas de un bicho, para que cambiar de pose no
@@ -20,7 +21,9 @@ export function precargarHojas(especie: Especie, hechura: Hechura) {
   const clave = `${especie}/${variante}`;
   if (hechas.has(clave)) return;
   hechas.add(clave);
-  for (const fuente of Object.values(HOJAS[especie][variante])) {
+  // Con los dibujos de los accesorios: son pocos y los comparten todas.
+  const accesorios = Object.values(IMAGENES_ACCESORIOS).flatMap((a) => Object.values(a));
+  for (const fuente of [...Object.values(HOJAS[especie][variante]), ...accesorios]) {
     const uri = Image.resolveAssetSource(fuente)?.uri;
     if (uri && /^https?:/.test(uri)) Image.prefetch(uri).catch(() => {});
   }

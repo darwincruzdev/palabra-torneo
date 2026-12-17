@@ -1,4 +1,4 @@
-import type { DiaTorneo } from '../tipos';
+import type { AccesoriosGuardados, DiaTorneo } from '../tipos';
 import { sumarDias } from './fecha';
 
 /**
@@ -135,6 +135,12 @@ export type Mascota = {
    * día ya la han curado, para que el dado no la vuelva a poner mala.
    */
   curadaEl?: string;
+
+  /**
+   * Lo que lleva puesto: gafas, gorro… Uno por ranura. Sólo lo cambia su
+   * dueño. Ver `src/game/accesorios.ts`.
+   */
+  accesorios?: AccesoriosGuardados;
 };
 
 /** Quién le hizo qué, y cuándo. */
