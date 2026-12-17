@@ -14,7 +14,7 @@ import { colores } from '../tema';
 import { normalizarAccesorios, type AccesoriosMascota } from '../game/accesorios';
 import { arrancarReloj, reloj } from './reloj';
 import { SpriteMascota, type Ritmo } from './SpriteMascota';
-import type { EstadoSprite } from './hojasMascota';
+import { FOTOGRAMAS, type EstadoSprite } from './hojasMascota';
 
 /**
  * La mascota tal y como la ha dejado su dueño.
@@ -214,6 +214,68 @@ const DESTELLOS = [
   { x: 0.08, y: 0.7, r: 0.045, desfase: 0.8 },
 ];
 
+/** Las vaharadas que suelta un cadáver, subiendo y deshaciéndose. */
+const HEDOR = [
+  { x: 0.22, r: 0.16, desfase: 0 },
+  { x: 0.5, r: 0.21, desfase: 0.35 },
+  { x: 0.74, r: 0.14, desfase: 0.68 },
+];
+
+/**
+ * El tufo verde de la muerte.
+ *
+ * Es lo que hace que un cadáver se lea como cadáver y no como una mascota
+ * dormida, que es lo único que sabe dibujar el juego: las hojas de sprites no
+ * traen pose de muerta y no se van a redibujar cuatrocientas por esto. Sube,
+ * se abre y se deshace, con el mismo reloj compartido que las moscas, así que
+ * un parque lleno de muertos no cuesta ni una animación más.
+ */
+function Hedor({ lado }: { lado: number }) {
+  arrancarReloj();
+  return (
+    <>
+      {HEDOR.map((nube, i) => {
+        const tam = lado * nube.r;
+        const paso = (t: number) => (t + nube.desfase) % 1;
+        const tramos = [0, 0.25, 0.5, 0.75, 1];
+        return (
+          <Animated.View
+            key={i}
+            style={[
+              estilos.vaho,
+              {
+                width: tam,
+                height: tam,
+                borderRadius: tam / 2,
+                left: lado * nube.x - tam / 2,
+                top: lado * 0.55,
+                opacity: reloj.interpolate({
+                  inputRange: tramos,
+                  outputRange: tramos.map((t) => 0.42 * Math.sin(paso(t) * Math.PI)),
+                }),
+                transform: [
+                  {
+                    translateY: reloj.interpolate({
+                      inputRange: tramos,
+                      outputRange: tramos.map((t) => -paso(t) * lado * 0.45),
+                    }),
+                  },
+                  {
+                    scale: reloj.interpolate({
+                      inputRange: tramos,
+                      outputRange: tramos.map((t) => 0.5 + paso(t) * 1.1),
+                    }),
+                  },
+                ],
+              },
+            ]}
+          />
+        );
+      })}
+    </>
+  );
+}
+
 /**
  * El resplandor de detrás, según cuánto brille.
  *
@@ -368,10 +430,22 @@ export function VistaMascota({
   accesorios,
 }: Props) {
   const mugre = suciedad(estado);
-  const nivel = nivelDe(brillo ?? (reluce(estado) && !sprite));
+  /*
+    Un cadáver no brilla, no anda y no pone caras. Se queda tirado donde cayó,
+    y lo que manden desde fuera —que ande, que persiga una pelota, que
+    reluzca— deja de valer: en el parque no se para a cada sitio a preguntar
+    si el bicho sigue vivo, se pregunta aquí una vez.
+  */
+  const muerta = estado.muerta;
+  const nivel = muerta ? 0 : nivelDe(brillo ?? (reluce(estado) && !sprite));
   const escala = conEtapa ? tamanoDe(mascota) : 1;
 
-  const pose: EstadoSprite = sprite ?? (animo(estado) as EstadoSprite);
+  /*
+    Tumbada del todo y sin zetas: el último fotograma de `sleep`, que es el
+    final de echarse a dormir. `sleeping` no vale, que lleva las zetas
+    dibujadas y parece que está echando una siesta.
+  */
+  const pose: EstadoSprite = muerta ? 'sleep' : sprite ?? (animo(estado) as EstadoSprite);
   /*
     Cuántas manchas se ven, y cuánto queda de cada una. Sin baño en marcha son
     todas enteras y salen tantas como mugre lleve; durante el baño manda lo que
@@ -396,20 +470,27 @@ export function VistaMascota({
       */}
       <Aura lado={lado} nivel={nivel} desfase={desfase} />
 
-      <Cuerpo como={meneo} desfase={desfase}>
-        <SpriteMascota
-          especie={mascota.especie}
-          estado={pose}
-          lado={lado}
-          ritmo={ritmo}
-          desfase={desfase}
-          espejo={espejo}
-          hechura={hechuraDe(estado.peso)}
-          escala={escala}
-          quieta={quieta}
-          accesorios={accesorios ?? normalizarAccesorios(mascota.accesorios)}
-        />
-      </Cuerpo>
+      <View style={muerta ? estilos.tirada : undefined}>
+        <Cuerpo como={muerta ? 'ninguno' : meneo} desfase={desfase}>
+          <SpriteMascota
+            especie={mascota.especie}
+            estado={pose}
+            lado={lado}
+            ritmo={ritmo}
+            desfase={desfase}
+            espejo={espejo}
+            hechura={hechuraDe(estado.peso)}
+            escala={escala}
+            quieta={quieta || muerta}
+            fotograma={muerta ? FOTOGRAMAS - 1 : 0}
+            accesorios={
+              /* Lo que llevaba puesto se lo lleva la muerte: no se le pintan
+                 las gafas a un cadáver, y además al resucitar las pierde. */
+              muerta ? {} : accesorios ?? normalizarAccesorios(mascota.accesorios)
+            }
+          />
+        </Cuerpo>
+      </View>
 
       {hayMugre && (
         <View style={estilos.encima} pointerEvents="none">
@@ -432,6 +513,13 @@ export function VistaMascota({
           {mugre > 0.45 && <Moscas lado={lado} fuerza={Math.min(1, mugre)} />}
         </View>
       )}
+
+      {muerta && (
+        <View style={estilos.encima} pointerEvents="none">
+          <Hedor lado={lado} />
+          <Moscas lado={lado} fuerza={1} />
+        </View>
+      )}
     </View>
   );
 }
@@ -442,4 +530,11 @@ const estilos = StyleSheet.create({
   encima: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   mancha: { position: 'absolute', backgroundColor: '#6B5536' },
   mosca: { position: 'absolute', backgroundColor: '#9A9280' },
+  /*
+    Caída de lado y apagada. La opacidad baja es lo que la vuelve grisácea
+    contra el fondo oscuro sin tener que teñir el sprite: un rectángulo de
+    color encima se vería como un rectángulo, porque el bicho no lo es.
+  */
+  tirada: { opacity: 0.42, transform: [{ rotate: '78deg' }, { translateY: 6 }] },
+  vaho: { position: 'absolute', backgroundColor: '#5E7A3A' },
 });

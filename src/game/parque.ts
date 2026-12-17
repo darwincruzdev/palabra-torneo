@@ -54,13 +54,25 @@ export function entre(dado: () => number, min: number, max: number): number {
  * El orden es el mismo que el de los sprites: lo que peor está manda. Una
  * mascota enferma y sucia se comporta como enferma, porque es lo gordo.
  */
-export type Humor = 'enferma' | 'hambrienta' | 'sucia' | 'triste' | 'radiante' | 'normal';
+export type Humor =
+  | 'muerta'
+  | 'agonia'
+  | 'enferma'
+  | 'hambrienta'
+  | 'sucia'
+  | 'triste'
+  | 'radiante'
+  | 'normal';
 
 export function humorDe(
   estado: Estado,
   reluciente: boolean,
   puesto: 'arriba' | 'abajo' | null = null
 ): Humor {
+  // Lo primero de todo: un cadáver no tiene humor, y una que se está
+  // muriendo tampoco anda persiguiendo pelotas.
+  if (estado.muerta) return 'muerta';
+  if (estado.agonia) return 'agonia';
   if (estado.enferma) return 'enferma';
   if (estado.hambre < 25) return 'hambrienta';
   if (estado.limpieza < 35) return 'sucia';
@@ -124,6 +136,29 @@ const BASE: Record<Accion, number> = {
  * que un panda enfermo. Lo que no está puesto se queda como estaba.
  */
 const POR_HUMOR: Record<Humor, Partial<Record<Accion, number>>> = {
+  // Un cadáver se queda donde cayó. Es lo único que hace, y apestar.
+  muerta: {
+    quieta: 1,
+    deambular: 0,
+    olisquear: 0,
+    saltar: 0,
+    correr: 0,
+    jugar: 0,
+    siesta: 0,
+    rascarse: 0,
+    celebrar: 0,
+  },
+  // A punto de irse: tirada, y poco más. Se tiene que notar desde lejos.
+  agonia: {
+    correr: 0,
+    saltar: 0,
+    jugar: 0,
+    celebrar: 0,
+    deambular: 0.1,
+    olisquear: 0.2,
+    quieta: 3,
+    siesta: 3,
+  },
   // Se mueve poco y se sienta. Correr y saltar, ni de broma.
   enferma: { correr: 0, saltar: 0, celebrar: 0, deambular: 0.35, quieta: 2.6, siesta: 2.6 },
   // Busca comida: husmea mucho más y gasta mucho menos.

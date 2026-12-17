@@ -487,9 +487,29 @@ const Bicho = memo(function Bicho({
             transform: [{ translateY: vivo.salto }, { translateX: vivo.temblor }],
           }}
         >
-          {/* El cartel es de ella; de quién es lo dice su ficha. */}
-          <Texto style={estilos.etiqueta} numberOfLines={1}>
-            {lleveCorona ? `👑 ${vivo.mascota.nombre}` : vivo.mascota.nombre}
+          {/*
+            El cartel es de ella; de quién es lo dice su ficha.
+
+            Si se está muriendo o ya se ha muerto, el cartel lo dice y se
+            pinta aparte: es la única forma de que la liga entera se entere a
+            tiempo de ir a rescatarla, y de que se sepa quién ha dejado morir
+            a la suya.
+          */}
+          <Texto
+            style={[
+              estilos.etiqueta,
+              vivo.estado.agonia && estilos.etiquetaAgonia,
+              vivo.estado.muerta && estilos.etiquetaMuerta,
+            ]}
+            numberOfLines={1}
+          >
+            {vivo.estado.muerta
+              ? `💀 ${vivo.mascota.nombre}`
+              : vivo.estado.agonia
+                ? `⚠️ ${vivo.mascota.nombre}`
+                : lleveCorona
+                  ? `👑 ${vivo.mascota.nombre}`
+                  : vivo.mascota.nombre}
           </Texto>
           <VistaMascota
             mascota={vivo.mascota}
@@ -500,7 +520,11 @@ const Bicho = memo(function Bicho({
             desfase={vivo.desfase}
             conEtapa={false}
             brillo={vivo.brillo}
-            meneo={pose.startsWith('walk') ? meneoDe(vivo.hechura) : 'ninguno'}
+            meneo={
+              pose.startsWith('walk') && !vivo.estado.muerta
+                ? meneoDe(vivo.hechura)
+                : 'ninguno'
+            }
             manchasVivas={manchasVivas ?? undefined}
           />
           {burbuja && (
@@ -1435,6 +1459,16 @@ const estilos = StyleSheet.create({
     maxWidth: LADO + 58,
     textAlign: 'center',
     marginBottom: -6,
+  },
+  /* Rojo de aviso: se está muriendo y todavía se puede hacer algo. */
+  etiquetaAgonia: {
+    color: colores.peligro,
+    backgroundColor: 'rgba(60,10,6,0.85)',
+  },
+  /* Verde podrido: ya no. */
+  etiquetaMuerta: {
+    color: '#9FB07A',
+    backgroundColor: 'rgba(22,30,14,0.88)',
   },
   burbuja: {
     position: 'absolute',

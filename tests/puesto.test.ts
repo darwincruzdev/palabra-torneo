@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
-  SALUD_CURADA,
+  SALUD_POR_MANZANA,
   SALUD_MALA,
   adoptar,
   estadoAhora,
@@ -170,8 +170,10 @@ describe('se ensucia antes abajo', () => {
     const ultimo = 100 - estadoAhora(m, T0 + 12 * HORA, { ensucia: 2, mala: false }).limpieza;
     assert.ok(Math.abs(baja / normal - 1.5) < 1e-9);
     assert.ok(Math.abs(ultimo / normal - 2) < 1e-9);
-    // Aun así, un baño al día basta: a las 24 h no está en rojo.
-    assert.ok(estadoAhora(m, T0 + 24 * HORA, { ensucia: 2, mala: false }).limpieza > 25);
+    // Y al último un baño al día ya no le basta: a las dieciocho horas está
+    // en rojo y empieza a perder salud. Ir el último se paga.
+    assert.ok(estadoAhora(m, T0 + 18 * HORA, { ensucia: 2, mala: false }).limpieza <= 25);
+    assert.ok(estadoAhora(m, T0 + 18 * HORA, { ensucia: 1, mala: false }).limpieza > 25);
   });
 
   it('mala, enseña la salud baja y está enferma, pero lo guardado no cambia', () => {
@@ -198,9 +200,11 @@ describe('curarla con una manzana', () => {
   });
 
   it('la deja sana y apunta el día', () => {
-    const curada = hacer(bicho({ salud: 30, hambre: 40 }), 'alimentar', T0, HOY, { alimento: 'manzana' }, mala);
+    const antes = bicho({ salud: 30, hambre: 40 });
+    const curada = hacer(antes, 'alimentar', T0, HOY, { alimento: 'manzana' }, mala);
     assert.equal(curada.curadaEl, HOY);
-    assert.equal(curada.salud, SALUD_CURADA);
+    // Suma veinte, no la deja sana de golpe.
+    assert.equal(curada.salud, antes.salud + SALUD_POR_MANZANA);
     const despues = estadoAhora(curada, T0 + HORA, suerteDe(
       puestoEn(tabla(5), 'j5'), 'liga', 'j5', curada, HOY
     ));
@@ -208,7 +212,7 @@ describe('curarla con una manzana', () => {
   });
 
   it('cura también lo que viene del descuido, no sólo la mala suerte', () => {
-    const m = bicho({ salud: 20, hambre: 40 });
+    const m = bicho({ salud: 30, hambre: 40 });
     assert.equal(estadoAhora(m, T0).enferma, true);
     const curada = hacer(m, 'alimentar', T0, HOY, { alimento: 'manzana' });
     assert.equal(estadoAhora(curada, T0).enferma, false);
@@ -228,7 +232,7 @@ describe('curarla con una manzana', () => {
     const suya = bicho({ salud: 70, hambre: 100 });
     const curada = hacerAjena(suya, 'alimentar', T0, HOY, 'lucia', { alimento: 'manzana' }, mala);
     assert.equal(curada.curadaEl, HOY);
-    assert.equal(curada.salud, SALUD_CURADA);
+    assert.equal(curada.salud, suya.salud + SALUD_POR_MANZANA);
     assert.equal(curada.regalado?.[HOY], 1);
     const asiento = asientoDe(curada, 'manzana', curada.curadaEl !== suya.curadaEl);
     assert.equal(asiento.cura, true);

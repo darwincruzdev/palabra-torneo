@@ -22,7 +22,11 @@ import { colorDeTorneo } from '../game/emblema';
 import { fechaJuego } from '../game/fecha';
 import {
   COMIDAS,
+  COSTE_READOPTAR,
+  COSTE_RESUCITAR,
   ESPECIES,
+  empeora,
+  impedimentoParaRevivir,
   NECESIDAD_DIARIA,
   TOPE_DESPENSA,
   comioEl,
@@ -89,6 +93,8 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
     mascotasDe,
     comidaDe,
     adoptarMascota,
+    resucitarMascota,
+    readoptarMascota,
     renombrarMascota,
     ponerAccesorio,
     comprarAccesorio,
@@ -110,6 +116,9 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
 
   // Mi libro de visitas. El de otro no se lee: es suyo.
   const [visitas, setVisitas] = useState<VisitaGuardada[]>([]);
+  /* Con el selector de especie abierto para empezar con otra. */
+  const [cambiando, setCambiando] = useState(false);
+  const [errorMuerte, setErrorMuerte] = useState<string | null>(null);
   const hayMascota = Boolean(mascota);
   useEffect(() => {
     if (deVisita || !hayMascota) return;
@@ -156,6 +165,26 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
       <View style={[estilos.pantalla, { paddingTop: insets.top }]}>
         {cabecera}
         <Adopcion onAdoptar={(especie, nombre) => adoptarMascota(torneoId, especie, nombre)} />
+      </View>
+    );
+  }
+
+  if (cambiando) {
+    return (
+      <View style={[estilos.pantalla, { paddingTop: insets.top }]}>
+        {cabecera}
+        <Adopcion
+          titulo={`Empezar con otra · ${COSTE_READOPTAR} pts`}
+          nota={`${mascota.nombre} se queda atrás: la nueva empieza de cachorro, sin racha y sin accesorios.`}
+          cancelar={() => setCambiando(false)}
+          onAdoptar={(especie, nombre) => {
+            setErrorMuerte(null);
+            readoptarMascota(torneoId, especie, nombre).then((fallo) => {
+              if (fallo) setErrorMuerte(fallo);
+              else setCambiando(false);
+            });
+          }}
+        />
       </View>
     );
   }
@@ -207,7 +236,25 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
           zona={puesto.zona}
         />
 
-        <Comentario estado={estado} nombre={mascota.nombre} />
+        {estado.agonia && <Agonia estado={estado} nombre={mascota.nombre} />}
+        {estado.muerta && (
+          <Defuncion
+            nombre={mascota.nombre}
+            puntos={comida}
+            deVisita={deVisita}
+            error={errorMuerte}
+            resucitar={() => {
+              setErrorMuerte(null);
+              resucitarMascota(torneoId).then((fallo) => setErrorMuerte(fallo));
+            }}
+            cambiar={() => {
+              setErrorMuerte(null);
+              setCambiando(true);
+            }}
+          />
+        )}
+
+        {!estado.muerta && <Comentario estado={estado} nombre={mascota.nombre} />}
         {porElPuesto && (
           <Texto
             style={[
@@ -227,12 +274,15 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
         </Tarjeta>
 
         <View style={estilos.botones}>
-          <Boton
-            titulo={cuidando ? 'Ya está' : 'Cuidarla'}
-            variante={cuidando ? 'secundario' : 'principal'}
-            onPress={() => setCuidando(!cuidando)}
-            estilo={estilos.boton}
-          />
+          {/* A un cadáver no se le da de comer: el botón ni aparece. */}
+          {!estado.muerta && (
+            <Boton
+              titulo={cuidando ? 'Ya está' : 'Cuidarla'}
+              variante={cuidando ? 'secundario' : 'principal'}
+              onPress={() => setCuidando(!cuidando)}
+              estilo={estilos.boton}
+            />
+          )}
           <Boton
             titulo="Al parque"
             variante="secundario"
@@ -268,7 +318,8 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
           </Tarjeta>
         )}
 
-        {!deVisita && (
+        {/* La tienda cierra mientras está muerta: no se le compran gafas. */}
+        {!deVisita && !estado.muerta && (
           <Tienda
             puntos={comida}
             puestos={normalizarAccesorios(mascota.accesorios)}
@@ -581,10 +632,121 @@ function Fila({
 }
 
 /** Elegir especie y ponerle nombre. Sólo la primera vez, y por liga. */
+/**
+ * El aviso de que se está muriendo.
+ *
+ * Con las horas contadas cuando ya está a cero, porque "está muy malita" no
+ * mueve a nadie y "le quedan nueve horas" sí. Lo ve su dueño aquí y la liga
+ * entera en el parque: de eso va, de que alguien llegue a tiempo.
+ */
+function Agonia({ estado, nombre }: { estado: Estado; nombre: string }) {
+  const horas = estado.horasParaMorir;
+  /*
+    Débil y cayendo no es lo mismo que débil y remontando. Decirle que la
+    bañe a una que ya está limpia es el típico aviso que la gente aprende a
+    ignorar, así que el consejo sale de si de verdad está empeorando.
+  */
+  const cayendo = empeora(estado);
+  return (
+    <View style={estilos.agonia}>
+      <Texto style={estilos.agoniaTitulo}>
+        {horas !== null ? `${nombre} se muere` : `${nombre} está muy débil`}
+      </Texto>
+      <Texto style={estilos.agoniaTexto}>
+        {horas !== null
+          ? horas < 1
+            ? 'Le queda menos de una hora. Atiéndela ya: comida, baño y un rato de juego.'
+            : `Le quedan ${Math.floor(horas)} h. Si no sale del rojo antes, se muere.`
+          : cayendo
+            ? 'La salud se le está cayendo. Dale de comer, báñala y juega con ella: hasta que las tres barras no salgan del rojo, seguirá bajando.'
+            : 'La salud está por los suelos, pero ya no baja. Sigue cuidándola y subirá sola; una manzana la arregla de golpe.'}
+      </Texto>
+    </View>
+  );
+}
+
+/**
+ * Lo que se ve cuando ya no hay nada que hacer.
+ *
+ * No se la borra ni se la esconde: el cadáver se queda en su casa y en el
+ * parque, a la vista de todos. Lo único que se puede hacer es pagar.
+ */
+function Defuncion({
+  nombre,
+  puntos,
+  deVisita,
+  error,
+  resucitar,
+  cambiar,
+}: {
+  nombre: string;
+  puntos: number;
+  deVisita: boolean;
+  error: string | null;
+  resucitar: () => void;
+  cambiar: () => void;
+}) {
+  if (deVisita) {
+    return (
+      <View style={estilos.defuncion}>
+        <Texto style={estilos.defuncionTitulo}>{nombre} ha muerto</Texto>
+        <Sutil>Ya no se la puede cuidar. Es cosa de su dueño volver a empezar.</Sutil>
+      </View>
+    );
+  }
+
+  const faltaResucitar = impedimentoParaRevivir(COSTE_RESUCITAR, puntos);
+  const faltaCambiar = impedimentoParaRevivir(COSTE_READOPTAR, puntos);
+
+  return (
+    <View style={estilos.defuncion}>
+      <Texto style={estilos.defuncionTitulo}>{nombre} ha muerto</Texto>
+      <Texto style={estilos.defuncionTexto}>
+        Se queda ahí hasta que decidas. Tienes {puntos} {puntos === 1 ? 'punto' : 'puntos'} en
+        la despensa.
+      </Texto>
+
+      <Boton
+        titulo={
+          faltaResucitar
+            ? `Resucitarla · ${COSTE_RESUCITAR} pts · ${faltaResucitar}`
+            : `Resucitarla · ${COSTE_RESUCITAR} pts`
+        }
+        onPress={resucitar}
+        deshabilitado={Boolean(faltaResucitar)}
+      />
+      <Sutil>
+        Vuelve siendo ella, pero de cachorro: pierde el tamaño, la racha y todos los
+        accesorios.
+      </Sutil>
+
+      <Boton
+        titulo={
+          faltaCambiar
+            ? `Empezar con otra · ${COSTE_READOPTAR} pts · ${faltaCambiar}`
+            : `Empezar con otra · ${COSTE_READOPTAR} pts`
+        }
+        variante="secundario"
+        onPress={cambiar}
+        deshabilitado={Boolean(faltaCambiar)}
+      />
+      <Sutil>Eliges especie y nombre, y empieza todo de cero.</Sutil>
+
+      {error && <Texto style={estilos.defuncionError}>{error}</Texto>}
+    </View>
+  );
+}
+
 function Adopcion({
   onAdoptar,
+  titulo = 'Adoptar',
+  nota = 'Es tuya para esta liga y no se puede cambiar por otra; el nombre sí. En otra liga puedes tener otra distinta.',
+  cancelar,
 }: {
   onAdoptar: (especie: Especie, nombre: string) => void;
+  titulo?: string;
+  nota?: string;
+  cancelar?: () => void;
 }) {
   const [especie, setEspecie] = useState<Especie>('panda');
   const [nombre, setNombre] = useState('');
@@ -626,20 +788,61 @@ function Adopcion({
         accessibilityLabel="Nombre de la mascota"
       />
 
-      <Boton
-        titulo="Adoptar"
-        onPress={() => onAdoptar(especie, nombre)}
-        deshabilitado={!listo}
-      />
-      <Sutil>
-        Es tuya para esta liga y no se puede cambiar por otra; el nombre sí. En otra
-        liga puedes tener otra distinta.
-      </Sutil>
+      <Boton titulo={titulo} onPress={() => onAdoptar(especie, nombre)} deshabilitado={!listo} />
+      {cancelar && <Boton titulo="Mejor no" variante="secundario" onPress={cancelar} />}
+      <Sutil>{nota}</Sutil>
     </ScrollView>
   );
 }
 
 const estilos = StyleSheet.create({
+  /* Rojo de alarma: todavía se puede hacer algo, y hay que hacerlo ya. */
+  agonia: {
+    gap: 4,
+    backgroundColor: 'rgba(60,10,6,0.55)',
+    borderColor: colores.peligro,
+    borderWidth: 1,
+    borderRadius: radio.tarjeta,
+    padding: espaciado.md,
+  },
+  agoniaTitulo: {
+    color: colores.peligro,
+    fontFamily: fuentes.titularNegro,
+    fontSize: escala.medio,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  agoniaTexto: {
+    color: colores.texto,
+    fontFamily: fuentes.cuerpo,
+    fontSize: escala.pequeno,
+  },
+  /* Verde podrido, como el cartel del parque: ya no hay alarma, hay factura. */
+  defuncion: {
+    gap: espaciado.sm,
+    backgroundColor: 'rgba(22,30,14,0.75)',
+    borderColor: '#4A5C31',
+    borderWidth: 1,
+    borderRadius: radio.tarjeta,
+    padding: espaciado.md,
+  },
+  defuncionTitulo: {
+    color: '#9FB07A',
+    fontFamily: fuentes.titularNegro,
+    fontSize: escala.grande,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  defuncionTexto: {
+    color: colores.texto,
+    fontFamily: fuentes.cuerpo,
+    fontSize: escala.pequeno,
+  },
+  defuncionError: {
+    color: colores.peligro,
+    fontFamily: fuentes.cuerpo,
+    fontSize: escala.pequeno,
+  },
   pantalla: { flex: 1, backgroundColor: colores.fondo },
   cuerpo: { padding: espaciado.md, gap: espaciado.md },
   nombre: {

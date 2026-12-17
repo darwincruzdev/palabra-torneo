@@ -457,6 +457,7 @@ service cloud.firestore {
                  'limpieza', 'felicidad', 'salud', 'peso', 'medida', 'gastado',
                  'ultimoDia', 'racha', 'etapa',
                  'desde', 'comido', 'crecimiento', 'cerrado', 'ayunos',
+                 'ayunosTotales',
                  'regalado', 'donado', 'visita', 'curadaEl', 'accesorios',
                  'desbloqueados', 'comprado'])
             && d.especie in ['conejo', 'gatito', 'hamster', 'panda', 'rana']
@@ -474,6 +475,8 @@ service cloud.firestore {
             && d.comido is map && d.comido.size() <= 40
             && d.crecimiento is number && d.crecimiento >= 0.6 && d.crecimiento <= 1.3
             && d.ayunos is int && d.ayunos >= 0
+            // Opcional: las de antes de que se pudieran morir no lo traen.
+            && (!('ayunosTotales' in d) || (d.ayunosTotales is int && d.ayunosTotales >= 0))
             && (!('regalado' in d) || (d.regalado is map && d.regalado.size() <= 40))
             && (!('donado' in d) || (d.donado is map && d.donado.size() <= 40))
             && (!('visita' in d) || visitaCreible(d.visita))
@@ -598,16 +601,63 @@ service cloud.firestore {
             || request.resource.data.desde == resource.data.desde;
         }
 
+        // El día a día: cuidarla, cerrarle los días, comprarle cosas.
+        //
         // La especie y las dos fechas de adopción no se tocan: cambiarlas
         // sería adoptar otra sin perder lo que llevaba la primera, y mover
         // `desde` hacia atrás sería cobrar comida de jornadas anteriores a
         // tenerla.
+        function cuidadoDeCadaDia() {
+          return gastoSoloSube() && etapaSoloSube() && cierreSoloAvanza()
+            && desdeSeFijaUnaVez()
+            && compradoSeQueda() && compraPagada()
+            && request.resource.data.especie == resource.data.especie
+            && request.resource.data.adoptada == resource.data.adoptada;
+        }
+
+        // Y la otra puerta: la que se abre cuando se ha muerto.
+        //
+        // **Que esté muerta de verdad no se puede comprobar aquí.** Morirse
+        // sale de integrar las barras desde `medida` hora a hora, y eso no
+        // entra en una regla. Lo que sí se cierra es el precio y el estropicio:
+        // quien pase por aquí paga, se queda de cachorro, pierde la etapa y se
+        // queda sin armario. Hacerlo con una mascota viva es pegarse un tiro
+        // en el pie, no una trampa: no se gana nada que no se pierda antes.
+        //
+        // `etapaSoloSube` y `compradoSeQueda` **no** valen en esta puerta: lo
+        // que define volver a empezar es justo que las dos se rompan.
+        function vuelveAEmpezar(precio) {
+          let d = request.resource.data;
+          return d.gastado >= resource.data.gastado + precio
+            && cierreSoloAvanza() && desdeSeFijaUnaVez()
+            && d.crecimiento == 0.6
+            && d.etapa == 0
+            && d.get('desbloqueados', []).size() == 0
+            && d.get('accesorios', {}).size() == 0;
+        }
+
+        // Resucitarla: quince puntos, y sigue siendo la misma. Por eso la
+        // especie y el día en que la adoptaste no se mueven.
+        function resucita() {
+          return vuelveAEmpezar(15)
+            && request.resource.data.especie == resource.data.especie
+            && request.resource.data.adoptada == resource.data.adoptada;
+        }
+
+        // Empezar con otra: diez, y es **otra**. Cambia de especie, de nombre y
+        // de fecha de adopción. `desde` no, que de ahí cuelga la despensa.
+        //
+        // Que `adoptada` tenga que avanzar es lo que separa las dos puertas.
+        // Sin eso, esta rama —más barata y que no comprueba la especie— se
+        // tragaría también las resurrecciones, y los quince de resucitar no
+        // valdrían nada: bastaría con pagar diez y quedarse con la misma.
+        function readopta() {
+          return vuelveAEmpezar(10)
+            && request.resource.data.adoptada > resource.data.adoptada;
+        }
+
         allow update: if esMia() && datosCreibles()
-          && gastoSoloSube() && etapaSoloSube() && cierreSoloAvanza()
-          && desdeSeFijaUnaVez()
-          && compradoSeQueda() && compraPagada()
-          && request.resource.data.especie == resource.data.especie
-          && request.resource.data.adoptada == resource.data.adoptada;
+          && (cuidadoDeCadaDia() || resucita() || readopta());
 
         // La de otro de la liga también se puede cuidar: darle de comer,
         // bañarla, jugar con ella o mimarla. Pero sólo eso. Quien no es su
@@ -655,28 +705,35 @@ service cloud.firestore {
 
         // Una visita la puede dejar mejor de lo que la deja el reloj, nunca
         // peor: si no, bastaría con escribir ceros para hundir la de otro.
-        // Las cuatro barras son "más es mejor". La salud no baja con el reloj
-        // sino con el descuido, y como mucho 2,2 por hora (`SALUD_POR_HORA_MALA`).
-        // La milésima es por el redondeo de los decimales.
+        // Las cuatro barras son "más es mejor". La milésima es por el
+        // redondeo de los decimales.
+        //
+        // Los tres ritmos son los de `VACIA_EN` en `game/mascotas.ts`: 24, 36
+        // y 30 horas. **Si cambian allí hay que cambiarlos aquí**, o una
+        // visita honrada empezará a rebotar.
         //
         // La limpieza, con el reloj del último de la tabla, que se ensucia el
-        // doble (`ENSUCIA` en `puesto.ts`): el puesto sale de la clasificación
-        // del mes, que una regla no puede calcular, así que se le da el margen
-        // del peor caso. Lo más que puede hacer una visita tramposa es
-        // ensuciarla como si su dueño fuera último.
+        // doble (`ENSUCIA` en `puesto.ts`): 36 entre 2 son 18. El puesto sale
+        // de la clasificación del mes, que una regla no puede calcular, así
+        // que se le da el margen del peor caso. Lo más que puede hacer una
+        // visita tramposa es ensuciarla como si su dueño fuera último.
+        //
+        // Y la salud baja con el descuido, no con el reloj: como mucho 7,5
+        // por hora, que es `SALUD_CAIDA_MAXIMA` —las tres barras en rojo a dos
+        // cada una, más uno y medio por estar en los huesos o como un tonel—.
         function barrasNoEmpeoran() {
           let d = request.resource.data;
-          return d.hambre >= reloj('hambre', 48) - 0.001
-            && d.limpieza >= reloj('limpieza', 36) - 0.001
-            && d.felicidad >= reloj('felicidad', 48) - 0.001
-            && d.salud >= resource.data.salud - horasDeVisita() * 2.2 - 0.001;
+          return d.hambre >= reloj('hambre', 24) - 0.001
+            && d.limpieza >= reloj('limpieza', 18) - 0.001
+            && d.felicidad >= reloj('felicidad', 30) - 0.001
+            && d.salud >= resource.data.salud - horasDeVisita() * 7.5 - 0.001;
         }
 
         // Sin ración, el hambre se queda como la deja el reloj: llenarla sin
         // pagar sería comida gratis.
         function hambreSinComer() {
           let h = request.resource.data.hambre;
-          return h <= reloj('hambre', 48) + 0.001 || h <= 0.001;
+          return h <= reloj('hambre', 24) + 0.001 || h <= 0.001;
         }
 
         // Lo que da quien visita sale de su despensa: su `donado` de ese día
@@ -720,6 +777,13 @@ service cloud.firestore {
             || (d.visita.que == 'alimentar' && d.get('curadaEl', '') == d.visita.get('dia', ''));
         }
 
+        // Una visita no puede resucitar ni re-adoptar nada: `soloLoDeUnaVisita`
+        // deja fuera `gastado`, `crecimiento`, `etapa`, `desbloqueados`,
+        // `especie` y `nombre`, que es todo lo que hace falta tocar para
+        // volver a empezar. Y si la mascota está muerta, tampoco puede
+        // cuidarla —eso lo impide el cliente, porque aquí no se puede saber—,
+        // pero lo peor que podría hacer colándose es **mejorarla**, que es lo
+        // único que `barrasNoEmpeoran` deja hacer a quien pasa por aquí.
         allow update: if esVisita() && datosCreibles()
           && soloLoDeUnaVisita() && visitaFirmada()
           && barrasNoEmpeoran() && comidaPagada()

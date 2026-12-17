@@ -173,6 +173,13 @@ type Props = {
   escala?: number;
   /** Se queda en el primer fotograma. Para fichas y listas. */
   quieta?: boolean;
+  /**
+   * Congelada en este fotograma (0..5) en vez de en el primero. Sólo con
+   * `quieta`. Es para la mascota muerta, que se queda en el último de
+   * `sleep`, el único dibujo del juego en el que está tumbada del todo y sin
+   * las zetas de estar dormida.
+   */
+  fotograma?: number;
   /** Opacidad del bicho, y de lo que lleve encima. */
   opacidad?: number;
   /** Lo que lleva puesto: gafas, gorro… Ver `accesoriosMascota.ts`. */
@@ -189,6 +196,7 @@ export function SpriteMascota({
   hechura = 'normal',
   escala = 1,
   quieta = false,
+  fotograma = 0,
   opacidad = 1,
   accesorios,
 }: Props) {
@@ -240,6 +248,8 @@ export function SpriteMascota({
   // Las dos capas van dentro de la misma tira, así que la nueva entra en el
   // fotograma que toca según el reloj compartido, sin saltos.
   const x = useMemo(() => fase?.interpolate(escalera(lado)) ?? null, [fase, lado]);
+  // Quieta, la tira no se mueve sola: se corre a mano al fotograma pedido.
+  const parada = quieta && fotograma > 0 ? -lado * fotograma : null;
 
   // Lo que lleva puesto va con la hoja que se ve, no con la que se espera:
   // si no, el gorro saltaría a la pose nueva antes que el bicho.
@@ -279,7 +289,11 @@ export function SpriteMascota({
           style={{
             width: lado * FOTOGRAMAS,
             height: lado,
-            transform: x ? [{ translateX: x }] : undefined,
+            transform: x
+              ? [{ translateX: x }]
+              : parada !== null
+                ? [{ translateX: parada }]
+                : undefined,
           }}
         >
           {/*
