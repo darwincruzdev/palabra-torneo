@@ -517,8 +517,30 @@ service cloud.firestore {
         // el otro lado de la cuenta: sin esto se podría volver a abrir una
         // semana ya cerrada y repetirla comiendo, que es como darse de comer
         // dos veces los mismos puntos.
+        //
+        // La primera vez no hay nada contra lo que comparar: las mascotas
+        // adoptadas antes de que existiera la comida no traen `cerrado`, y
+        // leer una clave que no está en el documento no da vacío sino error,
+        // así que la regla entera se caía y esas mascotas no podían guardar
+        // **ningún** cuidado. `alDia()` les pone el campo en el cliente la
+        // primera vez que las tocas; esto deja que esa primera vez pase.
         function cierreSoloAvanza() {
-          return request.resource.data.cerrado >= resource.data.cerrado;
+          return !('cerrado' in resource.data)
+            || request.resource.data.cerrado >= resource.data.cerrado;
+        }
+
+        // Lo mismo con el día de adopción: fijarlo la primera vez sí, moverlo
+        // después no.
+        //
+        // Qué fecha se fija esa primera vez no se puede comprobar aquí: el
+        // servidor no sabe qué día fue, y de `adoptada` —que son milisegundos
+        // y en la hora local del móvil— no se saca una fecha fiable dentro de
+        // una regla. `alDia()` la calcula de ahí en el cliente. Es el mismo
+        // trato que con la comida ganada: lo cuenta el cliente, y lo que el
+        // servidor cierra es que después ya no se mueva.
+        function desdeSeFijaUnaVez() {
+          return !('desde' in resource.data)
+            || request.resource.data.desde == resource.data.desde;
         }
 
         // La especie y las dos fechas de adopción no se tocan: cambiarlas
@@ -527,9 +549,9 @@ service cloud.firestore {
         // tenerla.
         allow update: if esMia() && datosCreibles()
           && gastoSoloSube() && etapaSoloSube() && cierreSoloAvanza()
+          && desdeSeFijaUnaVez()
           && request.resource.data.especie == resource.data.especie
-          && request.resource.data.adoptada == resource.data.adoptada
-          && request.resource.data.desde == resource.data.desde;
+          && request.resource.data.adoptada == resource.data.adoptada;
 
         // La de otro de la liga también se puede cuidar: darle de comer,
         // bañarla, jugar con ella o mimarla. Pero sólo eso. Quien no es su

@@ -53,3 +53,7 @@ play/
 
 # caché de la CLI de Firebase
 .firebase/
+
+# Rastro que deja el emulador de Firestore al correr `npm run test:reglas`.
+firestore-debug.log
+firebase-debug.log

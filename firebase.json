@@ -3,6 +3,12 @@
     "_comentario": "Sin este bloque, `firebase deploy --only firestore:rules` responde que no encuentra el objetivo: la CLI sólo sabe de lo que esté declarado aquí.",
     "rules": "firestore.rules"
   },
+  "emulators": {
+    "_comentario": "Sólo para probar las reglas en local con `npm run test:reglas`. No afecta a nada de lo que se despliega. El emulador de Firestore necesita Java.",
+    "firestore": { "port": 8080 },
+    "ui": { "enabled": false },
+    "singleProjectMode": true
+  },
   "hosting": {
     "public": "dist",
     "_comentarioIgnore": "Aqui NO puede ir node_modules: las fuentes se exportan a dist/assets/node_modules/@expo-google-fonts y se quedarian sin subir. dist es solo salida de compilacion, no hay dependencias que excluir.",

@@ -310,6 +310,22 @@ export type EstadoBlueshell = {
   enJuego: { hoy: BalaResuelta[]; manana: BlueshellLanzada[] };
 };
 const Contexto = createContext<Estado | null>(null);
+
+/**
+ * Lo que se hace cuando no se puede guardar una mascota.
+ *
+ * Se sigue sin romper la pantalla a propósito: el cuidado ya está aplicado en
+ * memoria y la mascota se ve bien, así que cortar aquí sólo serviría para
+ * asustar. Pero tragárselo del todo fue un error —las mascotas viejas
+ * estuvieron rebotando contra las reglas sin que nadie pudiera verlo—, así
+ * que al menos queda en la consola, que es donde se mira cuando alguien dice
+ * que "no se le guarda nada".
+ */
+function avisarDelFallo(que: string) {
+  return (error: unknown) => {
+    console.warn(`[mascotas] no se ha podido guardar ${que}:`, error);
+  };
+}
 export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const sesion = useSesionGoogle();
   const uid = sesion.usuario?.uid ?? (MAQUETA_ACTIVA ? UID_MAQUETA : null);
@@ -1247,7 +1263,9 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: bicho },
       }));
       if (!datos.hayFirebase) return;
-      await datos.guardarMascota(torneoId, uid, bicho).catch(() => {});
+      await datos
+        .guardarMascota(torneoId, uid, bicho)
+        .catch(avisarDelFallo('la mascota recién adoptada'));
     },
     [uid, hoy]
   );
@@ -1283,7 +1301,9 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: bicho },
       }));
       if (!datos.hayFirebase) return;
-      await datos.guardarMascota(torneoId, uid, bicho).catch(() => {});
+      await datos
+        .guardarMascota(torneoId, uid, bicho)
+        .catch(avisarDelFallo('el nombre nuevo'));
     },
     [uid, mascotas, hoy]
   );
@@ -1310,7 +1330,9 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: despues },
       }));
       if (datos.hayFirebase) {
-        await datos.guardarMascota(torneoId, uid, despues).catch(() => {});
+        await datos
+          .guardarMascota(torneoId, uid, despues)
+          .catch(avisarDelFallo('el cuidado'));
       }
       return null;
     },
@@ -1363,7 +1385,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
             miaDespues,
             asientoDe(despues, detalle.alimento, despues.curadaEl !== suya.curadaEl)
           )
-          .catch(() => {});
+          .catch(avisarDelFallo('el cuidado a la mascota de otro'));
       }
       return null;
     },

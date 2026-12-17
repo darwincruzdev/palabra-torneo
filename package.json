@@ -32,6 +32,7 @@
     "react-native-web": "^0.21.2"
   },
   "devDependencies": {
+    "@firebase/rules-unit-testing": "^5.0.2",
     "@types/node": "^26.2.0",
     "@types/react": "~19.2.2",
     "sharp": "^0.35.3",
@@ -45,6 +46,7 @@
     "web": "expo start --web",
     "tipos": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
+    "test:reglas": "npx --yes firebase-tools@14 emulators:exec --only firestore --project palabra-torneo-reglas \"tsx --test tests/reglas/*.test.ts\"",
     "build:words": "node scripts/build-words.mjs",
     "build:icons": "node scripts/build-icons.mjs",
     "build:play": "node scripts/build-play-assets.mjs",
