@@ -1,0 +1,291 @@
+"""Mide dónde van los accesorios en cada fotograma de cada hoja de mascota.
+
+Se mide sobre los PNG de verdad, no sobre los generadores: los ojos se
+dibujan con dos colores que sólo usan ellos (`EYE` abiertos, `LID` cerrados),
+así que se pueden seguir fotograma a fotograma por mucho que la cabeza bote,
+salte o se incline.
+
+- `ojos`: el centro de los dos ojos (de frente) o del ojo que se ve (de
+  perfil).
+- `cabeza`: lo alto del cráneo encima de los ojos, mirado en la columna del
+  centro de la cabeza, que de frente cae entre las orejas.
+- Un fotograma sin ojos a la vista (se tapa la cara con las manos) esconde
+  las gafas y deja el gorro donde estaba en el fotograma más cercano.
+- Con la cabeza inclinada más de `INCLINACION_MAX` grados (dormida, tumbada)
+  se esconde todo: rotar pixel art queda sucio.
+
+Escribe `src/components/anclajesMascota.ts`. Uso:  python medir.py
+"""
+import json
+import math
+import os
+from collections import deque
+
+import numpy as np
+from PIL import Image
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+MASCOTAS = os.path.dirname(AQUI)
+RAIZ = os.path.dirname(os.path.dirname(MASCOTAS))
+SALIDA = os.path.join(RAIZ, 'src', 'components', 'anclajesMascota.ts')
+
+ESPECIES = ['conejo', 'gatito', 'hamster', 'panda', 'rana']
+VARIANTES = {'normal': '', 'flaco': 'flaco', 'enclenque': 'enclenque', 'obeso': 'obeso'}
+POSES = ['angry', 'celebrate', 'eat', 'happy', 'hungry', 'idle', 'jump', 'pet', 'play', 'run',
+         'run_left', 'run_right', 'sad', 'sick', 'sleep', 'sleeping', 'surprised', 'wake',
+         'walk_left', 'walk_right']
+LADO = {'walk_left': 'izq', 'run_left': 'izq', 'walk_right': 'der', 'run_right': 'der'}
+
+G = 64            # rejilla lógica: las hojas son 64x64 escaladas x2
+FRAME = 128
+INCLINACION_MAX = 14
+
+# Dónde está lo alto del cráneo. Casi todas tienen las orejas a los lados y la
+# columna del centro cae entre ellas; la rana tiene los ojos encima de la
+# cabeza, y en el centro está el hueco entre los dos bultos: el gorro va por
+# encima de los bultos.
+TOPE_POR_ARRIBA = {'rana'}
+
+# Los colores de los ojos de cada especie, sacados de su generar.py.
+OJOS = {
+    'conejo': [(30, 18, 34), (84, 58, 112)],
+    'gatito': [(32, 20, 18), (110, 46, 20)],
+    'hamster': [(30, 18, 16), (116, 50, 20)],
+    'panda': [(14, 10, 18), (206, 190, 198)],
+    'rana': [(22, 24, 20), (40, 90, 32)],
+}
+
+
+def componentes(mascara):
+    """Manchas de píxeles juntos (8 vecinos): [(ys, xs)]."""
+    visto = np.zeros_like(mascara, bool)
+    trozos = []
+    for y, x in zip(*np.nonzero(mascara)):
+        if visto[y, x]:
+            continue
+        cola = deque([(y, x)])
+        visto[y, x] = True
+        ys, xs = [], []
+        while cola:
+            cy, cx = cola.popleft()
+            ys.append(cy)
+            xs.append(cx)
+            for dy in (-1, 0, 1):
+                for dx in (-1, 0, 1):
+                    ny, nx = cy + dy, cx + dx
+                    if 0 <= ny < G and 0 <= nx < G and mascara[ny, nx] and not visto[ny, nx]:
+                        visto[ny, nx] = True
+                        cola.append((ny, nx))
+        trozos.append((np.array(ys), np.array(xs)))
+    return trozos
+
+
+def centro(trozo):
+    ys, xs = trozo
+    return (xs.min() + xs.max() + 1) / 2, (ys.min() + ys.max() + 1) / 2
+
+
+# Las únicas poses en las que se tumba. En las demás una pareja de ojos
+# torcida es siempre otra cosa: un ojo que asoma entre las manos y la boca.
+SE_TUMBA = {'sleep', 'sleeping', 'wake'}
+
+
+def ojos_de(rgba, especie, vista, puede_tumbarse=False):
+    """(x, y, separación, inclinación) en la rejilla, o None si no se ven."""
+    rgb = rgba[..., :3]
+    mascara = np.zeros(rgb.shape[:2], bool)
+    for c in OJOS[especie]:
+        mascara |= (rgb == c).all(-1) & (rgba[..., 3] == 255)
+    # De un píxel también: la pupila de los ojos como platos es sólo eso.
+    trozos = componentes(mascara)
+    if not trozos:
+        return None
+    if vista != 'frente':
+        # De perfil se ve un ojo, y es lo más alto: la boca va más abajo.
+        ojo = min(trozos, key=lambda t: centro(t)[1])
+        x, y = centro(ojo)
+        return x, y, None, 0.0
+    # De frente, la pareja más alta de manchas parecidas, una a cada lado.
+    mejor = None
+    for i, a in enumerate(trozos):
+        for b in trozos[i + 1:]:
+            (ax, ay), (bx, by) = centro(a), centro(b)
+            if ax > bx:
+                (ax, ay), (bx, by) = (bx, by), (ax, ay)
+            sep = math.hypot(bx - ax, by - ay)
+            if not 6 <= sep <= 30:
+                continue
+            grados = math.degrees(math.atan2(by - ay, bx - ax))
+            # Los dos ojos salen del mismo dibujo, así que tienen los mismos
+            # píxeles salvo que uno esté medio tapado. Tumbada, sólo vale una
+            # pareja así; de pie, gana la pareja derecha más alta.
+            na, nb = len(a[0]), len(b[0])
+            torcida = abs(grados) > INCLINACION_MAX
+            if torcida and (not puede_tumbarse or na != nb or na < 3):
+                continue
+            if puede_tumbarse:
+                clave = (na != nb, (ay + by) / 2, -sep)
+            else:
+                clave = (False, (ay + by) / 2, -sep)
+            if mejor is None or clave < mejor[0]:
+                mejor = (clave, ((ax + bx) / 2, (ay + by) / 2, sep, grados))
+    return mejor[1] if mejor else None
+
+
+def tope_del_craneo(alfa, x, y):
+    """Sube desde (x, y) por la columna hasta el primer hueco."""
+    col = int(round(x - 0.5))
+    fila = int(round(y - 0.5))
+    while fila > 0 and alfa[fila - 1, col] > 0:
+        fila -= 1
+    return fila
+
+
+def ancho_de_cabeza(alfa, x, y):
+    """El tramo seguido de la fila de los ojos que los contiene."""
+    fila = int(round(y - 0.5))
+    a = b = int(round(x - 0.5))
+    while a > 0 and alfa[fila, a - 1] > 0:
+        a -= 1
+    while b < G - 1 and alfa[fila, b + 1] > 0:
+        b += 1
+    return a, b + 1
+
+
+def medir_hoja(especie, variante, pose):
+    ruta = os.path.join(MASCOTAS, especie, VARIANTES[variante], f'{pose}.png')
+    hoja = np.array(Image.open(ruta).convert('RGBA'))[::2, ::2]
+    vista = LADO.get(pose, 'frente')
+    fotos = []
+    for i in range(6):
+        rgba = hoja[:, i * G:(i + 1) * G]
+        ojos = ojos_de(rgba, especie, vista, pose in SE_TUMBA)
+        if ojos is None:
+            # Al tumbarse o levantarse, sin ojos a la vista es que está a
+            # medio camino: mejor sin nada que con el gorro flotando.
+            fotos.append('tumbada' if pose in SE_TUMBA else None)
+            continue
+        x, y, sep, grados = ojos
+        if abs(grados) > INCLINACION_MAX:
+            fotos.append('tumbada')
+            continue
+        alfa = rgba[..., 3]
+        a, b = ancho_de_cabeza(alfa, x, y)
+        # De perfil, el centro de la cabeza va por detrás del ojo.
+        cx = x if vista == 'frente' else (a + b) / 2
+        if especie in TOPE_POR_ARRIBA:
+            tope = min(tope_del_craneo(alfa, c + 0.5, y) for c in range(a, b))
+        else:
+            tope = tope_del_craneo(alfa, cx, y)
+        fotos.append({'ox': x, 'oy': y, 'sep': sep, 'cx': cx, 'tope': tope, 'ancho': b - a})
+    return vista, fotos
+
+
+def redondo(v):
+    return round(v * 2) / 2
+
+
+def main():
+    datos = {}
+    for especie in ESPECIES:
+        datos[especie] = {}
+        for variante in VARIANTES:
+            medidas = {p: medir_hoja(especie, variante, p) for p in POSES}
+            # La base: de frente, idle quieto; de perfil, el primero de andar.
+            base = medidas['idle'][1][0]
+            # Lo que hay de los ojos al tope del cráneo no cambia con la pose:
+            # se toma la mediana de todas, que aguanta algún efecto pegado. Sólo
+            # de frente: de perfil la columna del centro da con la oreja, y la
+            # cabeza es la misma bola vista de lado.
+            gaps = [f['oy'] - f['tope'] for vista, fotos in medidas.values()
+                    if vista == 'frente' for f in fotos if isinstance(f, dict)]
+            gap = float(np.median(gaps))
+            poses = {}
+            for pose, (vista, fotos) in medidas.items():
+                filas = []
+                validos = [i for i, f in enumerate(fotos) if isinstance(f, dict)]
+                for i, f in enumerate(fotos):
+                    if f == 'tumbada' or not validos:
+                        filas.append(None)
+                        continue
+                    if f is None:
+                        # Ojos tapados: el gorro sigue donde el más cercano.
+                        j = min(validos, key=lambda k: min(abs(k - i), 6 - abs(k - i)))
+                        g = fotos[j]
+                        filas.append([redondo(g['cx'] * 2), redondo((g['oy'] - gap) * 2), None, None])
+                        continue
+                    filas.append([
+                        redondo(f['cx'] * 2),
+                        redondo((f['oy'] - gap) * 2),
+                        redondo(f['ox'] * 2),
+                        redondo(f['oy'] * 2),
+                    ])
+                poses[pose] = {'vista': vista, 'f': filas}
+            datos[especie][variante] = {
+                # La escala de cada ranura, con el panda en su peso como medida.
+                'sep': base['sep'],
+                'ancho': base['ancho'],
+                'poses': poses,
+            }
+    ref = dict(datos['panda']['normal'])
+    for especie in datos.values():
+        for v in especie.values():
+            v['ojos'] = round(v.pop('sep') / ref['sep'], 3)
+            v['cabeza'] = round(v.pop('ancho') / ref['ancho'], 3)
+    escribir(datos)
+    resumen(datos)
+
+
+def escribir(datos):
+    lineas = [
+        '/**',
+        ' * Dónde caen la cabeza y los ojos en cada fotograma de cada hoja.',
+        ' *',
+        ' * GENERADO por assets/mascotas/accesorios/medir.py midiendo los PNG: no',
+        ' * se toca a mano. Si cambian las hojas, se vuelve a medir.',
+        ' *',
+        ' * Las posiciones van en píxeles de la hoja (128 por fotograma). Cada',
+        ' * fotograma es [cabezaX, cabezaY, ojosX, ojosY]: ojos a null si no se',
+        ' * ven (se tapa la cara), y el fotograma entero a null si está tumbada.',
+        ' * Las escalas van con el panda en su peso como uno.',
+        ' */',
+        "import type { Especie } from '../game/mascotas';",
+        "import type { EstadoSprite, Variante } from './hojasMascota';",
+        '',
+        'export type FotogramaAnclado = [number, number, number | null, number | null] | null;',
+        '',
+        'export type MedidasHoja = {',
+        "  vista: 'frente' | 'der' | 'izq';",
+        '  f: FotogramaAnclado[];',
+        '};',
+        '',
+        'export type MedidasVariante = {',
+        '  ojos: number;',
+        '  cabeza: number;',
+        '  poses: Record<EstadoSprite, MedidasHoja>;',
+        '};',
+        '',
+        'export const MEDIDAS: Record<Especie, Record<Variante, MedidasVariante>> = ',
+    ]
+    texto = json.dumps(datos, separators=(',', ':'))
+    texto = texto.replace('.0,', ',').replace('.0]', ']')
+    lineas.append(texto + ';')
+    with open(SALIDA, 'w', encoding='utf-8', newline='\n') as f:
+        f.write('\n'.join(lineas[:-1]) + texto + ';\n')
+
+
+def resumen(datos):
+    for especie, variantes in datos.items():
+        for variante, v in variantes.items():
+            ocultos = []
+            for pose, h in v['poses'].items():
+                n = sum(1 for f in h['f'] if f is None)
+                g = sum(1 for f in h['f'] if f is not None and f[2] is None)
+                if n or g:
+                    ocultos.append(f'{pose}:{n}t/{g}g')
+            print(f"{especie:8} {variante:9} ojos x{v['ojos']} cabeza x{v['cabeza']} "
+                  f"idle0={v['poses']['idle']['f'][0]}  {' '.join(ocultos)}")
+
+
+if __name__ == '__main__':
+    main()

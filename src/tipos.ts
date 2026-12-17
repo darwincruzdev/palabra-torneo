@@ -420,3 +420,14 @@ export type RecordArcade = {
   /** Día en que la hizo. */
   fecha: string;
 };
+
+/**
+ * Lo que lleva puesto una mascota, tal y como se guarda en Firestore: un id
+ * por ranura, o null si esa ranura va vacía. Se lee siempre a través de
+ * `normalizarAccesorios` (src/game/accesorios.ts), que descarta lo que no
+ * conozca esta versión de la app.
+ */
+export type AccesoriosGuardados = {
+  cabeza?: string | null;
+  ojos?: string | null;
+};

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { IMAGENES_ACCESORIOS } from '../components/imagenesAccesorios';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CabeceraTorneo } from '../components/CabeceraTorneo';
 import { Texto } from '../components/Texto';
@@ -9,6 +10,14 @@ import { SpriteMascota } from '../components/SpriteMascota';
 import { CasaMascota } from '../components/CasaMascota';
 import { animoDelPuesto, fraseDelPuesto } from '../game/puesto';
 import { useApp } from '../estado/AppContext';
+import {
+  ACCESORIOS,
+  desbloqueadosDe,
+  normalizarAccesorios,
+  type AccesoriosMascota,
+  type IdAccesorio,
+  type Ranura,
+} from '../game/accesorios';
 import { colorDeTorneo } from '../game/emblema';
 import { fechaJuego } from '../game/fecha';
 import {
@@ -81,6 +90,8 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
     comidaDe,
     adoptarMascota,
     renombrarMascota,
+    ponerAccesorio,
+    comprarAccesorio,
     escucharVisitas,
     cargarResumenes,
     jornadas,
@@ -255,6 +266,16 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
               <Sutil>{SIN_DESPENSA} Bañarla, jugar con ella y mimarla sí puedes.</Sutil>
             )}
           </Tarjeta>
+        )}
+
+        {!deVisita && (
+          <Tienda
+            puntos={comida}
+            puestos={normalizarAccesorios(mascota.accesorios)}
+            comprados={desbloqueadosDe(mascota)}
+            poner={(ranura, id) => ponerAccesorio(torneoId, ranura, id)}
+            comprar={(id) => comprarAccesorio(torneoId, id)}
+          />
         )}
 
         {!deVisita && <Visitas visitas={visitas} hoy={hoy} nombreDe={nombreDe} />}
@@ -444,6 +465,103 @@ function Barra({ nombre, valor }: { nombre: string; valor: number }) {
   );
 }
 
+/**
+ * La tienda: lo que se le puede poner, y lo que cuesta.
+ *
+ * Cada accesorio se compra una vez con puntos de la despensa (1 punto = 1 de
+ * comida) y al comprarlo se lo pone. Lo comprado se pone y se quita gratis.
+ * Una ranura, una cosa: ponerle unas gafas le quita las otras, pero las gafas
+ * y el gorro van cada uno a lo suyo.
+ */
+function Tienda({
+  puntos,
+  puestos,
+  comprados,
+  poner,
+  comprar,
+}: {
+  puntos: number;
+  puestos: AccesoriosMascota;
+  comprados: IdAccesorio[];
+  poner: (ranura: Ranura, id: IdAccesorio | null) => void;
+  comprar: (id: IdAccesorio) => Promise<string | null>;
+}) {
+  const [comprando, setComprando] = useState<IdAccesorio | null>(null);
+  const [fallo, setFallo] = useState<string | null>(null);
+
+  const alComprar = async (id: IdAccesorio) => {
+    setComprando(id);
+    setFallo(null);
+    setFallo(await comprar(id));
+    setComprando(null);
+  };
+
+  return (
+    <Tarjeta>
+      <View style={estilos.cabeceraTienda}>
+        <Rotulo>Tienda</Rotulo>
+        <Texto style={estilos.puntos}>
+          {puntos} {puntos === 1 ? 'punto' : 'puntos'}
+        </Texto>
+      </View>
+      {(Object.keys(ACCESORIOS) as IdAccesorio[]).map((id) => {
+        const { ranura, nombre, precio } = ACCESORIOS[id];
+        const tiene = comprados.includes(id);
+        const puesto = puestos[ranura] === id;
+        const falta = precio - puntos;
+        return (
+          <View key={id} style={estilos.articulo}>
+            <View style={estilos.escaparate}>
+              <Image
+                source={IMAGENES_ACCESORIOS[id].frente}
+                resizeMode="contain"
+                fadeDuration={0}
+                style={estilos.miniatura}
+              />
+            </View>
+            <View style={estilos.articuloTexto}>
+              <Texto style={estilos.articuloNombre}>{nombre}</Texto>
+              {!tiene && falta > 0 && (
+                <Texto style={estilos.falta}>
+                  Te {falta === 1 ? 'falta 1 punto' : `faltan ${falta} puntos`}
+                </Texto>
+              )}
+            </View>
+            {tiene ? (
+              <Pressable
+                onPress={() => poner(ranura, puesto ? null : id)}
+                accessibilityRole="switch"
+                accessibilityState={{ checked: puesto }}
+                accessibilityLabel={`Llevar ${nombre}`}
+                style={[estilos.prenda, puesto && estilos.prendaPuesta]}
+              >
+                <Texto style={[estilos.prendaTexto, puesto && estilos.prendaTextoPuesta]}>
+                  {puesto ? 'Puesto' : 'Ponérselo'}
+                </Texto>
+              </Pressable>
+            ) : (
+              <Pressable
+                onPress={() => alComprar(id)}
+                disabled={falta > 0 || comprando !== null}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: falta > 0 }}
+                accessibilityLabel={`Comprar ${nombre} por ${precio} ${precio === 1 ? 'punto' : 'puntos'}`}
+                style={[estilos.comprar, falta > 0 && estilos.comprarNo]}
+              >
+                <Texto style={[estilos.comprarTexto, falta > 0 && estilos.comprarTextoNo]}>
+                  {comprando === id ? 'Comprando…' : `Comprar · ${precio} ${precio === 1 ? 'pt' : 'pts'}`}
+                </Texto>
+              </Pressable>
+            )}
+          </View>
+        );
+      })}
+      {fallo && <Texto style={estilos.aviso}>{fallo}</Texto>}
+      <Sutil>Se pagan con la comida de la despensa: 1 punto, 1 de comida.</Sutil>
+    </Tarjeta>
+  );
+}
+
 function Fila({
   etiqueta,
   valor,
@@ -561,6 +679,58 @@ const estilos = StyleSheet.create({
   fila: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 },
   filaEtiqueta: { color: colores.textoSuave },
   filaFloja: { color: colores.penalizacion },
+  cabeceraTienda: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
+  },
+  puntos: { color: colores.oro, fontFamily: fuentes.cuerpoFuerte, fontSize: 15 },
+  articulo: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: espaciado.md,
+    paddingVertical: espaciado.sm,
+  },
+  escaparate: {
+    width: 48,
+    height: 36,
+    borderRadius: 8,
+    backgroundColor: colores.elevado,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  miniatura: {
+    width: 36,
+    height: 26,
+    ...(Platform.select({ web: { imageRendering: 'pixelated' } as object, default: {} }) as object),
+  },
+  // Si no cabe todo en una línea, el botón baja y el nombre se queda entero.
+  articuloTexto: { flex: 1, minWidth: 110 },
+  articuloNombre: { color: colores.texto, fontSize: 15 },
+  falta: { color: colores.textoTenue, fontSize: 12 },
+  comprar: {
+    marginLeft: 'auto',
+    paddingHorizontal: espaciado.md,
+    paddingVertical: espaciado.sm,
+    borderRadius: 999,
+    backgroundColor: colores.correcta,
+  },
+  comprarNo: { backgroundColor: colores.elevado },
+  comprarTexto: { color: colores.texto, fontFamily: fuentes.cuerpoFuerte, fontSize: 13 },
+  comprarTextoNo: { color: colores.textoTenue },
+  prenda: {
+    marginLeft: 'auto',
+    paddingHorizontal: espaciado.md,
+    paddingVertical: espaciado.sm,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colores.borde,
+    backgroundColor: colores.elevado,
+  },
+  prendaPuesta: { borderColor: colores.acento, backgroundColor: colores.acentoApagado },
+  prendaTexto: { color: colores.textoSuave, fontSize: 13 },
+  prendaTextoPuesta: { color: colores.texto },
   llamada: {
     color: colores.acento,
     fontFamily: fuentes.cuerpoFuerte,

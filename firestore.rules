@@ -457,7 +457,8 @@ service cloud.firestore {
                  'limpieza', 'felicidad', 'salud', 'peso', 'medida', 'gastado',
                  'ultimoDia', 'racha', 'etapa',
                  'desde', 'comido', 'crecimiento', 'cerrado', 'ayunos',
-                 'regalado', 'donado', 'visita', 'curadaEl'])
+                 'regalado', 'donado', 'visita', 'curadaEl', 'accesorios',
+                 'desbloqueados', 'comprado'])
             && d.especie in ['conejo', 'gatito', 'hamster', 'panda', 'rana']
             && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 12
             && barra('hambre') && barra('limpieza')
@@ -476,7 +477,59 @@ service cloud.firestore {
             && (!('regalado' in d) || (d.regalado is map && d.regalado.size() <= 40))
             && (!('donado' in d) || (d.donado is map && d.donado.size() <= 40))
             && (!('visita' in d) || visitaCreible(d.visita))
-            && (!('curadaEl' in d) || (d.curadaEl is string && d.curadaEl.size() == 10));
+            && (!('curadaEl' in d) || (d.curadaEl is string && d.curadaEl.size() == 10))
+            && (!('accesorios' in d) || accesoriosCreibles(d.accesorios))
+            && (!('comprado' in d) || (d.comprado is map && d.comprado.size() <= 40))
+            && (!('desbloqueados' in d) || desbloqueadosCreibles(d.desbloqueados))
+            && soloLoComprado();
+        }
+
+        // Lo comprado en la tienda: ids que existen, sin repetir y pocos.
+        function desbloqueadosCreibles(l) {
+          return l is list && l.size() <= 20
+            && l.toSet().size() == l.size()
+            && l.toSet().hasOnly(['gorro_navidad', 'gafas_sol', 'gafas_meme']);
+        }
+
+        // Nadie lleva puesto lo que no ha comprado.
+        function soloLoComprado() {
+          let d = request.resource.data;
+          let a = d.get('accesorios', {});
+          let tiene = d.get('desbloqueados', []);
+          return (a.get('cabeza', null) == null || a.get('cabeza', null) in tiene)
+            && (a.get('ojos', null) == null || a.get('ojos', null) in tiene);
+        }
+
+        // Lo comprado se queda: no se puede devolver para recuperar los
+        // puntos, ni borrar para volver a comprarlo.
+        function compradoSeQueda() {
+          return request.resource.data.get('desbloqueados', []).toSet()
+            .hasAll(resource.data.get('desbloqueados', []));
+        }
+
+        // Y se paga: lo gastado sube al menos lo que vale lo nuevo. Cuántos
+        // puntos le quedaban no se puede saber aquí (ver `gastoSoloSube`),
+        // pero sin pagar no se lleva nada. Los precios son los de
+        // `ACCESORIOS` en src/game/accesorios.ts.
+        function compraPagada() {
+          let nuevos = request.resource.data.get('desbloqueados', []).toSet()
+            .difference(resource.data.get('desbloqueados', []).toSet());
+          let precio = (nuevos.hasAny(['gafas_sol']) ? 1 : 0)
+            + (nuevos.hasAny(['gorro_navidad']) ? 3 : 0)
+            + (nuevos.hasAny(['gafas_meme']) ? 5 : 0);
+          return request.resource.data.gastado - resource.data.gastado >= precio;
+        }
+
+        // Lo que lleva puesto: un id por ranura, o null si va vacía. Sólo los
+        // ids que existen y cada uno en la suya (src/game/accesorios.ts): al
+        // añadir un accesorio hay que sumarlo también aquí, en
+        // `desbloqueadosCreibles` y en `compraPagada`. Comprarlos y cambiarlos
+        // es cosa de su dueño: `soloLoDeUnaVisita` no deja tocar ni lo puesto,
+        // ni lo comprado, ni lo gastado en la tienda.
+        function accesoriosCreibles(a) {
+          return a is map && a.keys().hasOnly(['cabeza', 'ojos'])
+            && (!('cabeza' in a) || a.cabeza == null || a.cabeza in ['gorro_navidad'])
+            && (!('ojos' in a) || a.ojos == null || a.ojos in ['gafas_sol', 'gafas_meme']);
         }
 
         function visitaCreible(v) {
@@ -511,7 +564,9 @@ service cloud.firestore {
         allow create: if esMia() && datosCreibles()
           && request.resource.data.gastado == 0
           && request.resource.data.crecimiento == 0.6
-          && request.resource.data.comido.size() == 0;
+          && request.resource.data.comido.size() == 0
+          && request.resource.data.get('desbloqueados', []).size() == 0
+          && request.resource.data.get('comprado', {}).size() == 0;
 
         // El día cerrado no retrocede. Es el gemelo de `gastoSoloSube` para
         // el otro lado de la cuenta: sin esto se podría volver a abrir una
@@ -550,6 +605,7 @@ service cloud.firestore {
         allow update: if esMia() && datosCreibles()
           && gastoSoloSube() && etapaSoloSube() && cierreSoloAvanza()
           && desdeSeFijaUnaVez()
+          && compradoSeQueda() && compraPagada()
           && request.resource.data.especie == resource.data.especie
           && request.resource.data.adoptada == resource.data.adoptada;
 

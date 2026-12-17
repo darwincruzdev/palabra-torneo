@@ -8,8 +8,11 @@ import {
   View,
   type ImageSourcePropType,
 } from 'react-native';
+import type { AccesoriosMascota } from '../game/accesorios';
 import type { Especie, Hechura } from '../game/mascotas';
-import { FOTOGRAMAS, HOJAS, VARIANTE, type EstadoSprite } from './hojasMascota';
+import { colocarTodos, LADO_HOJA, type Colocacion } from './accesoriosMascota';
+import { FOTOGRAMAS, HOJAS, VARIANTE, type EstadoSprite, type Variante } from './hojasMascota';
+import { IMAGENES_ACCESORIOS } from './imagenesAccesorios';
 import { precargarHojas } from './precargaHojas';
 import { arrancarReloj, reloj } from './reloj';
 
@@ -130,22 +133,28 @@ export function AnclaRelojes() {
 }
 
 /**
- * La escalera de seis peldaños.
+ * Una escalera de seis peldaños: un valor por fotograma, quieto su sexto de
+ * vuelta y luego un salto.
  *
  * Los pares de puntos van pegados —uno justo antes del siguiente— porque
  * `interpolate` exige que la entrada no retroceda. Esa rendija de una
  * milésima es el salto de fotograma.
  */
-function escalera(lado: number) {
+function escalon(valores: number[]) {
   const entrada: number[] = [];
   const salida: number[] = [];
   for (let i = 0; i < FOTOGRAMAS; i += 1) {
     entrada.push(i / FOTOGRAMAS, (i + 1) / FOTOGRAMAS - 0.0001);
-    salida.push(-i * lado, -i * lado);
+    salida.push(valores[i], valores[i]);
   }
   entrada.push(1);
-  salida.push(-(FOTOGRAMAS - 1) * lado);
-  return { entrada, salida };
+  salida.push(valores[FOTOGRAMAS - 1]);
+  return { inputRange: entrada, outputRange: salida };
+}
+
+/** La de la tira: cada fotograma, un lado más a la izquierda. */
+function escalera(lado: number) {
+  return escalon(Array.from({ length: FOTOGRAMAS }, (_, i) => -i * lado));
 }
 
 type Props = {
@@ -164,8 +173,10 @@ type Props = {
   escala?: number;
   /** Se queda en el primer fotograma. Para fichas y listas. */
   quieta?: boolean;
-  /** Opacidad del bicho, no de lo que lleve encima. */
+  /** Opacidad del bicho, y de lo que lleve encima. */
   opacidad?: number;
+  /** Lo que lleva puesto: gafas, gorro… Ver `accesoriosMascota.ts`. */
+  accesorios?: AccesoriosMascota;
 };
 
 export function SpriteMascota({
@@ -179,6 +190,7 @@ export function SpriteMascota({
   escala = 1,
   quieta = false,
   opacidad = 1,
+  accesorios,
 }: Props) {
   arrancarRelojesMascota();
 
@@ -196,10 +208,12 @@ export function SpriteMascota({
     con su ritmo: cambiar el ritmo antes que la hoja haría que la pose vieja
     diera un tirón al compás de la nueva.
   */
-  const clave = `${especie}/${VARIANTE[hechura]}/${estado}`;
-  const hoja = HOJAS[especie][VARIANTE[hechura]][estado];
-  const [vista, setVista] = useState<Capa>(() => ({ clave, hoja, ritmo }));
-  const pendiente: Capa | null = vista.clave === clave ? null : { clave, hoja, ritmo };
+  const variante = VARIANTE[hechura];
+  const clave = `${especie}/${variante}/${estado}`;
+  const hoja = HOJAS[especie][variante][estado];
+  const nueva = { clave, hoja, ritmo, especie, variante, estado };
+  const [vista, setVista] = useState<Capa>(() => nueva);
+  const pendiente: Capa | null = vista.clave === clave ? null : nueva;
   const ritmoVisto = pendiente ? vista.ritmo : ritmo;
 
   // Al terminar de cargar coge el ritmo que haya entonces, no el de cuando
@@ -210,69 +224,149 @@ export function SpriteMascota({
   // Estable mientras no cambie la hoja pedida: react-native-web vuelve a
   // empezar la descarga cada vez que le cambian el `onLoad`.
   const alCargar = useCallback(
-    () => setVista({ clave, hoja, ritmo: ritmoAhora.current }),
+    () => setVista({ ...nueva, ritmo: ritmoAhora.current }),
+    // `nueva` cambia en cada pintado; lo que cuenta es la hoja pedida.
     [clave, hoja]
   );
 
-  const x = useMemo(() => {
-    if (quieta) return null;
-    const { entrada, salida } = escalera(lado);
-    // El desfase corre el reloj y `modulo` lo devuelve al tramo 0..1, que es
-    // lo que deja a cada bicho en un fotograma distinto sin un reloj propio.
-    // Las dos capas van dentro de la misma tira, así que la nueva entra en el
-    // fotograma que toca según el reloj compartido, sin saltos.
-    return Animated.modulo(Animated.add(relojes[ritmoVisto], desfase), 1).interpolate({
-      inputRange: entrada,
-      outputRange: salida,
-    });
-  }, [lado, ritmoVisto, desfase, quieta]);
+  // Por dónde va la vuelta, de 0 a 1. El desfase corre el reloj y `modulo`
+  // lo devuelve al tramo 0..1, que es lo que deja a cada bicho en un
+  // fotograma distinto sin un reloj propio. La tira y los accesorios leen de
+  // aquí, así que van al mismo paso sin ningún reloj más.
+  const fase = useMemo(
+    () => (quieta ? null : Animated.modulo(Animated.add(relojes[ritmoVisto], desfase), 1)),
+    [ritmoVisto, desfase, quieta]
+  );
+  // Las dos capas van dentro de la misma tira, así que la nueva entra en el
+  // fotograma que toca según el reloj compartido, sin saltos.
+  const x = useMemo(() => fase?.interpolate(escalera(lado)) ?? null, [fase, lado]);
+
+  // Lo que lleva puesto va con la hoja que se ve, no con la que se espera:
+  // si no, el gorro saltaría a la pose nueva antes que el bicho.
+  const cabeza = accesorios?.cabeza ?? null;
+  const ojos = accesorios?.ojos ?? null;
+  const encima = useMemo(
+    () =>
+      cabeza || ojos
+        ? colocarTodos(vista.especie, vista.variante, vista.estado, {
+            cabeza,
+            ojos,
+          })
+        : [],
+    [vista.especie, vista.variante, vista.estado, cabeza, ojos]
+  );
 
   const medidas = { width: lado * FOTOGRAMAS, height: lado };
 
+  /*
+    Dos cajas: la de fuera escala, da la vuelta y transparenta, y no recorta,
+    para que el gorro pueda asomar por arriba; la de dentro recorta la tira a
+    un fotograma. Los accesorios van entre las dos: heredan todo lo de fuera
+    y no los recorta nada.
+  */
   return (
     <View
-      style={[
-        styles.ventana,
-        {
-          width: lado,
-          height: lado,
-          opacity: opacidad,
-          transform: [{ scale: escala }, { scaleX: espejo ? -1 : 1 }],
-        },
-      ]}
+      style={{
+        width: lado,
+        height: lado,
+        opacity: opacidad,
+        transform: [{ scale: escala }, { scaleX: espejo ? -1 : 1 }],
+      }}
       pointerEvents="none"
     >
-      <Animated.View
-        style={{
-          width: lado * FOTOGRAMAS,
-          height: lado,
-          transform: x ? [{ translateX: x }] : undefined,
-        }}
-      >
-        {/*
+      <View style={[styles.ventana, { width: lado, height: lado }]}>
+        <Animated.View
+          style={{
+            width: lado * FOTOGRAMAS,
+            height: lado,
+            transform: x ? [{ translateX: x }] : undefined,
+          }}
+        >
+          {/*
           Con `key` por hoja: la capa que acaba de cargar es la misma instancia
           al pasar a visible, sólo le cambia la opacidad. Si se le cambiara el
           `source` a la de abajo volvería a quedarse en blanco.
         */}
-        <Image
-          key={vista.clave}
-          source={vista.hoja}
-          style={[styles.hoja, medidas]}
-          resizeMode="stretch"
-          fadeDuration={0}
-        />
-        {pendiente && (
           <Image
-            key={pendiente.clave}
-            source={pendiente.hoja}
-            style={[styles.hoja, medidas, styles.oculta]}
+            key={vista.clave}
+            source={vista.hoja}
+            style={[styles.hoja, medidas]}
             resizeMode="stretch"
             fadeDuration={0}
-            onLoad={alCargar}
           />
-        )}
-      </Animated.View>
+          {pendiente && (
+            <Image
+              key={pendiente.clave}
+              source={pendiente.hoja}
+              style={[styles.hoja, medidas, styles.oculta]}
+              resizeMode="stretch"
+              fadeDuration={0}
+              onLoad={alCargar}
+            />
+          )}
+        </Animated.View>
+      </View>
+      {encima.map((sitio) => (
+        <CapaAccesorio key={sitio.id} sitio={sitio} unidad={lado / LADO_HOJA} fase={fase} />
+      ))}
     </View>
+  );
+}
+
+/**
+ * Un accesorio encima del bicho.
+ *
+ * Se mueve con la misma escalera que la tira, leída de la misma `fase`: si la
+ * cabeza baja en el tercer fotograma, el gorro baja en el tercer fotograma.
+ * Donde no debe verse —tumbada, con la cara tapada— la escalera de opacidad
+ * lo apaga. Quieta, se queda como en el primer fotograma.
+ */
+function CapaAccesorio({
+  sitio,
+  unidad,
+  fase,
+}: {
+  sitio: Colocacion;
+  unidad: number;
+  fase: Animated.AnimatedInterpolation<number> | null;
+}) {
+  const fuentes = IMAGENES_ACCESORIOS[sitio.id];
+  const fuente = (sitio.dibujo === 'perfil' ? fuentes.perfil : undefined) ?? fuentes.frente;
+  const [x0, y0] = [sitio.x[0], sitio.y[0]];
+
+  const animado = useMemo(() => {
+    if (!fase) return null;
+    const cambia = (valores: number[]) => valores.some((v) => v !== valores[0]);
+    return {
+      x: cambia(sitio.x) ? fase.interpolate(escalon(sitio.x.map((v) => (v - x0) * unidad))) : 0,
+      y: cambia(sitio.y) ? fase.interpolate(escalon(sitio.y.map((v) => (v - y0) * unidad))) : 0,
+      opacidad: sitio.visible.every(Boolean)
+        ? 1
+        : fase.interpolate(escalon(sitio.visible.map((v) => (v ? 1 : 0)))),
+    };
+  }, [fase, sitio, unidad, x0, y0]);
+
+  return (
+    <Animated.Image
+      source={fuente}
+      resizeMode="stretch"
+      fadeDuration={0}
+      style={[
+        styles.accesorio,
+        {
+          left: x0 * unidad,
+          top: y0 * unidad,
+          width: sitio.ancho * unidad,
+          height: sitio.alto * unidad,
+          opacity: animado ? animado.opacidad : sitio.visible[0] ? 1 : 0,
+          transform: [
+            { translateX: animado?.x ?? 0 },
+            { translateY: animado?.y ?? 0 },
+            { scaleX: sitio.espejo ? -1 : 1 },
+          ],
+        },
+      ]}
+    />
   );
 }
 
@@ -293,10 +387,20 @@ const styles = StyleSheet.create({
     }) as object),
   },
   oculta: { opacity: 0 },
+  accesorio: {
+    position: 'absolute',
+    ...(Platform.select({
+      web: { imageRendering: 'pixelated' } as object,
+      default: {},
+    }) as object),
+  },
 });
 
 type Capa = {
   clave: string;
   hoja: ImageSourcePropType;
   ritmo: Ritmo;
+  especie: Especie;
+  variante: Variante;
+  estado: EstadoSprite;
 };
