@@ -9,23 +9,39 @@ Uso:  python preview.py
 """
 import json
 import os
+import re
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 RAIZ = os.path.dirname(os.path.dirname(os.path.dirname(AQUI)))
 ANCLAJES = os.path.join(RAIZ, 'src', 'components', 'anclajesMascota.ts')
 
-# Las mismas que DIBUJOS en accesoriosMascota.ts (un test comprueba que
-# cuadran con los PNG).
-DIBUJOS = {
-    'gafas_sol': {'ranura': 'ojos', 'frente': {'png': 'gafas_sol.png', 'tam': [28, 9], 'ancla': [14, 4.5]},
-                  'perfil': {'png': 'gafas_sol_lado.png', 'tam': [16, 9], 'ancla': [12, 4.5]}},
-    'gafas_meme': {'ranura': 'ojos', 'frente': {'png': 'gafas_meme.png', 'tam': [28, 7], 'ancla': [14, 3.5]},
-                   'perfil': {'png': 'gafas_meme_lado.png', 'tam': [16, 7], 'ancla': [12, 3.5]}},
-    'gorro_navidad': {'ranura': 'cabeza', 'apuntaDer': True,
-                      'frente': {'png': 'gorro_navidad.png', 'tam': [32, 26], 'ancla': [15.5, 22]}},
-}
+DIBUJOS_TS = os.path.join(RAIZ, 'src', 'components', 'dibujosAccesorios.ts')
+CATALOGO_TS = os.path.join(RAIZ, 'src', 'game', 'accesorios.ts')
+
+
+def leer_dibujos():
+    """Las medidas que escribe dibujar.py, con la ranura de cada uno."""
+    ranuras = dict(re.findall(r"^  (\w+): \{ ranura: '(\w+)'", open(CATALOGO_TS, encoding='utf-8').read(), re.M))
+    dibujos = {}
+    for id_, cuerpo in re.findall(r'^  (\w+): (\{.*\}),$', open(DIBUJOS_TS, encoding='utf-8').read(), re.M):
+        d = json.loads(re.sub(r'(\w+):', r'"\1":', cuerpo))
+        for vista, nombre in (('frente', f'{id_}.png'), ('perfil', f'{id_}_lado.png')):
+            if vista in d:
+                d[vista]['png'] = nombre
+        d['ranura'] = ranuras[id_]
+        dibujos[id_] = d
+    return dibujos
+
 
 COMBOS = [
+    ('Gorra, pañuelo', {'cabeza': 'gorra_atras', 'cuello': 'panuelo_rojo'}),
+    ('Corona, monóculo, cadena y capa',
+     {'cabeza': 'corona', 'ojos': 'monoculo', 'cuello': 'cadena_oro', 'espalda': 'capa_roja'}),
+    ('Vikingo, parche, pajarita y alas',
+     {'cabeza': 'casco_vikingo', 'ojos': 'parche_pirata', 'cuello': 'pajarita', 'espalda': 'alas_angel'}),
+    ('Vaquero, gafas 3D, bufanda y aura',
+     {'cabeza': 'sombrero_vaquero', 'ojos': 'gafas_3d', 'cuello': 'bufanda_rayas', 'espalda': 'aura_dorada'}),
+    ('Boina', {'cabeza': 'boina'}),
     ('Gafas de sol', {'ojos': 'gafas_sol'}),
     ('Gorro de Navidad', {'cabeza': 'gorro_navidad'}),
     ('Gorro y gafas de sol', {'cabeza': 'gorro_navidad', 'ojos': 'gafas_sol'}),
@@ -68,12 +84,17 @@ function colocar(e, v, pose, id) {
   const deLado = hoja.vista !== 'frente', conPerfil = deLado && !!d.perfil;
   const dib = conPerfil ? d.perfil : d.frente;
   const espejo = conPerfil ? hoja.vista === 'izq' : deLado && !!d.apuntaDer && hoja.vista === 'der';
-  const u = 2 * (d.ranura === 'ojos' ? m.ojos : m.cabeza);
-  const ax = (espejo ? dib.tam[0] - dib.ancla[0] : dib.ancla[0]) * u, ay = dib.ancla[1] * u;
+  if (d.ranura === 'cuello' && pose === 'eat') return hoja.f.map(() => null);
+  const [ex, ey] = d.ranura === 'ojos' ? [m.ojos, m.ojos]
+    : d.ranura === 'espalda' ? [Math.max(m.cabeza, m.espalda[0]), m.espalda[1]] : [m.cabeza, m.cabeza];
+  const ux = 2 * ex, uy = 2 * ey;
+  const ax = (espejo ? dib.tam[0] - dib.ancla[0] : dib.ancla[0]) * ux, ay = dib.ancla[1] * uy;
   return hoja.f.map(f => {
     if (!f) return null;
-    const p = d.ranura === 'ojos' ? (f[2] === null ? null : [f[2], f[3]]) : [f[0], f[1]];
-    return p && { x: p[0] - ax, y: p[1] - ay, w: dib.tam[0] * u, h: dib.tam[1] * u, png: dib.png, espejo, punto: p };
+    const p = d.ranura === 'ojos' ? (f[2] === null ? null : [f[2], f[3]])
+      : d.ranura === 'cabeza' ? [f[0], f[1]] : [f[4], f[5]];
+    return p && { x: p[0] - ax, y: p[1] - ay, w: dib.tam[0] * ux, h: dib.tam[1] * uy, png: dib.png, espejo, punto: p,
+                  detras: d.ranura === 'espalda' };
   });
 }
 
@@ -89,7 +110,8 @@ for (const [titulo, puestos] of COMBOS) {
     for (const p of POSES) {
       const td = document.createElement('td'), c = document.createElement('canvas');
       c.width = 128; c.height = 128; td.appendChild(c); tr.appendChild(td);
-      const capas = ['cabeza', 'ojos'].filter(r => puestos[r]).map(r => colocar(e, v, p, puestos[r]));
+      // De atrás adelante: la espalda detrás del bicho, y luego cuello, cabeza y ojos.
+      const capas = ['espalda', 'cuello', 'cabeza', 'ojos'].filter(r => puestos[r]).map(r => colocar(e, v, p, puestos[r]));
       celdas.push({ c, hoja: img(RUTA(e, v, p)), capas });
     }
     t.appendChild(tr);
@@ -106,18 +128,18 @@ function pintar(t) {
     const g = c.getContext('2d');
     g.imageSmoothingEnabled = false;
     g.clearRect(0, 0, 128, 128);
-    if (hoja.complete) g.drawImage(hoja, i * 128, 0, 128, 128, 0, 0, 128, 128);
-    for (const capa of capas) {
-      const s = capa[i];
-      if (!s) continue;
+    const dibujar = (s) => {
       const im = img(s.png);
-      if (!im.complete) continue;
+      if (!im.complete) return;
       g.save();
       if (s.espejo) { g.translate(s.x + s.w, s.y); g.scale(-1, 1); g.drawImage(im, 0, 0, s.w, s.h); }
       else g.drawImage(im, s.x, s.y, s.w, s.h);
       g.restore();
       if (guias.checked) { g.fillStyle = '#28C8E0'; g.fillRect(s.punto[0] - 1, s.punto[1] - 1, 2, 2); }
-    }
+    };
+    for (const capa of capas) if (capa[i] && capa[i].detras) dibujar(capa[i]);
+    if (hoja.complete) g.drawImage(hoja, i * 128, 0, 128, 128, 0, 0, 128, 128);
+    for (const capa of capas) if (capa[i] && !capa[i].detras) dibujar(capa[i]);
   }
   requestAnimationFrame(pintar);
 }
@@ -130,7 +152,7 @@ def main():
     texto = open(ANCLAJES, encoding='utf-8').read()
     medidas = texto[texto.index('MedidasVariante>> = ') + len('MedidasVariante>> = '):].strip().rstrip(';')
     html = (HTML.replace('__MEDIDAS__', medidas)
-            .replace('__DIBUJOS__', json.dumps(DIBUJOS))
+            .replace('__DIBUJOS__', json.dumps(leer_dibujos()))
             .replace('__COMBOS__', json.dumps(COMBOS, ensure_ascii=False))
             .replace('__ESPECIES__', json.dumps(ESPECIES))
             .replace('__VARIANTES__', json.dumps(VARIANTES))

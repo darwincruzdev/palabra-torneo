@@ -1,6 +1,15 @@
-import { ACCESORIOS, RANURAS, type AccesoriosMascota, type IdAccesorio } from '../game/accesorios';
+import {
+  ACCESORIOS,
+  ORDEN_DE_CAPAS,
+  type AccesoriosMascota,
+  type IdAccesorio,
+  type Ranura,
+} from '../game/accesorios';
 import type { Especie } from '../game/mascotas';
 import { MEDIDAS, type MedidasHoja } from './anclajesMascota';
+import { DIBUJOS } from './dibujosAccesorios';
+
+export { DIBUJOS };
 import type { EstadoSprite, Variante } from './hojasMascota';
 
 /**
@@ -9,11 +18,14 @@ import type { EstadoSprite, Variante } from './hojasMascota';
  * Son dos piezas:
  *
  * - `MEDIDAS` (anclajesMascota.ts, generado midiendo los PNG): dónde caen la
- *   cabeza y los ojos en cada fotograma de cada hoja, y lo grandes que son en
- *   cada especie y peso. Ahí está lo que bota la cabeza al saltar o al andar,
- *   y en qué fotogramas se tumba o se tapa la cara.
- * - `DIBUJOS`, aquí: de cada accesorio, su tamaño y qué punto de su dibujo se
- *   apoya en la ranura.
+ *   cabeza, los ojos y la barbilla en cada fotograma de cada hoja, y lo
+ *   grandes que son la cabeza, los ojos y el cuerpo en cada especie y peso.
+ *   Ahí está lo que bota la cabeza al saltar o al andar, y en qué fotogramas
+ *   se tumba o se tapa la cara.
+ * - `DIBUJOS` (dibujosAccesorios.ts, generado al dibujarlos): de cada
+ *   accesorio, su tamaño y qué punto de su dibujo se apoya en la ranura.
+ *
+ * Lo de la espalda (capa, alas, aura) se pinta detrás del bicho: `detras`.
  *
  * Esto sólo cruza las dos y no pinta nada: sin `require` de imágenes, para
  * que se pueda probar en Node. Las imágenes están en `imagenesAccesorios.ts`.
@@ -32,52 +44,19 @@ const FOTOGRAMAS = 6;
 const PIXEL = 2;
 export const LADO_HOJA = 128;
 
-type Dibujo = {
-  /** Tamaño en píxeles de la rejilla (la mitad que el PNG). */
-  tam: [number, number];
-  /** El punto del dibujo que va sobre la ranura, en la misma rejilla. */
-  ancla: [number, number];
-};
-
-type Dibujos = {
-  frente: Dibujo;
-  /**
-   * De perfil, dibujado mirando a la derecha. Sin él se usa el de frente:
-   * vale para lo que no cambia mucho de lado, como un gorro.
-   */
-  perfil?: Dibujo;
-  /**
-   * Si el de frente apunta a la derecha y, de perfil, tiene que apuntar
-   * hacia atrás: la punta del gorro cae por detrás de la cabeza.
-   */
-  apuntaDer?: boolean;
-};
-
 /**
- * Medidas de cada dibujo, sacadas de `assets/mascotas/accesorios/dibujar.py`.
- * Un test comprueba que cuadran con el tamaño de los PNG.
+ * Las poses en que lo del cuello no se pone: comiendo, la comida va justo
+ * delante del pecho, y un pañuelo por encima de ella quedaría pegado a la
+ * boca. La espalda sí se queda: va detrás.
  */
-export const DIBUJOS: Record<IdAccesorio, Dibujos> = {
-  // El centro entre los dos cristales, a la altura de los ojos.
-  gafas_sol: {
-    frente: { tam: [28, 9], ancla: [14, 4.5] },
-    perfil: { tam: [16, 9], ancla: [12, 4.5] },
-  },
-  gafas_meme: {
-    frente: { tam: [28, 7], ancla: [14, 3.5] },
-    perfil: { tam: [16, 7], ancla: [12, 3.5] },
-  },
-  // El centro del borde de piel, cuatro píxeles por debajo de su canto: así
-  // el gorro se encaja en la cabeza en vez de posarse encima.
-  gorro_navidad: {
-    frente: { tam: [32, 26], ancla: [15.5, 22] },
-    apuntaDer: true,
-  },
-};
+export const SIN_CUELLO: readonly EstadoSprite[] = ['eat'];
 
 /** Cómo se pinta un accesorio en una hoja: su caja y por dónde va. */
 export type Colocacion = {
   id: IdAccesorio;
+  ranura: Ranura;
+  /** Se pinta detrás del bicho: lo de la espalda. */
+  detras: boolean;
   /** Qué dibujo: el de frente o el de perfil. */
   dibujo: 'frente' | 'perfil';
   /** Dado la vuelta en horizontal. */
@@ -104,6 +83,7 @@ export function colocar(
   const medidas = MEDIDAS[especie][variante];
   const hoja: MedidasHoja = medidas.poses[estado];
   const ranura = ACCESORIOS[id].ranura;
+  if (ranura === 'cuello' && SIN_CUELLO.includes(estado)) return null;
   const dibujos = DIBUJOS[id];
   const deLado = hoja.vista !== 'frente';
   const conPerfil = deLado && dibujos.perfil !== undefined;
@@ -114,19 +94,26 @@ export function colocar(
     ? hoja.vista === 'izq'
     : deLado && Boolean(dibujos.apuntaDer) && hoja.vista === 'der';
 
-  const escala = ranura === 'ojos' ? medidas.ojos : medidas.cabeza;
-  const unidad = PIXEL * escala;
-  const ancho = dibujo.tam[0] * unidad;
-  const alto = dibujo.tam[1] * unidad;
-  const ax = (espejo ? dibujo.tam[0] - dibujo.ancla[0] : dibujo.ancla[0]) * unidad;
-  const ay = dibujo.ancla[1] * unidad;
+  const [ex, ey] = escalas(medidas, ranura);
+  const ancho = dibujo.tam[0] * PIXEL * ex;
+  const alto = dibujo.tam[1] * PIXEL * ey;
+  const ax = (espejo ? dibujo.tam[0] - dibujo.ancla[0] : dibujo.ancla[0]) * PIXEL * ex;
+  const ay = dibujo.ancla[1] * PIXEL * ey;
 
   const x: number[] = [];
   const y: number[] = [];
   const visible: boolean[] = [];
   for (let i = 0; i < FOTOGRAMAS; i += 1) {
     const f = hoja.f[i];
-    const punto = !f ? null : ranura === 'ojos' ? (f[2] === null ? null : [f[2], f[3]!]) : [f[0], f[1]];
+    const punto = !f
+      ? null
+      : ranura === 'ojos'
+        ? f[2] === null
+          ? null
+          : [f[2], f[3]!]
+        : ranura === 'cabeza'
+          ? [f[0], f[1]]
+          : [f[4], f[5]];
     visible.push(punto !== null);
     x.push(punto ? punto[0] - ax : NaN);
     y.push(punto ? punto[1] - ay : NaN);
@@ -139,7 +126,35 @@ export function colocar(
     x[i] = x[j];
     y[i] = y[j];
   }
-  return { id, dibujo: conPerfil ? 'perfil' : 'frente', espejo, ancho, alto, x, y, visible };
+  return {
+    id,
+    ranura,
+    detras: ranura === 'espalda',
+    dibujo: conPerfil ? 'perfil' : 'frente',
+    espejo,
+    ancho,
+    alto,
+    x,
+    y,
+    visible,
+  };
+}
+
+/**
+ * Cuánto se estira el dibujo en cada eje. Las gafas, con los ojos; el gorro y
+ * lo del cuello, con la cabeza; lo de la espalda, a lo alto con lo que hay de
+ * la barbilla a los pies y a lo ancho con el torso, pero nunca más estrecho
+ * que la cabeza, que es lo que tiene que asomar por los lados.
+ */
+export function escalas(
+  medidas: { ojos: number; cabeza: number; espalda: [number, number] },
+  ranura: Ranura
+): [number, number] {
+  if (ranura === 'ojos') return [medidas.ojos, medidas.ojos];
+  if (ranura === 'espalda') {
+    return [Math.max(medidas.cabeza, medidas.espalda[0]), medidas.espalda[1]];
+  }
+  return [medidas.cabeza, medidas.cabeza];
 }
 
 function ultimoVisibleAntes(visible: boolean[], i: number, primero: number): number {
@@ -148,8 +163,9 @@ function ultimoVisibleAntes(visible: boolean[], i: number, primero: number): num
 }
 
 /**
- * Lo que lleva puesto, colocado en esa hoja, en orden de pintado: primero la
- * cabeza y luego los ojos, que el ala del gorro no tape las gafas.
+ * Lo que lleva puesto, colocado en esa hoja, en orden de pintado
+ * (`ORDEN_DE_CAPAS`): la espalda, que va detrás del bicho, y luego el cuello,
+ * la cabeza y los ojos, que el ala del sombrero no tape las gafas.
  */
 export function colocarTodos(
   especie: Especie,
@@ -158,7 +174,7 @@ export function colocarTodos(
   accesorios: AccesoriosMascota
 ): Colocacion[] {
   const fuera: Colocacion[] = [];
-  for (const ranura of RANURAS) {
+  for (const ranura of ORDEN_DE_CAPAS) {
     const id = accesorios[ranura];
     if (!id) continue;
     const sitio = colocar(especie, variante, estado, id);

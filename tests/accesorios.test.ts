@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import {
@@ -32,8 +32,10 @@ const IDS = Object.keys(ACCESORIOS) as IdAccesorio[];
 const TODOS: IdAccesorio[] = IDS;
 
 /** Ancho y alto de un PNG, de su cabecera. */
+const DIR_DIBUJOS = join(__dirname, '..', 'assets', 'mascotas', 'accesorios');
+
 function medidasPng(nombre: string): [number, number] {
-  const datos = readFileSync(join(__dirname, '..', 'assets', 'mascotas', 'accesorios', nombre));
+  const datos = readFileSync(join(DIR_DIBUJOS, nombre));
   return [datos.readUInt32BE(16), datos.readUInt32BE(20)];
 }
 
@@ -47,7 +49,8 @@ describe('normalizar y validar', () => {
   });
 
   it('ignora ids inventados, ranuras cambiadas y basura', () => {
-    assert.deepEqual(normalizarAccesorios({ cabeza: 'corona', ojos: 'monoculo' }), {});
+    assert.deepEqual(normalizarAccesorios({ cabeza: 'corona_diamantes', ojos: 'lupa' }), {});
+    assert.deepEqual(normalizarAccesorios({ cuello: 'capa_roja', espalda: 'pajarita' }), {});
     assert.deepEqual(normalizarAccesorios({ cabeza: 'gafas_sol', ojos: 'gorro_navidad' }), {});
     assert.deepEqual(normalizarAccesorios({ cola: 'lazo', ojos: 'gafas_sol' }), { ojos: 'gafas_sol' });
     assert.deepEqual(normalizarAccesorios(undefined), {});
@@ -65,26 +68,31 @@ describe('normalizar y validar', () => {
 
   it('las ranuras son independientes: gafas solas, gorro solo, los dos o nada', () => {
     let a = conAccesorio(undefined, 'ojos', 'gafas_sol', TODOS);
-    assert.deepEqual(a, { cabeza: null, ojos: 'gafas_sol' });
+    assert.deepEqual(a, { cabeza: null, ojos: 'gafas_sol', cuello: null, espalda: null });
     a = conAccesorio(a, 'cabeza', 'gorro_navidad', TODOS);
-    assert.deepEqual(a, { cabeza: 'gorro_navidad', ojos: 'gafas_sol' });
+    assert.deepEqual(a, { cabeza: 'gorro_navidad', ojos: 'gafas_sol', cuello: null, espalda: null });
     a = conAccesorio(a, 'ojos', null, TODOS);
-    assert.deepEqual(a, { cabeza: 'gorro_navidad', ojos: null });
+    assert.deepEqual(a, { cabeza: 'gorro_navidad', ojos: null, cuello: null, espalda: null });
     a = conAccesorio(a, 'cabeza', null, TODOS);
-    assert.deepEqual(a, { cabeza: null, ojos: null });
+    assert.deepEqual(a, { cabeza: null, ojos: null, cuello: null, espalda: null });
     assert.equal(llevaAlgo(normalizarAccesorios(a)), false);
   });
 
   it('unas gafas quitan las otras: van en la misma ranura', () => {
     const a = conAccesorio({ cabeza: 'gorro_navidad', ojos: 'gafas_sol' }, 'ojos', 'gafas_meme', TODOS);
-    assert.deepEqual(a, { cabeza: 'gorro_navidad', ojos: 'gafas_meme' });
+    assert.deepEqual(a, { cabeza: 'gorro_navidad', ojos: 'gafas_meme', cuello: null, espalda: null });
   });
 
   it('no deja ponerse lo que no está comprado', () => {
     assert.throws(() => conAccesorio({}, 'ojos', 'gafas_sol', []), /no está comprado/);
     assert.throws(() => conAccesorio({}, 'cabeza', 'gorro_navidad', ['gafas_sol']));
     // Quitarse algo siempre se puede.
-    assert.deepEqual(conAccesorio({ ojos: 'gafas_sol' }, 'ojos', null, []), { cabeza: null, ojos: null });
+    assert.deepEqual(conAccesorio({ ojos: 'gafas_sol' }, 'ojos', null, []), {
+      cabeza: null,
+      ojos: null,
+      cuello: null,
+      espalda: null,
+    });
   });
 
   it('no deja poner algo en la ranura que no es', () => {
@@ -94,15 +102,11 @@ describe('normalizar y validar', () => {
 
 describe('los dibujos', () => {
   it('las medidas del catálogo cuadran con los PNG (x2)', () => {
-    const archivos: Record<IdAccesorio, { frente: string; perfil?: string }> = {
-      gafas_sol: { frente: 'gafas_sol.png', perfil: 'gafas_sol_lado.png' },
-      gafas_meme: { frente: 'gafas_meme.png', perfil: 'gafas_meme_lado.png' },
-      gorro_navidad: { frente: 'gorro_navidad.png' },
-    };
     for (const id of IDS) {
       for (const cual of ['frente', 'perfil'] as const) {
         const dibujo = DIBUJOS[id][cual];
-        const archivo = archivos[id][cual];
+        const nombre = cual === 'frente' ? `${id}.png` : `${id}_lado.png`;
+        const archivo = existsSync(join(DIR_DIBUJOS, nombre)) ? nombre : undefined;
         assert.equal(Boolean(dibujo), Boolean(archivo), `${id} ${cual}`);
         if (!dibujo || !archivo) continue;
         assert.deepEqual(medidasPng(archivo), [dibujo.tam[0] * 2, dibujo.tam[1] * 2], `${id} ${cual}`);
@@ -261,7 +265,7 @@ describe('la tienda', () => {
     assert.deepEqual(m.desbloqueados, ['gorro_navidad']);
     assert.equal(m.gastado, 3);
     assert.equal(compradoEl(m, HOY), 3);
-    assert.deepEqual(m.accesorios, { cabeza: 'gorro_navidad', ojos: null });
+    assert.deepEqual(m.accesorios, { cabeza: 'gorro_navidad', ojos: null, cuello: null, espalda: null });
   });
 
   it('con los puntos justos también', () => {
@@ -283,7 +287,7 @@ describe('la tienda', () => {
   });
 
   it('un id que no existe no se compra', () => {
-    assert.deepEqual(comprarAccesorio(nueva(), 'corona', 99, HOY), { ok: false, motivo: 'no-existe' });
+    assert.deepEqual(comprarAccesorio(nueva(), 'corona_diamantes', 99, HOY), { ok: false, motivo: 'no-existe' });
   });
 
   it('comprar unas gafas con otras puestas las cambia, y suma lo del día', () => {
@@ -294,7 +298,7 @@ describe('la tienda', () => {
       m = compra.mascota;
     }
     assert.deepEqual(m.desbloqueados, ['gafas_sol', 'gorro_navidad', 'gafas_meme']);
-    assert.deepEqual(m.accesorios, { cabeza: 'gorro_navidad', ojos: 'gafas_meme' });
+    assert.deepEqual(m.accesorios, { cabeza: 'gorro_navidad', ojos: 'gafas_meme', cuello: null, espalda: null });
     assert.equal(compradoEl(m, HOY), 9);
     assert.equal(m.gastado, 9);
   });
@@ -314,7 +318,7 @@ describe('la tienda', () => {
   });
 
   it('lo comprado se lee limpio: sin repetidos ni ids raros', () => {
-    assert.deepEqual(desbloqueadosDe({ desbloqueados: ['gafas_sol', 'corona', 'gafas_sol', 3] }), ['gafas_sol']);
+    assert.deepEqual(desbloqueadosDe({ desbloqueados: ['gafas_sol', 'corona_diamantes', 'gafas_sol', 3] }), ['gafas_sol']);
     assert.deepEqual(desbloqueadosDe({}), []);
     assert.deepEqual(desbloqueadosDe({ desbloqueados: 'gafas_sol' }), []);
   });

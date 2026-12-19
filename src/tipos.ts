@@ -430,4 +430,6 @@ export type RecordArcade = {
 export type AccesoriosGuardados = {
   cabeza?: string | null;
   ojos?: string | null;
+  cuello?: string | null;
+  espalda?: string | null;
 };

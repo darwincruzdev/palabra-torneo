@@ -23,7 +23,10 @@ import { animoDelPuesto, fraseDelPuesto } from '../game/puesto';
 import { useApp } from '../estado/AppContext';
 import {
   ACCESORIOS,
+  catalogo,
   desbloqueadosDe,
+  NOMBRES_DE_RANURA,
+  RANURAS,
   normalizarAccesorios,
   type AccesoriosMascota,
   type IdAccesorio,
@@ -297,6 +300,9 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
 
         {!deVisita && (
           <Tienda
+            especie={mascota.especie}
+            hechura={hechuraDe(estado.peso)}
+            pintura={normalizarColores(mascota.colores)}
             puntos={comida}
             puestos={normalizarAccesorios(mascota.accesorios)}
             comprados={desbloqueadosDe(mascota)}
@@ -497,31 +503,49 @@ function Barra({ nombre, valor }: { nombre: string; valor: number }) {
  *
  * Cada accesorio se compra una vez con puntos de la despensa (1 punto = 1 de
  * comida) y al comprarlo se lo pone. Lo comprado se pone y se quita gratis.
- * Una ranura, una cosa: ponerle unas gafas le quita las otras, pero las gafas
- * y el gorro van cada uno a lo suyo.
+ * Una ranura, una cosa: ponerle unas gafas le quita las otras, pero cada
+ * ranura va a lo suyo.
+ *
+ * Arriba, el probador: tocar un artículo se lo prueba encima de lo que ya
+ * lleva, sin comprar nada. Las pestañas filtran por ranura, y dentro de cada
+ * una va del más barato al más caro.
  */
 function Tienda({
+  especie,
+  hechura,
+  pintura,
   puntos,
   puestos,
   comprados,
   poner,
   comprar,
 }: {
+  especie: Especie;
+  hechura: Hechura;
+  pintura: ColoresMascota | null;
   puntos: number;
   puestos: AccesoriosMascota;
   comprados: IdAccesorio[];
   poner: (ranura: Ranura, id: IdAccesorio | null) => void;
   comprar: (id: IdAccesorio) => Promise<string | null>;
 }) {
+  const [filtro, setFiltro] = useState<Ranura | null>(null);
+  const [probando, setProbando] = useState<IdAccesorio | null>(null);
   const [comprando, setComprando] = useState<IdAccesorio | null>(null);
   const [fallo, setFallo] = useState<string | null>(null);
 
   const alComprar = async (id: IdAccesorio) => {
     setComprando(id);
     setFallo(null);
-    setFallo(await comprar(id));
+    const motivo = await comprar(id);
+    setFallo(motivo);
     setComprando(null);
+    if (!motivo) setProbando(null);
   };
+
+  const enElProbador: AccesoriosMascota = probando
+    ? { ...puestos, [ACCESORIOS[probando].ranura]: probando }
+    : puestos;
 
   return (
     <Tarjeta>
@@ -531,32 +555,80 @@ function Tienda({
           {puntos} {puntos === 1 ? 'punto' : 'puntos'}
         </Texto>
       </View>
-      {(Object.keys(ACCESORIOS) as IdAccesorio[]).map((id) => {
+
+      <View style={estilos.probador}>
+        <SpriteMascota
+          especie={especie}
+          estado="idle"
+          lado={LADO_PROBADOR}
+          hechura={hechura}
+          colores={pintura}
+          accesorios={enElProbador}
+        />
+        {probando && (
+          <Texto style={estilos.probandoTexto}>{ACCESORIOS[probando].nombre}</Texto>
+        )}
+      </View>
+
+      <View style={estilos.pestanas} accessibilityRole="tablist">
+        {([null, ...RANURAS] as (Ranura | null)[]).map((r) => {
+          const activa = filtro === r;
+          return (
+            <Pressable
+              key={r ?? 'todo'}
+              onPress={() => setFiltro(r)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activa }}
+              style={[estilos.pestana, activa && estilos.pestanaActiva]}
+            >
+              <Texto style={[estilos.pestanaTexto, activa && estilos.pestanaTextoActiva]}>
+                {r ? NOMBRES_DE_RANURA[r] : 'Todo'}
+              </Texto>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {catalogo(filtro ?? undefined).map((id) => {
         const { ranura, nombre, precio } = ACCESORIOS[id];
         const tiene = comprados.includes(id);
         const puesto = puestos[ranura] === id;
         const falta = precio - puntos;
+        const elegido = probando === id;
         return (
-          <View key={id} style={estilos.articulo}>
-            <View style={estilos.escaparate}>
-              <Image
-                source={IMAGENES_ACCESORIOS[id].frente}
-                resizeMode="contain"
-                fadeDuration={0}
-                style={estilos.miniatura}
-              />
-            </View>
-            <View style={estilos.articuloTexto}>
-              <Texto style={estilos.articuloNombre}>{nombre}</Texto>
-              {!tiene && falta > 0 && (
-                <Texto style={estilos.falta}>
-                  Te {falta === 1 ? 'falta 1 punto' : `faltan ${falta} puntos`}
-                </Texto>
-              )}
-            </View>
+          <View key={id} style={[estilos.articulo, elegido && estilos.articuloElegido]}>
+            <Pressable
+              onPress={() => setProbando(elegido ? null : id)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: elegido }}
+              accessibilityLabel={`Probarle ${nombre}`}
+              style={estilos.articuloPrueba}
+            >
+              <View style={estilos.escaparate}>
+                <Image
+                  source={IMAGENES_ACCESORIOS[id].frente}
+                  resizeMode="contain"
+                  fadeDuration={0}
+                  style={estilos.miniatura}
+                />
+              </View>
+              <View style={estilos.articuloTexto}>
+                <Texto style={estilos.articuloNombre}>{nombre}</Texto>
+                {!tiene && falta > 0 ? (
+                  <Texto style={estilos.falta}>
+                    Te {falta === 1 ? 'falta 1 punto' : `faltan ${falta} puntos`}
+                  </Texto>
+                ) : (
+                  !filtro && <Texto style={estilos.falta}>{NOMBRES_DE_RANURA[ranura]}</Texto>
+                )}
+              </View>
+            </Pressable>
             {tiene ? (
               <Pressable
-                onPress={() => poner(ranura, puesto ? null : id)}
+                onPress={() => {
+                  poner(ranura, puesto ? null : id);
+                  if (elegido) setProbando(null);
+                }}
                 accessibilityRole="switch"
                 accessibilityState={{ checked: puesto }}
                 accessibilityLabel={`Llevar ${nombre}`}
@@ -576,7 +648,7 @@ function Tienda({
                 style={[estilos.comprar, falta > 0 && estilos.comprarNo]}
               >
                 <Texto style={[estilos.comprarTexto, falta > 0 && estilos.comprarTextoNo]}>
-                  {comprando === id ? 'Comprando…' : `Comprar · ${precio} ${precio === 1 ? 'pt' : 'pts'}`}
+                  {comprando === id ? 'Comprando…' : `${precio} ${precio === 1 ? 'pt' : 'pts'}`}
                 </Texto>
               </Pressable>
             )}
@@ -584,10 +656,13 @@ function Tienda({
         );
       })}
       {fallo && <Texto style={estilos.aviso}>{fallo}</Texto>}
-      <Sutil>Se pagan con la comida de la despensa: 1 punto, 1 de comida.</Sutil>
+      <Sutil>Toca uno para probárselo. Se pagan con la comida de la despensa.</Sutil>
     </Tarjeta>
   );
 }
+
+/** El probador de la tienda: lo justo para que quepan las alas y el aura. */
+const LADO_PROBADOR = 112;
 
 function Fila({
   etiqueta,
@@ -792,12 +867,44 @@ const estilos = StyleSheet.create({
     alignItems: 'baseline',
   },
   puntos: { color: colores.oro, fontFamily: fuentes.cuerpoFuerte, fontSize: 15 },
+  probador: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: espaciado.lg,
+    borderRadius: radio.md,
+    backgroundColor: colores.elevado,
+    gap: espaciado.xs,
+  },
+  probandoTexto: { color: colores.textoSuave, fontSize: 13 },
+  pestanas: { flexDirection: 'row', gap: espaciado.xs },
+  pestana: {
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 0,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: colores.borde,
+  },
+  pestanaActiva: { borderColor: colores.acento, backgroundColor: colores.acentoApagado },
+  pestanaTexto: { color: colores.textoSuave, fontSize: 12 },
+  pestanaTextoActiva: { color: colores.texto, fontFamily: fuentes.cuerpoFuerte },
   articulo: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: espaciado.md,
-    paddingVertical: espaciado.sm,
+    paddingVertical: espaciado.xs,
+    paddingHorizontal: espaciado.xs,
+    borderRadius: radio.md,
+  },
+  articuloElegido: { backgroundColor: colores.elevado },
+  articuloPrueba: {
+    flex: 1,
+    minWidth: 160,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espaciado.md,
   },
   escaparate: {
     width: 48,

@@ -294,12 +294,18 @@ export function construirMaqueta(hoy: string): {
   // en la Tabla. La mía va sin nada: se compran desde su pantalla.
   const conPuesto = (m: Mascota, accesorios: NonNullable<Mascota['accesorios']>) => {
     m.accesorios = accesorios;
-    m.desbloqueados = [accesorios.cabeza, accesorios.ojos].filter(
+    m.desbloqueados = Object.values(accesorios).filter(
       (id): id is NonNullable<Mascota['desbloqueados']>[number] => Boolean(id)
     );
   };
-  conPuesto(mascotasFamilia.lucia, { cabeza: null, ojos: 'gafas_meme' });
-  conPuesto(mascotasFamilia.papa, { cabeza: 'gorro_navidad', ojos: null });
+  conPuesto(mascotasFamilia.lucia, { cabeza: null, ojos: 'gafas_meme', espalda: 'alas_angel' });
+  conPuesto(mascotasFamilia.papa, {
+    cabeza: 'sombrero_vaquero',
+    ojos: null,
+    cuello: 'panuelo_rojo',
+    espalda: 'capa_roja',
+  });
+  // De las de antes: sólo cabeza y ojos.
   conPuesto(mascotasFamilia.mama, { cabeza: 'gorro_navidad', ojos: 'gafas_sol' });
   conPuesto(mascotasFamilia.carmen, { cabeza: 'gorro_navidad', ojos: 'gafas_meme' });
   // Con puntos para probar la tienda: los dos últimos días no le dio nada de

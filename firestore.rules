@@ -478,12 +478,22 @@ service cloud.firestore {
             && (!('donado' in d) || (d.donado is map && d.donado.size() <= 40))
             && (!('visita' in d) || visitaCreible(d.visita))
             && (!('curadaEl' in d) || (d.curadaEl is string && d.curadaEl.size() == 10))
-            && (!('accesorios' in d) || accesoriosCreibles(d.accesorios))
-            && (!('comprado' in d) || (d.comprado is map && d.comprado.size() <= 40))
-            && (!('desbloqueados' in d) || desbloqueadosCreibles(d.desbloqueados))
-            && soloLoComprado()
             && (!('colores' in d) || coloresCreibles(d.colores))
             && (!('coloresV' in d) || (d.coloresV is int && d.coloresV >= 1 && d.coloresV <= 2));
+        }
+
+        // Lo de la tienda: lo comprado, lo puesto y lo gastado en ella. Sólo
+        // lo escribe su dueño, así que sólo se mira en sus escrituras: una
+        // visita no puede tocarlo (`soloLoDeUnaVisita`) y lo que hay ya pasó
+        // por aquí. Mirarlo también en las visitas las dejaba sin margen: una
+        // regla de Firestore evalúa como mucho mil expresiones, y una visita
+        // con manzana a una mascota con gorro y gafas ya se pasaba.
+        function tiendaCreible() {
+          let d = request.resource.data;
+          return (!('accesorios' in d) || accesoriosCreibles(d.accesorios))
+            && (!('comprado' in d) || (d.comprado is map && d.comprado.size() <= 40))
+            && (!('desbloqueados' in d) || desbloqueadosCreibles(d.desbloqueados))
+            && soloLoComprado();
         }
 
         // Sus colores: las tres zonas, cada una `#RRGGBB` (src/game/colores.ts).
@@ -515,20 +525,70 @@ service cloud.firestore {
             || (puede && 'colores' in ahora && ahora.get('coloresV', 0) == 2);
         }
 
+        // La tienda: el precio y la ranura de cada id, los de `ACCESORIOS` en
+        // src/game/accesorios.ts. En mapas y no en listas: buscar una clave
+        // cuesta una expresión, y una regla de Firestore sólo puede evaluar
+        // mil por escritura; con listas y una suma por artículo, una mascota
+        // con tres cosas compradas ya no podía ni guardar un cuidado.
+        function precios() {
+          return {
+            'gafas_sol': 1,
+            'gorro_navidad': 3,
+            'gafas_meme': 5,
+            'gorra_atras': 5,
+            'boina': 8,
+            'sombrero_vaquero': 15,
+            'casco_vikingo': 30,
+            'corona': 75,
+            'gafas_3d': 3,
+            'parche_pirata': 10,
+            'monoculo': 25,
+            'panuelo_rojo': 4,
+            'pajarita': 6,
+            'bufanda_rayas': 12,
+            'cadena_oro': 40,
+            'capa_roja': 35,
+            'alas_angel': 60,
+            'aura_dorada': 100
+          };
+        }
+
+        function ranuras() {
+          return {
+            'gafas_sol': 'ojos',
+            'gorro_navidad': 'cabeza',
+            'gafas_meme': 'ojos',
+            'gorra_atras': 'cabeza',
+            'boina': 'cabeza',
+            'sombrero_vaquero': 'cabeza',
+            'casco_vikingo': 'cabeza',
+            'corona': 'cabeza',
+            'gafas_3d': 'ojos',
+            'parche_pirata': 'ojos',
+            'monoculo': 'ojos',
+            'panuelo_rojo': 'cuello',
+            'pajarita': 'cuello',
+            'bufanda_rayas': 'cuello',
+            'cadena_oro': 'cuello',
+            'capa_roja': 'espalda',
+            'alas_angel': 'espalda',
+            'aura_dorada': 'espalda'
+          };
+        }
+
         // Lo comprado en la tienda: ids que existen, sin repetir y pocos.
         function desbloqueadosCreibles(l) {
-          return l is list && l.size() <= 20
+          return l is list && l.size() <= 40
             && l.toSet().size() == l.size()
-            && l.toSet().hasOnly(['gorro_navidad', 'gafas_sol', 'gafas_meme']);
+            && precios().keys().hasAll(l);
         }
 
         // Nadie lleva puesto lo que no ha comprado.
         function soloLoComprado() {
           let d = request.resource.data;
           let a = d.get('accesorios', {});
-          let tiene = d.get('desbloqueados', []);
-          return (a.get('cabeza', null) == null || a.get('cabeza', null) in tiene)
-            && (a.get('ojos', null) == null || a.get('ojos', null) in tiene);
+          // Lo puesto (y los huecos, null) dentro de lo comprado, de una vez.
+          return d.get('desbloqueados', []).concat([null]).toSet().hasAll(a.values());
         }
 
         // Lo comprado se queda: no se puede devolver para recuperar los
@@ -538,29 +598,40 @@ service cloud.firestore {
             .hasAll(resource.data.get('desbloqueados', []));
         }
 
-        // Y se paga: lo gastado sube al menos lo que vale lo nuevo. Cuántos
-        // puntos le quedaban no se puede saber aquí (ver `gastoSoloSube`),
-        // pero sin pagar no se lleva nada. Los precios son los de
-        // `ACCESORIOS` en src/game/accesorios.ts.
+        // Y se paga: de uno en uno, y lo gastado sube al menos lo que vale.
+        // Cuántos puntos le quedaban no se puede saber aquí (ver
+        // `gastoSoloSube`), pero sin pagar no se lleva nada. Lo nuevo va al
+        // final de la lista, como lo pone `comprarAccesorio`; con
+        // `compradoSeQueda` y sin repetidos, es lo único nuevo.
         function compraPagada() {
-          let nuevos = request.resource.data.get('desbloqueados', []).toSet()
-            .difference(resource.data.get('desbloqueados', []).toSet());
-          let precio = (nuevos.hasAny(['gafas_sol']) ? 1 : 0)
-            + (nuevos.hasAny(['gorro_navidad']) ? 3 : 0)
-            + (nuevos.hasAny(['gafas_meme']) ? 5 : 0);
-          return request.resource.data.gastado - resource.data.gastado >= precio;
+          let antes = resource.data.get('desbloqueados', []);
+          let ahora = request.resource.data.get('desbloqueados', []);
+          return ahora.size() == antes.size()
+            || (ahora.size() == antes.size() + 1
+              && !(ahora[antes.size()] in antes)
+              && request.resource.data.gastado - resource.data.gastado
+                >= precios()[ahora[antes.size()]]);
         }
 
         // Lo que lleva puesto: un id por ranura, o null si va vacía. Sólo los
         // ids que existen y cada uno en la suya (src/game/accesorios.ts): al
-        // añadir un accesorio hay que sumarlo también aquí, en
-        // `desbloqueadosCreibles` y en `compraPagada`. Comprarlos y cambiarlos
-        // es cosa de su dueño: `soloLoDeUnaVisita` no deja tocar ni lo puesto,
-        // ni lo comprado, ni lo gastado en la tienda.
+        // añadir un accesorio hay que sumarlo también aquí, en `precios` y en
+        // `ranuras`. Las de antes sólo traen `cabeza` y `ojos`.
+        // Comprarlos y cambiarlos es cosa de su dueño: `soloLoDeUnaVisita` no
+        // deja tocar ni lo puesto, ni lo comprado, ni lo gastado en la tienda.
         function accesoriosCreibles(a) {
-          return a is map && a.keys().hasOnly(['cabeza', 'ojos'])
-            && (!('cabeza' in a) || a.cabeza == null || a.cabeza in ['gorro_navidad'])
-            && (!('ojos' in a) || a.ojos == null || a.ojos in ['gafas_sol', 'gafas_meme']);
+          let r = ranuras();
+          return a is map && a.keys().hasOnly(['cabeza', 'ojos', 'cuello', 'espalda'])
+            && enSuRanura(r, a, 'cabeza') && enSuRanura(r, a, 'ojos')
+            && enSuRanura(r, a, 'cuello') && enSuRanura(r, a, 'espalda');
+        }
+
+        // El mapa de ranuras se construye una vez (`r`) y se pasa: cada vez
+        // que se escribe `ranuras()` se vuelven a contar sus dieciocho
+        // entradas.
+        function enSuRanura(r, a, ranura) {
+          let id = a.get(ranura, null);
+          return id == null || (id is string && r.get(id, '') == ranura);
         }
 
         function visitaCreible(v) {
@@ -592,7 +663,7 @@ service cloud.firestore {
 
         // Al adoptar se empieza de cachorro y sin haber comido nada: ni
         // comida gastada, ni días apuntados, ni tamaño regalado.
-        allow create: if esMia() && datosCreibles()
+        allow create: if esMia() && datosCreibles() && tiendaCreible()
           && request.resource.data.gastado == 0
           && request.resource.data.crecimiento == 0.6
           && request.resource.data.comido.size() == 0
@@ -633,7 +704,7 @@ service cloud.firestore {
         // sería adoptar otra sin perder lo que llevaba la primera, y mover
         // `desde` hacia atrás sería cobrar comida de jornadas anteriores a
         // tenerla.
-        allow update: if esMia() && datosCreibles()
+        allow update: if esMia() && datosCreibles() && tiendaCreible()
           && gastoSoloSube() && etapaSoloSube() && cierreSoloAvanza()
           && desdeSeFijaUnaVez() && coloresSeFijanUnaVez()
           && compradoSeQueda() && compraPagada()

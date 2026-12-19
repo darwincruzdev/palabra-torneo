@@ -261,16 +261,18 @@ export function SpriteMascota({
   // si no, el gorro saltaría a la pose nueva antes que el bicho.
   const cabeza = accesorios?.cabeza ?? null;
   const ojos = accesorios?.ojos ?? null;
-  const encima = useMemo(
-    () =>
-      cabeza || ojos
-        ? colocarTodos(vista.especie, vista.variante, vista.estado, {
-            cabeza,
-            ojos,
-          })
-        : [],
-    [vista.especie, vista.variante, vista.estado, cabeza, ojos]
-  );
+  const cuello = accesorios?.cuello ?? null;
+  const espalda = accesorios?.espalda ?? null;
+  const [detras, encima] = useMemo(() => {
+    if (!cabeza && !ojos && !cuello && !espalda) return [[], []];
+    const todo = colocarTodos(vista.especie, vista.variante, vista.estado, {
+      cabeza,
+      ojos,
+      cuello,
+      espalda,
+    });
+    return [todo.filter((c) => c.detras), todo.filter((c) => !c.detras)];
+  }, [vista.especie, vista.variante, vista.estado, cabeza, ojos, cuello, espalda]);
 
   const medidas = { width: lado * FOTOGRAMAS, height: lado };
 
@@ -278,7 +280,8 @@ export function SpriteMascota({
     Dos cajas: la de fuera escala, da la vuelta y transparenta, y no recorta,
     para que el gorro pueda asomar por arriba; la de dentro recorta la tira a
     un fotograma. Los accesorios van entre las dos: heredan todo lo de fuera
-    y no los recorta nada.
+    y no los recorta nada. Lo de la espalda va antes que el bicho, y así queda
+    detrás; lo demás, después.
   */
   return (
     <View
@@ -290,6 +293,9 @@ export function SpriteMascota({
       }}
       pointerEvents="none"
     >
+      {detras.map((sitio) => (
+        <CapaAccesorio key={sitio.id} sitio={sitio} unidad={lado / LADO_HOJA} fase={fase} />
+      ))}
       <View style={[styles.ventana, { width: lado, height: lado }]}>
         <Animated.View
           style={{
@@ -332,7 +338,7 @@ export function SpriteMascota({
 }
 
 /**
- * Un accesorio encima del bicho.
+ * Un accesorio encima del bicho (o detrás, el de la espalda).
  *
  * Se mueve con la misma escalera que la tira, leída de la misma `fase`: si la
  * cabeza baja en el tercer fotograma, el gorro baja en el tercer fotograma.

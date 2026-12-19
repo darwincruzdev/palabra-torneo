@@ -9,8 +9,14 @@ salte o se incline.
   perfil).
 - `cabeza`: lo alto del cráneo encima de los ojos, mirado en la columna del
   centro de la cabeza, que de frente cae entre las orejas.
+- `cuello`: la barbilla, donde el contorno de la cabeza cruza el cuerpo. Como
+  el cráneo, va a una distancia fija de los ojos en cada especie y peso, así
+  que se mide con la mediana de las poses de frente y se lleva con los ojos.
+  La espalda (capa, alas, aura) se apoya en el mismo punto, y se escala con
+  el cuerpo: lo ancho del torso y lo que hay de la barbilla a los pies.
 - Un fotograma sin ojos a la vista (se tapa la cara con las manos) esconde
-  las gafas y deja el gorro donde estaba en el fotograma más cercano.
+  las gafas y deja el gorro, lo del cuello y lo de la espalda donde estaban
+  en el fotograma más cercano.
 - Con la cabeza inclinada más de `INCLINACION_MAX` grados (dormida, tumbada)
   se esconde todo: rotar pixel art queda sucio.
 
@@ -19,6 +25,7 @@ Escribe `src/components/anclajesMascota.ts`. Uso:  python medir.py
 import json
 import math
 import os
+import re
 from collections import deque
 
 import numpy as np
@@ -132,6 +139,33 @@ def ojos_de(rgba, especie, vista, puede_tumbarse=False):
     return mejor[1] if mejor else None
 
 
+def contorno_de(especie):
+    """El color del contorno de la especie, de src/game/zonasColor.ts."""
+    texto = open(os.path.join(RAIZ, 'src', 'game', 'zonasColor.ts'), encoding='utf-8').read()
+    i = texto.index(f'"{especie}"')
+    j = texto.index('"OUT"', i)
+    return tuple(int(n) for n in re.findall(r'\d+', texto[j:j + 40])[:3])
+
+
+def barbilla(rgba, especie, x, y):
+    """La primera fila por debajo de los ojos con un tramo de contorno que
+    cruza el centro: la línea de la barbilla. None si no se ve (la tapa la
+    comida, o las manos)."""
+    es = (rgba[..., :3] == contorno_de(especie)).all(-1) & (rgba[..., 3] > 0)
+    col = int(x)
+    # Más abajo ya son los pies. La rana lleva los ojos encima de la cabeza,
+    # así que su barbilla queda el doble de lejos.
+    desde, hasta = (14, 28) if especie in TOPE_POR_ARRIBA else (6, 18)
+    for fila in range(int(y) + desde, min(int(y) + hasta, G)):
+        mejor = actual = 0
+        for v in es[fila, max(col - 8, 0):col + 8]:
+            actual = actual + 1 if v else 0
+            mejor = max(mejor, actual)
+        if mejor >= 5:
+            return fila
+    return None
+
+
 def tope_del_craneo(alfa, x, y):
     """Sube desde (x, y) por la columna hasta el primer hueco."""
     col = int(round(x - 0.5))
@@ -177,7 +211,9 @@ def medir_hoja(especie, variante, pose):
             tope = min(tope_del_craneo(alfa, c + 0.5, y) for c in range(a, b))
         else:
             tope = tope_del_craneo(alfa, cx, y)
-        fotos.append({'ox': x, 'oy': y, 'sep': sep, 'cx': cx, 'tope': tope, 'ancho': b - a})
+        chin = barbilla(rgba, especie, x, y) if vista == 'frente' else None
+        fotos.append({'ox': x, 'oy': y, 'sep': sep, 'cx': cx, 'tope': tope, 'ancho': b - a,
+                      'barbilla': chin})
     return vista, fotos
 
 
@@ -200,6 +236,10 @@ def main():
             gaps = [f['oy'] - f['tope'] for vista, fotos in medidas.values()
                     if vista == 'frente' for f in fotos if isinstance(f, dict)]
             gap = float(np.median(gaps))
+            # Igual con la barbilla, de las poses de frente en que se ve.
+            cuello = float(np.median([f['barbilla'] - f['oy'] for vista, fotos in medidas.values()
+                                      if vista == 'frente' for f in fotos
+                                      if isinstance(f, dict) and f['barbilla'] is not None]))
             poses = {}
             for pose, (vista, fotos) in medidas.items():
                 filas = []
@@ -212,19 +252,31 @@ def main():
                         # Ojos tapados: el gorro sigue donde el más cercano.
                         j = min(validos, key=lambda k: min(abs(k - i), 6 - abs(k - i)))
                         g = fotos[j]
-                        filas.append([redondo(g['cx'] * 2), redondo((g['oy'] - gap) * 2), None, None])
+                        filas.append([redondo(g['cx'] * 2), redondo((g['oy'] - gap) * 2), None, None,
+                                      redondo(g['cx'] * 2), redondo((g['oy'] + cuello) * 2)])
                         continue
                     filas.append([
                         redondo(f['cx'] * 2),
                         redondo((f['oy'] - gap) * 2),
                         redondo(f['ox'] * 2),
                         redondo(f['oy'] * 2),
+                        redondo(f['cx'] * 2),
+                        redondo((f['oy'] + cuello) * 2),
                     ])
                 poses[pose] = {'vista': vista, 'f': filas}
+            # El cuerpo, para la espalda: lo ancho del torso un poco por debajo
+            # de la barbilla y lo que hay de ella a los pies, quieta y de frente.
+            quieta = np.array(Image.open(os.path.join(
+                MASCOTAS, especie, VARIANTES[variante], 'idle.png')).convert('RGBA'))[::2, :G * 2:2]
+            chin = base['oy'] + cuello
+            a, b = ancho_de_cabeza(quieta[..., 3], base['cx'], chin + 6.5)
+            pies = int(np.nonzero(quieta[..., 3].any(1))[0].max()) + 1
             datos[especie][variante] = {
                 # La escala de cada ranura, con el panda en su peso como medida.
                 'sep': base['sep'],
                 'ancho': base['ancho'],
+                'torso': b - a,
+                'piernas': pies - chin,
                 'poses': poses,
             }
     ref = dict(datos['panda']['normal'])
@@ -232,6 +284,8 @@ def main():
         for v in especie.values():
             v['ojos'] = round(v.pop('sep') / ref['sep'], 3)
             v['cabeza'] = round(v.pop('ancho') / ref['ancho'], 3)
+            v['espalda'] = [round(v.pop('torso') / ref['torso'], 3),
+                            round(v.pop('piernas') / ref['piernas'], 3)]
     escribir(datos)
     resumen(datos)
 
@@ -239,20 +293,23 @@ def main():
 def escribir(datos):
     lineas = [
         '/**',
-        ' * Dónde caen la cabeza y los ojos en cada fotograma de cada hoja.',
+        ' * Dónde caen la cabeza, los ojos y el cuello en cada fotograma de cada hoja.',
         ' *',
         ' * GENERADO por assets/mascotas/accesorios/medir.py midiendo los PNG: no',
         ' * se toca a mano. Si cambian las hojas, se vuelve a medir.',
         ' *',
         ' * Las posiciones van en píxeles de la hoja (128 por fotograma). Cada',
-        ' * fotograma es [cabezaX, cabezaY, ojosX, ojosY]: ojos a null si no se',
-        ' * ven (se tapa la cara), y el fotograma entero a null si está tumbada.',
-        ' * Las escalas van con el panda en su peso como uno.',
+        ' * fotograma es [cabezaX, cabezaY, ojosX, ojosY, cuelloX, cuelloY]: ojos a',
+        ' * null si no se ven (se tapa la cara), y el fotograma entero a null si',
+        ' * está tumbada. La espalda se apoya en el cuello. Las escalas van con el',
+        ' * panda en su peso como uno; la de la espalda es [ancho, alto].',
         ' */',
         "import type { Especie } from '../game/mascotas';",
         "import type { EstadoSprite, Variante } from './hojasMascota';",
         '',
-        'export type FotogramaAnclado = [number, number, number | null, number | null] | null;',
+        'export type FotogramaAnclado =',
+        '  | [number, number, number | null, number | null, number, number]',
+        '  | null;',
         '',
         'export type MedidasHoja = {',
         "  vista: 'frente' | 'der' | 'izq';",
@@ -262,6 +319,7 @@ def escribir(datos):
         'export type MedidasVariante = {',
         '  ojos: number;',
         '  cabeza: number;',
+        '  espalda: [number, number];',
         '  poses: Record<EstadoSprite, MedidasHoja>;',
         '};',
         '',
