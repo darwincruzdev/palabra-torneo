@@ -203,7 +203,7 @@ describe('colocar lo del cuello y la espalda', () => {
       ]
     );
     // Y el sprite pinta las de detrás antes que la hoja, y las demás después.
-    const sprite = readFileSync(join(RAIZ, 'src', 'components', 'SpriteMascota.tsx'), 'utf8');
+    const sprite = readFileSync(join(RAIZ, 'src', 'components', 'SpriteMascota.tsx'), 'utf8').replace(/\r\n/g, '\n');
     const cuerpo = sprite.slice(sprite.indexOf('return (\n    <View'));
     const detras = cuerpo.indexOf('{detras.map(');
     const hoja = cuerpo.indexOf('styles.ventana');
