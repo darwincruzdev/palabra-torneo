@@ -458,7 +458,7 @@ service cloud.firestore {
                  'ultimoDia', 'racha', 'etapa',
                  'desde', 'comido', 'crecimiento', 'cerrado', 'ayunos',
                  'regalado', 'donado', 'visita', 'curadaEl', 'accesorios',
-                 'desbloqueados', 'comprado', 'colores'])
+                 'desbloqueados', 'comprado', 'colores', 'coloresV'])
             && d.especie in ['conejo', 'gatito', 'hamster', 'panda', 'rana']
             && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 12
             && barra('hambre') && barra('limpieza')
@@ -482,7 +482,8 @@ service cloud.firestore {
             && (!('comprado' in d) || (d.comprado is map && d.comprado.size() <= 40))
             && (!('desbloqueados' in d) || desbloqueadosCreibles(d.desbloqueados))
             && soloLoComprado()
-            && (!('colores' in d) || coloresCreibles(d.colores));
+            && (!('colores' in d) || coloresCreibles(d.colores))
+            && (!('coloresV' in d) || (d.coloresV is int && d.coloresV >= 1 && d.coloresV <= 2));
         }
 
         // Sus colores: las tres zonas, cada una `#RRGGBB` (src/game/colores.ts).
@@ -501,9 +502,17 @@ service cloud.firestore {
         // Se eligen al adoptarla (eso es un `create`, también si reemplaza a
         // otra: antes se borra) y las de antes, que no los tenían, se pueden
         // pintar una sola vez. Ni cambiarlos ni quitarlos.
+        // Ronda 2: las pintadas antes (sin `coloresV` o con 1) tienen otra
+        // ocasión, que deja `coloresV == 2`. Desde ahí, ni colores ni ronda se
+        // mueven ni se quitan.
         function coloresSeFijanUnaVez() {
-          return !('colores' in resource.data)
-            || request.resource.data.get('colores', null) == resource.data.colores;
+          let antes = resource.data;
+          let ahora = request.resource.data;
+          let igual = ahora.get('colores', null) == antes.get('colores', null)
+            && ahora.get('coloresV', null) == antes.get('coloresV', null);
+          let puede = !('colores' in antes) || antes.get('coloresV', 1) < 2;
+          return igual
+            || (puede && 'colores' in ahora && ahora.get('coloresV', 0) == 2);
         }
 
         // Lo comprado en la tienda: ids que existen, sin repetir y pocos.

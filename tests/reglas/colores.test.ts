@@ -36,7 +36,7 @@ const NEGRO: ColoresMascota = { principal: '#3A3640', secundario: '#5A5560', ojo
 const AZUL: ColoresMascota = { principal: '#5FB4E8', secundario: '#E8F6FF', ojos: '#141A22' };
 
 /** Una de antes de los colores: como las que ya hay en Firestore. */
-const SIN_COLORES = adoptar('gatito', 'Bigotes', AHORA - 86400000, '2026-12-18');
+const { coloresV: _ronda, ...SIN_COLORES } = adoptar('gatito', 'Bigotes', AHORA - 86400000, '2026-12-18');
 
 let entorno: RulesTestEnvironment;
 
@@ -102,8 +102,12 @@ describe('al adoptar', () => {
 describe('una de antes, sin colores', () => {
   beforeEach(() => sembrar(SIN_COLORES));
 
-  it('se pinta una vez', async () => {
-    await assertSucceeds(setDoc(suMascota(), cuidada(SIN_COLORES, { colores: NEGRO })));
+  it('se pinta una vez, dejando la ronda 2', async () => {
+    await assertSucceeds(setDoc(suMascota(), cuidada(SIN_COLORES, { colores: NEGRO, coloresV: 2 })));
+  });
+
+  it('sin marcar la ronda, no', async () => {
+    await assertFails(setDoc(suMascota(), cuidada(SIN_COLORES, { colores: NEGRO })));
   });
 
   it('y se sigue cuidando sin pintarla', async () => {
@@ -112,38 +116,86 @@ describe('una de antes, sin colores', () => {
 
   it('con un hex malo, no', async () => {
     await assertFails(
-      setDoc(suMascota(), cuidada(SIN_COLORES, { colores: { ...NEGRO, ojos: '#12345' } }))
+      setDoc(suMascota(), cuidada(SIN_COLORES, { colores: { ...NEGRO, ojos: '#12345' }, coloresV: 2 }))
     );
   });
 
   it('la de otro no la pinta nadie más', async () => {
-    await assertFails(setDoc(suMascota('bea'), cuidada(SIN_COLORES, { colores: NEGRO })));
+    await assertFails(setDoc(suMascota('bea'), cuidada(SIN_COLORES, { colores: NEGRO, coloresV: 2 })));
   });
 });
 
-describe('con los colores ya fijados', () => {
-  const PINTADA = { ...SIN_COLORES, colores: NEGRO };
-  beforeEach(() => sembrar(PINTADA));
+for (const [caso, PRIMERA] of [
+  ['sin ronda', { ...SIN_COLORES, colores: NEGRO }],
+  ['con coloresV 1', { ...SIN_COLORES, colores: NEGRO, coloresV: 1 }],
+] as const) {
+  describe(`pintada en la primera ronda (${caso})`, () => {
+    beforeEach(() => sembrar(PRIMERA));
+
+    it('se cuida igual, con los mismos colores', async () => {
+      await assertSucceeds(setDoc(suMascota(), cuidada(PRIMERA)));
+    });
+
+    it('se repinta una vez más con coloresV 2', async () => {
+      await assertSucceeds(setDoc(suMascota(), cuidada(PRIMERA, { colores: AZUL, coloresV: 2 })));
+    });
+
+    it('sin subir la ronda, no se cambian', async () => {
+      await assertFails(setDoc(suMascota(), cuidada(PRIMERA, { colores: AZUL })));
+    });
+
+    it('ni se quitan', async () => {
+      const { colores: _, ...sin } = cuidada(PRIMERA) as Mascota;
+      await assertFails(setDoc(suMascota(), sin));
+    });
+  });
+}
+
+describe('fijada en la ronda 2', () => {
+  const FIJADA = { ...SIN_COLORES, colores: NEGRO, coloresV: 2 };
+  beforeEach(() => sembrar(FIJADA));
 
   it('se cuida igual, con los mismos colores', async () => {
-    await assertSucceeds(setDoc(suMascota(), cuidada(PINTADA)));
+    await assertSucceeds(setDoc(suMascota(), cuidada(FIJADA)));
   });
 
   it('no se cambian', async () => {
-    await assertFails(setDoc(suMascota(), cuidada(PINTADA, { colores: AZUL })));
+    await assertFails(setDoc(suMascota(), cuidada(FIJADA, { colores: AZUL })));
+    await assertFails(setDoc(suMascota(), cuidada(FIJADA, { colores: AZUL, coloresV: 2 })));
   });
 
   it('ni una sola zona', async () => {
-    await assertFails(setDoc(suMascota(), cuidada(PINTADA, { colores: { ...NEGRO, ojos: '#3C8DDB' } })));
+    await assertFails(setDoc(suMascota(), cuidada(FIJADA, { colores: { ...NEGRO, ojos: '#3C8DDB' } })));
   });
 
   it('ni se quitan', async () => {
-    const { colores: _, ...sin } = cuidada(PINTADA) as Mascota;
+    const { colores: _, ...sin } = cuidada(FIJADA) as Mascota;
     await assertFails(setDoc(suMascota(), sin));
+  });
+
+  it('ni se baja ni se quita la ronda', async () => {
+    await assertFails(setDoc(suMascota(), cuidada(FIJADA, { coloresV: 1 })));
+    await assertFails(setDoc(suMascota(), cuidada(FIJADA, { colores: AZUL, coloresV: 1 })));
+    const { coloresV: _, ...sin } = cuidada(FIJADA) as Mascota;
+    await assertFails(setDoc(suMascota(), sin));
+  });
+
+  it('ni una ronda inventada', async () => {
+    await assertFails(setDoc(suMascota(), cuidada(FIJADA, { colores: AZUL, coloresV: 3 })));
   });
 
   it('pero al adoptar otra (borrar y volver a adoptar) se eligen de nuevo', async () => {
     await assertSucceeds(deleteDoc(suMascota()));
     await assertSucceeds(setDoc(suMascota(), adoptar('rana', 'Pepa', AHORA, HOY, AZUL)));
+  });
+});
+
+describe('recién adoptada', () => {
+  const NUEVA = adoptar('gatito', 'Hollín', AHORA, HOY, NEGRO);
+  beforeEach(() => sembrar(NUEVA));
+
+  it('nace en la ronda 2 y ya fijada', async () => {
+    await assertSucceeds(setDoc(suMascota(), cuidada(NUEVA)));
+    await assertFails(setDoc(suMascota(), cuidada(NUEVA, { colores: AZUL, coloresV: 2 })));
   });
 });

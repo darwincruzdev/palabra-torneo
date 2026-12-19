@@ -119,6 +119,8 @@ import {
   impedimento,
   type Detalle,
   type Suerte,
+  puedePintarse,
+  RONDA_COLORES,
 } from '../game/mascotas';
 export const TORNEO_LIBRE: TorneoActivo = {
   tipo: 'libre',
@@ -1304,11 +1306,11 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       if (!uid) return 'Hay que entrar para pintarla.';
       const crudo = mascotas[torneoId]?.[uid];
       if (!crudo) return 'Primero adopta una mascota en esta liga.';
-      // Una sola vez: con colores ya puestos, la regla tampoco dejaría.
-      if (normalizarColores(crudo.colores)) return 'Ya tiene sus colores.';
+      // Una vez por ronda: con la de ahora ya fijada, la regla tampoco dejaría.
+      if (!puedePintarse(crudo)) return 'Ya tiene sus colores.';
       const suyos = normalizarColores(colores);
       if (!suyos) return 'Esos colores no valen.';
-      const bicho = { ...alDia(crudo, hoy), colores: suyos };
+      const bicho = { ...alDia(crudo, hoy), colores: suyos, coloresV: RONDA_COLORES };
       setMascotas((previo) => ({
         ...previo,
         [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: bicho },

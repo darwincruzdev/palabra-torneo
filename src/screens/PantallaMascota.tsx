@@ -46,6 +46,7 @@ import {
   type Estado,
   estadoAhora,
   hechuraDe,
+  puedePintarse,
 } from '../game/mascotas';
 import {
   comidasDeHoy,
@@ -224,9 +225,10 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
           zona={puesto.zona}
         />
 
-        {!deVisita && !normalizarColores(mascota.colores) && (
+        {!deVisita && puedePintarse(mascota) && (
           <Pintado
             especie={mascota.especie}
+            actuales={normalizarColores(mascota.colores)}
             hechura={hechuraDe(estado.peso)}
             pintar={(pintura) => pintarMascota(torneoId, pintura)}
           />
@@ -613,15 +615,17 @@ function Fila({
  */
 function Pintado({
   especie,
+  actuales,
   hechura,
   pintar,
 }: {
   especie: Especie;
+  actuales: ColoresMascota | null;
   hechura: Hechura;
   pintar: (pintura: ColoresMascota) => Promise<string | null>;
 }) {
   const [abierto, setAbierto] = useState(false);
-  const [pintura, setPintura] = useState<ColoresMascota>(() => coloresClasicos(especie));
+  const [pintura, setPintura] = useState<ColoresMascota>(() => actuales ?? coloresClasicos(especie));
   const [guardando, setGuardando] = useState(false);
   const [fallo, setFallo] = useState<string | null>(null);
 

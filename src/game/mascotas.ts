@@ -164,7 +164,22 @@ export type Mascota = {
    * su casa. Sin ellos se ve con los clásicos. Ver `colores.ts`.
    */
   colores?: ColoresMascota;
+
+  /**
+   * En qué ronda de pintado se fijaron. Las que no lo tienen son de la
+   * primera (`1`) y se pueden repintar una vez más; con `RONDA_COLORES` ya
+   * no se tocan. Las adoptadas ya nacen en la ronda actual.
+   */
+  coloresV?: number;
 };
+
+/** La ronda de pintado en curso: subirla da a todas una ocasión más. */
+export const RONDA_COLORES = 2;
+
+/** Si se puede pintar (una vez) desde su casa. */
+export function puedePintarse(m: Pick<Mascota, 'colores' | 'coloresV'>): boolean {
+  return !normalizarColores(m.colores) || (m.coloresV ?? 1) < RONDA_COLORES;
+}
 
 /** Quién le hizo qué, y cuándo. */
 export type Visita = { quien: string; que: Accion; cuando: number; dia: string };
@@ -927,6 +942,7 @@ export function adoptar(
   const suyos = normalizarColores(colores);
   return {
     ...(suyos ? { colores: suyos } : {}),
+    coloresV: RONDA_COLORES,
     especie,
     nombre: nombre.trim().slice(0, LARGO_NOMBRE),
     adoptada: ahora,
