@@ -93,6 +93,7 @@ import { FACTOR_LETRA_GRANDE, ProveedorEscala } from './escala';
 import * as datos from '../firebase/datos';
 import { construirMaqueta, MAQUETA_ACTIVA, UID_MAQUETA } from '../maqueta/datos';
 import { asientoDe, type VisitaGuardada } from '../game/visitas';
+import { normalizarColores, type ColoresMascota } from '../game/colores';
 import {
   comprarAccesorio,
   conAccesorio,
@@ -227,7 +228,17 @@ type Estado = {
   puestoDe: (torneoId: string, quien: string) => Puesto;
   /** Lo que su puesto le hace hoy a la mascota de alguien: ver `puesto.ts`. */
   suerteDe: (torneoId: string, quien: string) => Suerte;
-  adoptarMascota: (torneoId: string, especie: Especie, nombre: string) => Promise<void>;
+  adoptarMascota: (
+    torneoId: string,
+    especie: Especie,
+    nombre: string,
+    colores?: ColoresMascota | null
+  ) => Promise<void>;
+  /**
+   * Pintar una vez la mía, si es de las de antes y aún no tiene colores.
+   * Devuelve por qué no se ha podido, o null si quedó pintada.
+   */
+  pintarMascota: (torneoId: string, colores: ColoresMascota) => Promise<string | null>;
   renombrarMascota: (torneoId: string, nombre: string) => Promise<void>;
   /** Ponerle o quitarle un accesorio a la mía, sin tocar la otra ranura. */
   ponerAccesorio: (torneoId: string, ranura: Ranura, id: IdAccesorio | null) => Promise<void>;
@@ -1269,9 +1280,14 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     [puestoDe, mascotas, hoy]
   );
   const adoptarMascota = useCallback(
-    async (torneoId: string, especie: Especie, nombre: string) => {
+    async (
+      torneoId: string,
+      especie: Especie,
+      nombre: string,
+      colores?: ColoresMascota | null
+    ) => {
       if (!uid) return;
-      const bicho = adoptar(especie, nombre, Date.now(), hoy);
+      const bicho = adoptar(especie, nombre, Date.now(), hoy, colores);
       setMascotas((previo) => ({
         ...previo,
         [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: bicho },
@@ -1282,6 +1298,34 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         .catch(avisarDelFallo('la mascota recién adoptada'));
     },
     [uid, hoy]
+  );
+  const pintarMascota = useCallback(
+    async (torneoId: string, colores: ColoresMascota): Promise<string | null> => {
+      if (!uid) return 'Hay que entrar para pintarla.';
+      const crudo = mascotas[torneoId]?.[uid];
+      if (!crudo) return 'Primero adopta una mascota en esta liga.';
+      // Una sola vez: con colores ya puestos, la regla tampoco dejaría.
+      if (normalizarColores(crudo.colores)) return 'Ya tiene sus colores.';
+      const suyos = normalizarColores(colores);
+      if (!suyos) return 'Esos colores no valen.';
+      const bicho = { ...alDia(crudo, hoy), colores: suyos };
+      setMascotas((previo) => ({
+        ...previo,
+        [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: bicho },
+      }));
+      if (!datos.hayFirebase) return null;
+      try {
+        await datos.guardarMascota(torneoId, uid, bicho);
+        return null;
+      } catch {
+        setMascotas((previo) => ({
+          ...previo,
+          [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: crudo },
+        }));
+        return 'No se ha podido guardar. Prueba otra vez.';
+      }
+    },
+    [uid, mascotas, hoy]
   );
   const escucharVisitas = useCallback(
     (torneoId: string, callback: (visitas: VisitaGuardada[]) => void) => {
@@ -1557,6 +1601,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     puestoDe,
     suerteDe,
     adoptarMascota,
+    pintarMascota,
     renombrarMascota,
     ponerAccesorio,
     comprarAccesorio: comprarAccesorioDe,

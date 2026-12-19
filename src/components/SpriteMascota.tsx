@@ -11,6 +11,8 @@ import {
 import type { AccesoriosMascota } from '../game/accesorios';
 import type { Especie, Hechura } from '../game/mascotas';
 import { colocarTodos, LADO_HOJA, type Colocacion } from './accesoriosMascota';
+import { claveColores, type ColoresMascota } from '../game/colores';
+import { pideColores, precargarPintadas, useHojaPintada } from './hojaPintada';
 import { FOTOGRAMAS, HOJAS, VARIANTE, type EstadoSprite, type Variante } from './hojasMascota';
 import { IMAGENES_ACCESORIOS } from './imagenesAccesorios';
 import { precargarHojas } from './precargaHojas';
@@ -177,6 +179,8 @@ type Props = {
   opacidad?: number;
   /** Lo que lleva puesto: gafas, gorro… Ver `accesoriosMascota.ts`. */
   accesorios?: AccesoriosMascota;
+  /** Sus colores. Sin ellos, los de siempre. Ver `hojaPintada.ts`. */
+  colores?: ColoresMascota | null;
 };
 
 export function SpriteMascota({
@@ -191,12 +195,18 @@ export function SpriteMascota({
   quieta = false,
   opacidad = 1,
   accesorios,
+  colores,
 }: Props) {
   arrancarRelojesMascota();
 
+  const variante = VARIANTE[hechura];
+  const pinta = pideColores(especie, colores);
+  const claveDeColores = pinta ? claveColores(colores!) : '';
   useEffect(() => {
     precargarHojas(especie, hechura);
-  }, [especie, hechura]);
+    if (pinta) precargarPintadas(especie, variante, colores!);
+    // `claveDeColores` resume los colores.
+  }, [especie, hechura, variante, claveDeColores]);
 
   /*
     Doble búfer. Cambiar el `source` de una `<Image>` ya montada la deja en
@@ -208,13 +218,19 @@ export function SpriteMascota({
     con su ritmo: cambiar el ritmo antes que la hoja haría que la pose vieja
     diera un tirón al compás de la nueva.
   */
-  const variante = VARIANTE[hechura];
-  const clave = `${especie}/${variante}/${estado}`;
-  const hoja = HOJAS[especie][variante][estado];
+  /*
+    Con colores, la hoja hay que pintarla antes (`useHojaPintada`), y mientras
+    tanto no hay hoja: se sigue viendo la anterior, como si aún cargara. Si es
+    la primera, no se ve nada ese instante, que es mejor que verla un momento
+    con los colores de otra.
+  */
+  const clave = `${especie}/${variante}/${estado}/${claveDeColores}`;
+  const hoja = useHojaPintada(HOJAS[especie][variante][estado], especie, colores);
   const nueva = { clave, hoja, ritmo, especie, variante, estado };
   const [vista, setVista] = useState<Capa>(() => nueva);
-  const pendiente: Capa | null = vista.clave === clave ? null : nueva;
-  const ritmoVisto = pendiente ? vista.ritmo : ritmo;
+  const esperando = vista.clave !== clave || !vista.hoja;
+  const pendiente: Capa | null = esperando && hoja ? nueva : null;
+  const ritmoVisto = esperando && vista.hoja ? vista.ritmo : ritmo;
 
   // Al terminar de cargar coge el ritmo que haya entonces, no el de cuando
   // se pidió: puede haber cambiado mientras tanto sin cambiar de hoja.
@@ -287,17 +303,19 @@ export function SpriteMascota({
           al pasar a visible, sólo le cambia la opacidad. Si se le cambiara el
           `source` a la de abajo volvería a quedarse en blanco.
         */}
-          <Image
-            key={vista.clave}
-            source={vista.hoja}
-            style={[styles.hoja, medidas]}
-            resizeMode="stretch"
-            fadeDuration={0}
-          />
+          {vista.hoja && (
+            <Image
+              key={vista.clave}
+              source={vista.hoja}
+              style={[styles.hoja, medidas]}
+              resizeMode="stretch"
+              fadeDuration={0}
+            />
+          )}
           {pendiente && (
             <Image
               key={pendiente.clave}
-              source={pendiente.hoja}
+              source={pendiente.hoja!}
               style={[styles.hoja, medidas, styles.oculta]}
               resizeMode="stretch"
               fadeDuration={0}
@@ -398,7 +416,8 @@ const styles = StyleSheet.create({
 
 type Capa = {
   clave: string;
-  hoja: ImageSourcePropType;
+  /** Null mientras se pinta con sus colores. */
+  hoja: ImageSourcePropType | null;
   ritmo: Ritmo;
   especie: Especie;
   variante: Variante;

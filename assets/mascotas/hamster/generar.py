@@ -205,6 +205,14 @@ g.render = render
 g.render_side = render_side
 g.OUTDIR = AQUI
 
+# Las zonas que se pueden pintar desde la app (ver `preparar_zonas`): la
+# primera de cada una es su base. Las lee también ../zonas.py.
+ZONAS_COLOR = {
+    'principal': ['FUR', 'FUR_SH', 'FUR_HI', 'FUR_FAR', 'STRIPE', 'OUT'],
+    'secundario': ['CREAM', 'CREAM_SH', 'EAR_IN'],
+    'ojos': ['EYE', 'LID'],
+}
+
 if __name__ == '__main__':
     plantilla = os.path.join(AQUI, 'preview.html')
     if not os.path.exists(plantilla):
@@ -212,4 +220,5 @@ if __name__ == '__main__':
         html = open(plantilla, encoding='utf-8').read().replace('Panda — animaciones', 'Hámster — animaciones')
         open(plantilla, 'w', encoding='utf-8').write(html)
     import sys
+    g.preparar_zonas(sys.modules[__name__], ZONAS_COLOR, ['draw_seed'])
     g.main(sys.argv[1:])

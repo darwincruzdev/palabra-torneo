@@ -1,5 +1,6 @@
 import type { AccesoriosGuardados, DiaTorneo } from '../tipos';
 import type { IdAccesorio } from './accesorios';
+import { normalizarColores, type ColoresMascota } from './colores';
 import { sumarDias } from './fecha';
 
 /**
@@ -156,6 +157,13 @@ export type Mascota = {
    * dueño. Ver `src/game/accesorios.ts`.
    */
   accesorios?: AccesoriosGuardados;
+
+  /**
+   * Sus colores, uno por zona (`#RRGGBB`). Se eligen al adoptarla y ya no
+   * cambian; las de antes, que no los tienen, se pueden pintar una vez desde
+   * su casa. Sin ellos se ve con los clásicos. Ver `colores.ts`.
+   */
+  colores?: ColoresMascota;
 };
 
 /** Quién le hizo qué, y cuándo. */
@@ -913,9 +921,12 @@ export function adoptar(
   especie: Especie,
   nombre: string,
   ahora: number,
-  hoy: string
+  hoy: string,
+  colores?: ColoresMascota | null
 ): Mascota {
+  const suyos = normalizarColores(colores);
   return {
+    ...(suyos ? { colores: suyos } : {}),
     especie,
     nombre: nombre.trim().slice(0, LARGO_NOMBRE),
     adoptada: ahora,

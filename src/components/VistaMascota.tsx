@@ -12,6 +12,7 @@ import {
 } from '../game/mascotas';
 import { colores } from '../tema';
 import { normalizarAccesorios, type AccesoriosMascota } from '../game/accesorios';
+import { normalizarColores } from '../game/colores';
 import { arrancarReloj, reloj } from './reloj';
 import { SpriteMascota, type Ritmo } from './SpriteMascota';
 import type { EstadoSprite } from './hojasMascota';
@@ -408,6 +409,7 @@ export function VistaMascota({
           escala={escala}
           quieta={quieta}
           accesorios={accesorios ?? normalizarAccesorios(mascota.accesorios)}
+          colores={normalizarColores(mascota.colores)}
         />
       </Cuerpo>
 

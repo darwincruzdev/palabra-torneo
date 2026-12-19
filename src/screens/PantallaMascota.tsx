@@ -1,5 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Image, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import {
+  Image,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  View,
+} from 'react-native';
+import { SelectorColores } from '../components/SelectorColores';
+import { coloresClasicos, normalizarColores, type ColoresMascota } from '../game/colores';
 import { IMAGENES_ACCESORIOS } from '../components/imagenesAccesorios';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CabeceraTorneo } from '../components/CabeceraTorneo';
@@ -31,6 +42,7 @@ import {
   LARGO_NOMBRE,
   PESO_NORMAL,
   type Especie,
+  type Hechura,
   type Estado,
   estadoAhora,
   hechuraDe,
@@ -89,6 +101,7 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
     mascotasDe,
     comidaDe,
     adoptarMascota,
+    pintarMascota,
     renombrarMascota,
     ponerAccesorio,
     comprarAccesorio,
@@ -155,7 +168,11 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
     return (
       <View style={[estilos.pantalla, { paddingTop: insets.top }]}>
         {cabecera}
-        <Adopcion onAdoptar={(especie, nombre) => adoptarMascota(torneoId, especie, nombre)} />
+        <Adopcion
+          onAdoptar={(especie, nombre, pintura) =>
+            adoptarMascota(torneoId, especie, nombre, pintura)
+          }
+        />
       </View>
     );
   }
@@ -206,6 +223,14 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
           sinDespensa={deVisita && !mia ? SIN_DESPENSA : null}
           zona={puesto.zona}
         />
+
+        {!deVisita && !normalizarColores(mascota.colores) && (
+          <Pintado
+            especie={mascota.especie}
+            hechura={hechuraDe(estado.peso)}
+            pintar={(pintura) => pintarMascota(torneoId, pintura)}
+          />
+        )}
 
         <Comentario estado={estado} nombre={mascota.nombre} />
         {porElPuesto && (
@@ -580,14 +605,89 @@ function Fila({
   );
 }
 
+/**
+ * Pintar una vez una mascota de antes de que hubiera colores.
+ *
+ * Las nuevas los eligen al adoptarlas; éstas no tuvieron ocasión, así que se
+ * les da una, gratis. En cuanto se guardan, quedan fijos y esto desaparece.
+ */
+function Pintado({
+  especie,
+  hechura,
+  pintar,
+}: {
+  especie: Especie;
+  hechura: Hechura;
+  pintar: (pintura: ColoresMascota) => Promise<string | null>;
+}) {
+  const [abierto, setAbierto] = useState(false);
+  const [pintura, setPintura] = useState<ColoresMascota>(() => coloresClasicos(especie));
+  const [guardando, setGuardando] = useState(false);
+  const [fallo, setFallo] = useState<string | null>(null);
+
+  const guardar = async () => {
+    setGuardando(true);
+    setFallo(null);
+    const motivo = await pintar(pintura);
+    setGuardando(false);
+    if (motivo) setFallo(motivo);
+    else setAbierto(false);
+  };
+
+  return (
+    <>
+      <Boton titulo="🎨 Elegir sus colores" variante="secundario" onPress={() => setAbierto(true)} />
+      <Modal
+        visible={abierto}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setAbierto(false)}
+      >
+        <View style={estilos.velo}>
+          <ScrollView
+            style={estilos.lienzo}
+            contentContainerStyle={estilos.lienzoDentro}
+            keyboardShouldPersistTaps="handled"
+          >
+            <Texto style={estilos.tituloLienzo}>Sus colores</Texto>
+            <SelectorColores
+              especie={especie}
+              hechura={hechura}
+              valor={pintura}
+              onCambio={setPintura}
+            />
+            {fallo && <Texto style={estilos.aviso}>{fallo}</Texto>}
+            <Sutil>Sólo se pintan una vez.</Sutil>
+            <View style={estilos.botones}>
+              <Boton
+                titulo="Cancelar"
+                variante="secundario"
+                onPress={() => setAbierto(false)}
+                estilo={estilos.boton}
+              />
+              <Boton titulo="Guardar" onPress={guardar} cargando={guardando} estilo={estilos.boton} />
+            </View>
+          </ScrollView>
+        </View>
+      </Modal>
+    </>
+  );
+}
+
 /** Elegir especie y ponerle nombre. Sólo la primera vez, y por liga. */
 function Adopcion({
   onAdoptar,
 }: {
-  onAdoptar: (especie: Especie, nombre: string) => void;
+  onAdoptar: (especie: Especie, nombre: string, pintura: ColoresMascota) => void;
 }) {
   const [especie, setEspecie] = useState<Especie>('panda');
   const [nombre, setNombre] = useState('');
+  // Cada especie empieza con los suyos: las paletas no valen de una a otra.
+  const [pintura, setPintura] = useState<ColoresMascota>(() => coloresClasicos('panda'));
+  const elegir = (cual: Especie) => {
+    if (cual !== especie) setPintura(coloresClasicos(cual));
+    setEspecie(cual);
+  };
   const listo = nombre.trim().length > 0;
 
   return (
@@ -597,7 +697,7 @@ function Adopcion({
         {ESPECIES.map((cual) => (
           <Pressable
             key={cual}
-            onPress={() => setEspecie(cual)}
+            onPress={() => elegir(cual)}
             accessibilityRole="radio"
             accessibilityState={{ selected: cual === especie }}
             accessibilityLabel={NOMBRE_ESPECIE[cual]}
@@ -615,6 +715,9 @@ function Adopcion({
         ))}
       </View>
 
+      <Rotulo>Sus colores</Rotulo>
+      <SelectorColores especie={especie} valor={pintura} onCambio={setPintura} />
+
       <Rotulo>Cómo se llama</Rotulo>
       <TextInput
         value={nombre}
@@ -628,12 +731,12 @@ function Adopcion({
 
       <Boton
         titulo="Adoptar"
-        onPress={() => onAdoptar(especie, nombre)}
+        onPress={() => onAdoptar(especie, nombre, pintura)}
         deshabilitado={!listo}
       />
       <Sutil>
-        Es tuya para esta liga y no se puede cambiar por otra; el nombre sí. En otra
-        liga puedes tener otra distinta.
+        Es tuya para esta liga y no se puede cambiar por otra, ni sus colores; el nombre sí.
+        En otra liga puedes tener otra distinta.
       </Sutil>
     </ScrollView>
   );
@@ -742,6 +845,30 @@ const estilos = StyleSheet.create({
   visitaQue: { color: colores.texto, flex: 1 },
   visitaCuando: { color: colores.textoSuave, marginLeft: espaciado.sm },
 
+  velo: {
+    flex: 1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+    justifyContent: 'center',
+    padding: espaciado.md,
+  },
+  lienzo: {
+    flexGrow: 0,
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
+    backgroundColor: colores.superficie,
+    borderRadius: radio.lg,
+    borderWidth: 1,
+    borderColor: colores.borde,
+  },
+  lienzoDentro: { padding: espaciado.lg, gap: espaciado.md },
+  tituloLienzo: {
+    color: colores.texto,
+    fontFamily: fuentes.titularNegro,
+    fontSize: escala.grande,
+    letterSpacing: 0.8,
+    textTransform: 'uppercase',
+  },
   corral: { flexDirection: 'row', flexWrap: 'wrap', gap: espaciado.sm, justifyContent: 'center' },
   jaula: {
     alignItems: 'center',

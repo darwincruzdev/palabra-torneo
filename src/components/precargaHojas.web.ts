@@ -10,7 +10,7 @@ import { IMAGENES_ACCESORIOS } from './imagenesAccesorios';
  * react-native-web. Si no fuera la misma letra por letra, el navegador la
  * tomaría por otra imagen y la precarga no serviría de nada.
  */
-function uriDe(fuente: unknown): string | null {
+export function uriDe(fuente: unknown): string | null {
   if (typeof fuente === 'string') return fuente;
   if (typeof fuente === 'number') {
     const asset = getAssetByID(fuente) as

@@ -458,7 +458,7 @@ service cloud.firestore {
                  'ultimoDia', 'racha', 'etapa',
                  'desde', 'comido', 'crecimiento', 'cerrado', 'ayunos',
                  'regalado', 'donado', 'visita', 'curadaEl', 'accesorios',
-                 'desbloqueados', 'comprado'])
+                 'desbloqueados', 'comprado', 'colores'])
             && d.especie in ['conejo', 'gatito', 'hamster', 'panda', 'rana']
             && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 12
             && barra('hambre') && barra('limpieza')
@@ -481,7 +481,29 @@ service cloud.firestore {
             && (!('accesorios' in d) || accesoriosCreibles(d.accesorios))
             && (!('comprado' in d) || (d.comprado is map && d.comprado.size() <= 40))
             && (!('desbloqueados' in d) || desbloqueadosCreibles(d.desbloqueados))
-            && soloLoComprado();
+            && soloLoComprado()
+            && (!('colores' in d) || coloresCreibles(d.colores));
+        }
+
+        // Sus colores: las tres zonas, cada una `#RRGGBB` (src/game/colores.ts).
+        function coloresCreibles(c) {
+          return c is map
+            && c.keys().hasOnly(['principal', 'secundario', 'ojos'])
+            && c.keys().hasAll(['principal', 'secundario', 'ojos'])
+            && esHex(c.principal) && esHex(c.secundario) && esHex(c.ojos);
+        }
+
+        function esHex(v) {
+          return v is string && v.matches('^#[0-9A-Fa-f]{6}$');
+        }
+
+        // Los colores, igual que `desde`: se fijan una vez y ya no se mueven.
+        // Se eligen al adoptarla (eso es un `create`, también si reemplaza a
+        // otra: antes se borra) y las de antes, que no los tenían, se pueden
+        // pintar una sola vez. Ni cambiarlos ni quitarlos.
+        function coloresSeFijanUnaVez() {
+          return !('colores' in resource.data)
+            || request.resource.data.get('colores', null) == resource.data.colores;
         }
 
         // Lo comprado en la tienda: ids que existen, sin repetir y pocos.
@@ -604,7 +626,7 @@ service cloud.firestore {
         // tenerla.
         allow update: if esMia() && datosCreibles()
           && gastoSoloSube() && etapaSoloSube() && cierreSoloAvanza()
-          && desdeSeFijaUnaVez()
+          && desdeSeFijaUnaVez() && coloresSeFijanUnaVez()
           && compradoSeQueda() && compraPagada()
           && request.resource.data.especie == resource.data.especie
           && request.resource.data.adoptada == resource.data.adoptada;

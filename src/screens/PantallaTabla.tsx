@@ -22,6 +22,7 @@ import { normalizarAvatar } from '../game/avatares';
 import { estadoAhora, hechuraDe, reluce } from '../game/mascotas';
 import { nivelDeBrillo } from '../game/puesto';
 import { normalizarAccesorios } from '../game/accesorios';
+import { normalizarColores } from '../game/colores';
 import { Aura } from '../components/VistaMascota';
 import {
   campeonDelAno,
@@ -294,6 +295,7 @@ export function PantallaTabla({
                             especie={bichos[fila.uid].especie}
                             hechura={hechuraDe(bichos[fila.uid].peso)}
                             accesorios={normalizarAccesorios(bichos[fila.uid].accesorios)}
+                            colores={normalizarColores(bichos[fila.uid].colores)}
                             estado="idle"
                             lado={22}
                             ritmo="lento"

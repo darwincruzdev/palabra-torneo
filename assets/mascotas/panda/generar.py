@@ -722,20 +722,177 @@ def flaco_pose(pose):
     return variant_pose(pose, VARIANTS['flaco'])
 
 
+# ---------------------------------------------------------------- zonas de color
+# La app deja pintar cada mascota con sus colores (src/components/hojaPintada.ts):
+# cambia en la paleta del PNG los colores de tres zonas —principal, secundario
+# y ojos— y lo demás se queda. Para eso hacen falta dos cosas:
+#
+# - Que el PNG sea indexado (PLTE + tRNS): cambiar un color es cambiar tres
+#   bytes de la paleta, sin descomprimir nada.
+# - Que el RGB de cada color de zona salga sólo en el bicho. El contorno o el
+#   negro de los ojos también se usan en la comida y en los efectos (el borde
+#   del pescado, el ojo del pez de la burbuja): si compartieran color con el
+#   bicho, pintarlo pintaría también la comida. Por eso el bicho se dibuja con
+#   colores centinela, lo que no es el bicho con los de verdad, y lo que no es
+#   el bicho y coincide con un color de zona se corre una unidad (`gemelo`),
+#   que a la vista es el mismo.
+#
+# La app busca los colores de zona por su RGB, no por su posición en la
+# paleta: así da igual que al empaquetar la APK se reordene.
+ZONAS = {}         # zona -> nombres de las constantes; la primera es la base
+_ZONA = None       # lo preparado por `preparar_zonas`
+
+
+def preparar_zonas(mod, zonas, efectos):
+    """Las zonas de color de una especie.
+
+    mod: el módulo de la especie (el de las constantes de color).
+    zonas: {'principal': [...], 'secundario': [...], 'ojos': [...]}, nombres de
+      constantes de `mod`; la primera de cada lista es la base de la zona.
+    efectos: nombres de las funciones que pintan lo que no es el bicho (la
+      comida); `draw_fx` se añade sola.
+    """
+    global _ZONA
+    ZONAS.clear()
+    ZONAS.update(zonas)
+    ns_mod, ns_g = vars(mod), globals()
+    nombres = [n for lista in zonas.values() for n in lista]
+    reales = {n: ns_mod[n] for n in nombres}
+    rgbs = [tuple(int(v) for v in reales[n][:3]) for n in nombres]
+    assert len(set(rgbs)) == len(rgbs), f'colores de zona repetidos: {rgbs}'
+    centinelas = {n: C(1, 2, 3 + i) for i, n in enumerate(nombres)}
+
+    # Todos los sitios donde está cada color, por identidad: las constantes de
+    # los dos módulos, los glifos y los valores por defecto de las funciones.
+    sitios = []
+    for n, arr in reales.items():
+        for ns in (ns_mod, ns_g, GCOL):
+            for k, v in list(ns.items()):
+                if v is arr:
+                    sitios.append((ns, k, n))
+        for ns in (ns_mod, ns_g):
+            for f in list(ns.values()):
+                if callable(f) and getattr(f, '__defaults__', None):
+                    for i, d in enumerate(f.__defaults__):
+                        if d is arr:
+                            sitios.append((f, i, n))
+
+    def poner(cuales):
+        for donde, k, n in sitios:
+            v = cuales[n]
+            if callable(donde):
+                d = list(donde.__defaults__)
+                d[k] = v
+                donde.__defaults__ = tuple(d)
+            else:
+                donde[k] = v
+
+    # Lo que no es el bicho se pinta con los colores de verdad.
+    def envolver(ns, nombre):
+        f = ns[nombre]
+        if getattr(f, '_efecto', False):
+            return
+
+        def envuelta(*a, **k):
+            poner(reales)
+            try:
+                return f(*a, **k)
+            finally:
+                poner(centinelas)
+        envuelta._efecto = True
+        ns[nombre] = envuelta
+
+    envolver(ns_g, 'draw_fx')
+    for nombre in efectos:
+        envolver(ns_mod, nombre)
+
+    # El gemelo de cada color: una unidad al lado, sin chocar con ningún otro
+    # color de los dos módulos.
+    usados = {tuple(int(x) for x in v[:3]) for ns in (ns_mod, ns_g) for v in ns.values()
+              if isinstance(v, np.ndarray) and v.shape == (4,)}
+    gemelos = {}
+    for n, rgb in zip(nombres, rgbs):
+        for d in ((0, 0, 1), (0, 0, -1), (0, 1, 0), (0, -1, 0), (1, 0, 0), (-1, 0, 0)):
+            g2 = tuple(min(255, max(0, a + b)) for a, b in zip(rgb, d))
+            if g2 != rgb and g2 not in usados and g2 not in gemelos.values():
+                gemelos[n] = g2
+                break
+    _ZONA = dict(reales=reales, centinelas=centinelas, rgbs=dict(zip(nombres, rgbs)),
+                 gemelos=gemelos, poner=poner)
+
+
+def _empaquetar(valor):
+    a = np.asarray(valor, np.int64)
+    return (a[..., 0] << 16) | (a[..., 1] << 8) | a[..., 2]
+
+
+def cerrar_zonas(rgba, quien=''):
+    """Pasa una hoja pintada con centinelas a sus colores de verdad.
+
+    Lo que no es el bicho y tiene un color de zona se corre a su gemelo; los
+    centinelas vuelven a su color. Devuelve cuántos píxeles se han corrido.
+    """
+    z = _ZONA
+    opaco = rgba[..., 3] == 255
+    clave = _empaquetar(rgba[..., :3])
+    corridos = {}
+    for n, rgb in z['rgbs'].items():
+        m = opaco & (clave == _empaquetar(rgb))
+        if m.any():
+            rgba[m, :3] = z['gemelos'][n]
+            corridos[n] = int(m.sum())
+    for n, cent in z['centinelas'].items():
+        m = opaco & (clave == _empaquetar(cent[:3]))
+        rgba[m, :3] = z['rgbs'][n]
+    # Ni un centinela suelto: si algo mezclara colores, aquí se vería.
+    resto = opaco & (rgba[..., 0] == 1) & (rgba[..., 1] == 2)
+    assert not resto.any(), f'{quien}: quedan centinelas'
+    return corridos
+
+
+def guardar_indexado(rgba, ruta):
+    """Un PNG indexado de 8 bits: el 0 es el transparente y el resto, opacos."""
+    alfa = rgba[..., 3]
+    assert np.isin(alfa, (0, 255)).all(), f'{ruta}: alfa a medias'
+    clave = _empaquetar(rgba[..., :3])
+    colores = np.unique(clave[alfa == 255])
+    assert len(colores) <= 255, f'{ruta}: {len(colores)} colores'
+    indices = np.zeros(alfa.shape, np.uint8)
+    indices[alfa == 255] = 1 + np.searchsorted(colores, clave[alfa == 255])
+    paleta = [0, 0, 0]
+    for c in colores.tolist():
+        paleta += [(c >> 16) & 255, (c >> 8) & 255, c & 255]
+    im = Image.fromarray(indices, 'P')
+    im.putpalette(paleta)
+    im.save(ruta, transparency=0, bits=8, compress_level=9)
+
+
 def build(outdir, anims, slow=1.0, title_suffix=''):
     os.makedirs(outdir, exist_ok=True)
-    for name, poses in anims.items():
-        assert len(poses) == FRAMES, name
-        sheet = Image.new('RGBA', (G * UP * FRAMES, G * UP), (0, 0, 0, 0))
-        for i, pose in enumerate(poses):
-            cv = render_pose(pose)
-            ys, xs = np.nonzero(cv[..., 3])
-            if ys.min() < 1 or xs.min() < 1 or ys.max() > G - 2 or xs.max() > G - 2:
-                print(f'  aviso: {os.path.basename(outdir)}/{name}[{i}] toca el borde',
-                      ys.min(), ys.max(), xs.min(), xs.max())
-            img = Image.fromarray(cv, 'RGBA').resize((G * UP, G * UP), Image.NEAREST)
-            sheet.paste(img, (i * G * UP, 0))
-        sheet.save(os.path.join(outdir, f'{name}.png'))
+    if _ZONA:
+        _ZONA['poner'](_ZONA['centinelas'])
+    try:
+        for name, poses in anims.items():
+            assert len(poses) == FRAMES, name
+            sheet = Image.new('RGBA', (G * UP * FRAMES, G * UP), (0, 0, 0, 0))
+            for i, pose in enumerate(poses):
+                cv = render_pose(pose)
+                ys, xs = np.nonzero(cv[..., 3])
+                if ys.min() < 1 or xs.min() < 1 or ys.max() > G - 2 or xs.max() > G - 2:
+                    print(f'  aviso: {os.path.basename(outdir)}/{name}[{i}] toca el borde',
+                          ys.min(), ys.max(), xs.min(), xs.max())
+                img = Image.fromarray(cv, 'RGBA').resize((G * UP, G * UP), Image.NEAREST)
+                sheet.paste(img, (i * G * UP, 0))
+            rgba = np.array(sheet)
+            quien = f'{os.path.basename(outdir)}/{name}'
+            if _ZONA:
+                corridos = cerrar_zonas(rgba, quien)
+                if corridos:
+                    print(f'  {quien}: corridos a su gemelo', corridos)
+            guardar_indexado(rgba, os.path.join(outdir, f'{name}.png'))
+    finally:
+        if _ZONA:
+            _ZONA['poner'](_ZONA['reales'])
     write_preview(outdir, anims, slow, title_suffix)
     print('ok', outdir, len(anims), 'animaciones')
 
@@ -783,6 +940,15 @@ def write_preview(outdir, anims, slow=1.0, title_suffix=''):
     open(os.path.join(outdir, 'preview.html'), 'w', encoding='utf-8').write(html)
 
 
+# Las zonas que se pueden pintar desde la app (ver `preparar_zonas`): la
+# primera de cada una es su base. Las lee también ../zonas.py.
+ZONAS_COLOR = {
+    'principal': ['CREAM', 'CREAM_SH', 'OUT'],
+    'secundario': ['DARK', 'DARK_HI'],
+    'ojos': ['EYE', 'LID'],
+}
+
 if __name__ == '__main__':
     import sys
+    preparar_zonas(sys.modules[__name__], ZONAS_COLOR, ['draw_bamboo'])
     main(sys.argv[1:])

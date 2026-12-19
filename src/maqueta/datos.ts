@@ -306,6 +306,11 @@ export function construirMaqueta(hoy: string): {
   // la despensa (ya cerrados, así que ni el tamaño ni el peso cambian), y le
   // quedan diez, uno más de lo que cuesta todo.
   for (const atras of [1, 2]) mascotasFamilia.darwin.comido[sumarDias(hoy, -atras)] = 0;
+  // Unas con sus colores, para verlas en el parque. La mía no tiene: es de
+  // las de antes y se puede pintar una vez desde su casa.
+  mascotasFamilia.lucia.colores = { principal: '#3A3640', secundario: '#5A5560', ojos: '#E3B52E' };
+  mascotasFamilia.mama.colores = { principal: '#C99A6B', secundario: '#F2DEC4', ojos: '#2A1A12' };
+  mascotasFamilia.carmen.colores = { principal: '#5FB4E8', secundario: '#E8F6FF', ojos: '#141A22' };
 
   /**
    * Seis más, sólo para el parque.
