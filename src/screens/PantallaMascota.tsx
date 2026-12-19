@@ -1,8 +1,6 @@
 import { useEffect, useState } from 'react';
 import {
-  Image,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,7 +9,7 @@ import {
 } from 'react-native';
 import { SelectorColores } from '../components/SelectorColores';
 import { coloresClasicos, normalizarColores, type ColoresMascota } from '../game/colores';
-import { IMAGENES_ACCESORIOS } from '../components/imagenesAccesorios';
+import { BotonTienda, TiendaAccesorios } from '../components/TiendaAccesorios';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CabeceraTorneo } from '../components/CabeceraTorneo';
 import { Texto } from '../components/Texto';
@@ -21,17 +19,7 @@ import { SpriteMascota } from '../components/SpriteMascota';
 import { CasaMascota } from '../components/CasaMascota';
 import { animoDelPuesto, fraseDelPuesto } from '../game/puesto';
 import { useApp } from '../estado/AppContext';
-import {
-  ACCESORIOS,
-  catalogo,
-  desbloqueadosDe,
-  NOMBRES_DE_RANURA,
-  RANURAS,
-  normalizarAccesorios,
-  type AccesoriosMascota,
-  type IdAccesorio,
-  type Ranura,
-} from '../game/accesorios';
+import { desbloqueadosDe, normalizarAccesorios } from '../game/accesorios';
 import { colorDeTorneo } from '../game/emblema';
 import { fechaJuego } from '../game/fecha';
 import {
@@ -140,6 +128,7 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
 
   const [, repintar] = useState(0);
   const [cuidando, setCuidando] = useState(false);
+  const [enLaTienda, setEnLaTienda] = useState(false);
   useEffect(() => {
     const t = setInterval(() => repintar((n) => n + 1), REFRESCO_MS);
     return () => clearInterval(t);
@@ -261,13 +250,23 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
             titulo={cuidando ? 'Ya está' : 'Cuidarla'}
             variante={cuidando ? 'secundario' : 'principal'}
             onPress={() => setCuidando(!cuidando)}
-            estilo={estilos.boton}
+            estilo={[estilos.boton, estilos.botonTrio]}
           />
+          {!deVisita && (
+            <BotonTienda
+              puntos={comida}
+              onPress={() => {
+                setCuidando(false);
+                setEnLaTienda(true);
+              }}
+              estilo={estilos.boton}
+            />
+          )}
           <Boton
             titulo="Al parque"
             variante="secundario"
             onPress={irAlParque}
-            estilo={estilos.boton}
+            estilo={[estilos.boton, estilos.botonTrio]}
           />
         </View>
 
@@ -299,7 +298,9 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
         )}
 
         {!deVisita && (
-          <Tienda
+          <TiendaAccesorios
+            visible={enLaTienda}
+            cerrar={() => setEnLaTienda(false)}
             especie={mascota.especie}
             hechura={hechuraDe(estado.peso)}
             pintura={normalizarColores(mascota.colores)}
@@ -498,172 +499,6 @@ function Barra({ nombre, valor }: { nombre: string; valor: number }) {
   );
 }
 
-/**
- * La tienda: lo que se le puede poner, y lo que cuesta.
- *
- * Cada accesorio se compra una vez con puntos de la despensa (1 punto = 1 de
- * comida) y al comprarlo se lo pone. Lo comprado se pone y se quita gratis.
- * Una ranura, una cosa: ponerle unas gafas le quita las otras, pero cada
- * ranura va a lo suyo.
- *
- * Arriba, el probador: tocar un artículo se lo prueba encima de lo que ya
- * lleva, sin comprar nada. Las pestañas filtran por ranura, y dentro de cada
- * una va del más barato al más caro.
- */
-function Tienda({
-  especie,
-  hechura,
-  pintura,
-  puntos,
-  puestos,
-  comprados,
-  poner,
-  comprar,
-}: {
-  especie: Especie;
-  hechura: Hechura;
-  pintura: ColoresMascota | null;
-  puntos: number;
-  puestos: AccesoriosMascota;
-  comprados: IdAccesorio[];
-  poner: (ranura: Ranura, id: IdAccesorio | null) => void;
-  comprar: (id: IdAccesorio) => Promise<string | null>;
-}) {
-  const [filtro, setFiltro] = useState<Ranura | null>(null);
-  const [probando, setProbando] = useState<IdAccesorio | null>(null);
-  const [comprando, setComprando] = useState<IdAccesorio | null>(null);
-  const [fallo, setFallo] = useState<string | null>(null);
-
-  const alComprar = async (id: IdAccesorio) => {
-    setComprando(id);
-    setFallo(null);
-    const motivo = await comprar(id);
-    setFallo(motivo);
-    setComprando(null);
-    if (!motivo) setProbando(null);
-  };
-
-  const enElProbador: AccesoriosMascota = probando
-    ? { ...puestos, [ACCESORIOS[probando].ranura]: probando }
-    : puestos;
-
-  return (
-    <Tarjeta>
-      <View style={estilos.cabeceraTienda}>
-        <Rotulo>Tienda</Rotulo>
-        <Texto style={estilos.puntos}>
-          {puntos} {puntos === 1 ? 'punto' : 'puntos'}
-        </Texto>
-      </View>
-
-      <View style={estilos.probador}>
-        <SpriteMascota
-          especie={especie}
-          estado="idle"
-          lado={LADO_PROBADOR}
-          hechura={hechura}
-          colores={pintura}
-          accesorios={enElProbador}
-        />
-        {probando && (
-          <Texto style={estilos.probandoTexto}>{ACCESORIOS[probando].nombre}</Texto>
-        )}
-      </View>
-
-      <View style={estilos.pestanas} accessibilityRole="tablist">
-        {([null, ...RANURAS] as (Ranura | null)[]).map((r) => {
-          const activa = filtro === r;
-          return (
-            <Pressable
-              key={r ?? 'todo'}
-              onPress={() => setFiltro(r)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: activa }}
-              style={[estilos.pestana, activa && estilos.pestanaActiva]}
-            >
-              <Texto style={[estilos.pestanaTexto, activa && estilos.pestanaTextoActiva]}>
-                {r ? NOMBRES_DE_RANURA[r] : 'Todo'}
-              </Texto>
-            </Pressable>
-          );
-        })}
-      </View>
-
-      {catalogo(filtro ?? undefined).map((id) => {
-        const { ranura, nombre, precio } = ACCESORIOS[id];
-        const tiene = comprados.includes(id);
-        const puesto = puestos[ranura] === id;
-        const falta = precio - puntos;
-        const elegido = probando === id;
-        return (
-          <View key={id} style={[estilos.articulo, elegido && estilos.articuloElegido]}>
-            <Pressable
-              onPress={() => setProbando(elegido ? null : id)}
-              accessibilityRole="button"
-              accessibilityState={{ selected: elegido }}
-              accessibilityLabel={`Probarle ${nombre}`}
-              style={estilos.articuloPrueba}
-            >
-              <View style={estilos.escaparate}>
-                <Image
-                  source={IMAGENES_ACCESORIOS[id].frente}
-                  resizeMode="contain"
-                  fadeDuration={0}
-                  style={estilos.miniatura}
-                />
-              </View>
-              <View style={estilos.articuloTexto}>
-                <Texto style={estilos.articuloNombre}>{nombre}</Texto>
-                {!tiene && falta > 0 ? (
-                  <Texto style={estilos.falta}>
-                    Te {falta === 1 ? 'falta 1 punto' : `faltan ${falta} puntos`}
-                  </Texto>
-                ) : (
-                  !filtro && <Texto style={estilos.falta}>{NOMBRES_DE_RANURA[ranura]}</Texto>
-                )}
-              </View>
-            </Pressable>
-            {tiene ? (
-              <Pressable
-                onPress={() => {
-                  poner(ranura, puesto ? null : id);
-                  if (elegido) setProbando(null);
-                }}
-                accessibilityRole="switch"
-                accessibilityState={{ checked: puesto }}
-                accessibilityLabel={`Llevar ${nombre}`}
-                style={[estilos.prenda, puesto && estilos.prendaPuesta]}
-              >
-                <Texto style={[estilos.prendaTexto, puesto && estilos.prendaTextoPuesta]}>
-                  {puesto ? 'Puesto' : 'Ponérselo'}
-                </Texto>
-              </Pressable>
-            ) : (
-              <Pressable
-                onPress={() => alComprar(id)}
-                disabled={falta > 0 || comprando !== null}
-                accessibilityRole="button"
-                accessibilityState={{ disabled: falta > 0 }}
-                accessibilityLabel={`Comprar ${nombre} por ${precio} ${precio === 1 ? 'punto' : 'puntos'}`}
-                style={[estilos.comprar, falta > 0 && estilos.comprarNo]}
-              >
-                <Texto style={[estilos.comprarTexto, falta > 0 && estilos.comprarTextoNo]}>
-                  {comprando === id ? 'Comprando…' : `${precio} ${precio === 1 ? 'pt' : 'pts'}`}
-                </Texto>
-              </Pressable>
-            )}
-          </View>
-        );
-      })}
-      {fallo && <Texto style={estilos.aviso}>{fallo}</Texto>}
-      <Sutil>Toca uno para probárselo. Se pagan con la comida de la despensa.</Sutil>
-    </Tarjeta>
-  );
-}
-
-/** El probador de la tienda: lo justo para que quepan las alas y el aura. */
-const LADO_PROBADOR = 112;
-
 function Fila({
   etiqueta,
   valor,
@@ -845,6 +680,8 @@ const estilos = StyleSheet.create({
   aviso: { color: colores.peligro, textAlign: 'center' },
   botones: { flexDirection: 'row', gap: espaciado.sm },
   boton: { flex: 1 },
+  // Tres en fila: menos aire a los lados para que quepan en un móvil.
+  botonTrio: { paddingHorizontal: espaciado.sm },
 
   barraFila: { flexDirection: 'row', alignItems: 'center', gap: espaciado.sm, paddingVertical: 4 },
   barraNombre: { color: colores.textoSuave, width: 78, fontSize: escala.pequeno },
@@ -861,90 +698,6 @@ const estilos = StyleSheet.create({
   fila: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 5 },
   filaEtiqueta: { color: colores.textoSuave },
   filaFloja: { color: colores.penalizacion },
-  cabeceraTienda: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'baseline',
-  },
-  puntos: { color: colores.oro, fontFamily: fuentes.cuerpoFuerte, fontSize: 15 },
-  probador: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: espaciado.lg,
-    borderRadius: radio.md,
-    backgroundColor: colores.elevado,
-    gap: espaciado.xs,
-  },
-  probandoTexto: { color: colores.textoSuave, fontSize: 13 },
-  pestanas: { flexDirection: 'row', gap: espaciado.xs },
-  pestana: {
-    flex: 1,
-    alignItems: 'center',
-    paddingHorizontal: 0,
-    paddingVertical: 6,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colores.borde,
-  },
-  pestanaActiva: { borderColor: colores.acento, backgroundColor: colores.acentoApagado },
-  pestanaTexto: { color: colores.textoSuave, fontSize: 12 },
-  pestanaTextoActiva: { color: colores.texto, fontFamily: fuentes.cuerpoFuerte },
-  articulo: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: espaciado.md,
-    paddingVertical: espaciado.xs,
-    paddingHorizontal: espaciado.xs,
-    borderRadius: radio.md,
-  },
-  articuloElegido: { backgroundColor: colores.elevado },
-  articuloPrueba: {
-    flex: 1,
-    minWidth: 160,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: espaciado.md,
-  },
-  escaparate: {
-    width: 48,
-    height: 36,
-    borderRadius: 8,
-    backgroundColor: colores.elevado,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  miniatura: {
-    width: 36,
-    height: 26,
-    ...(Platform.select({ web: { imageRendering: 'pixelated' } as object, default: {} }) as object),
-  },
-  // Si no cabe todo en una línea, el botón baja y el nombre se queda entero.
-  articuloTexto: { flex: 1, minWidth: 110 },
-  articuloNombre: { color: colores.texto, fontSize: 15 },
-  falta: { color: colores.textoTenue, fontSize: 12 },
-  comprar: {
-    marginLeft: 'auto',
-    paddingHorizontal: espaciado.md,
-    paddingVertical: espaciado.sm,
-    borderRadius: 999,
-    backgroundColor: colores.correcta,
-  },
-  comprarNo: { backgroundColor: colores.elevado },
-  comprarTexto: { color: colores.texto, fontFamily: fuentes.cuerpoFuerte, fontSize: 13 },
-  comprarTextoNo: { color: colores.textoTenue },
-  prenda: {
-    marginLeft: 'auto',
-    paddingHorizontal: espaciado.md,
-    paddingVertical: espaciado.sm,
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: colores.borde,
-    backgroundColor: colores.elevado,
-  },
-  prendaPuesta: { borderColor: colores.acento, backgroundColor: colores.acentoApagado },
-  prendaTexto: { color: colores.textoSuave, fontSize: 13 },
-  prendaTextoPuesta: { color: colores.texto },
   llamada: {
     color: colores.acento,
     fontFamily: fuentes.cuerpoFuerte,
