@@ -14,7 +14,9 @@ import { Emblema } from '../components/Emblema';
 import { Hoja } from '../components/Hoja';
 import { Texto } from '../components/Texto';
 import { Boton, Sutil } from '../components/ui';
-import { DURACION, type Ritmo } from '../components/SpriteMascota';
+import { FondoParque, HojasSueltas, VistaVolador } from '../components/EntornoParque';
+import { IconoParque } from '../components/IconoParque';
+import { ritmoDe } from '../components/ritmos';
 import { VistaMascota } from '../components/VistaMascota';
 import type { EstadoSprite } from '../components/hojasMascota';
 import { precargarHojas } from '../components/precargaHojas';
@@ -35,40 +37,34 @@ import {
   type Hechura,
   type Mascota,
 } from '../game/mascotas';
+import { entornoDe, sitioAlAzar } from '../game/entornoParque';
 import {
-  burbujaDe,
-  cabeOtraDormida,
+  cambiarSuelo,
+  dejarDeCuidar,
+  espejoDe,
+  irA,
+  latir as latirElMundo,
+  mundoNuevo,
+  muertosDe,
+  ponerACuidar,
+  poseDe,
+  posicionDe,
+  saludarla,
+  serNuevo,
+  soltar,
+  type Efectos,
+  type Ser,
+  type Volador,
+} from '../game/mundoParque';
+import {
+  altoDelSalto,
   cercania,
-  CORRIENDO,
   dadoDe,
   dentroDelSuelo,
-  destinoLibre,
-  CORRER_HACIA,
-  direccionHacia,
-  distancia,
-  elegirPorPeso,
-  emparejar,
-  entre,
   escalaPorCercania,
-  ESTILO,
   humorDe,
-  PAUSA,
-  pesosDe,
-  QUIETA_MS,
-  SIESTA_MS,
-  altoDelSalto,
-  descansoTrasAndar,
-  jadeaTrasCorrer,
-  leRugenLasTripas,
   meneoDe,
-  rumboHacia,
-  velocidadDe,
-  type Accion,
-  type Candidata,
-  type Humor,
-  type Interaccion,
-  type Punto,
-  type Rumbo,
+  type Icono,
   type Suelo,
 } from '../game/parque';
 import { colores, espaciado, fuentes, radio, texto as escala } from '../tema';
@@ -91,93 +87,34 @@ type Props = {
 /**
  * El parque: todas las mascotas de la liga, cada una a lo suyo.
  *
- * Quién decide qué vive en `game/parque.ts`. Aquí sólo se obedece y se pinta.
+ * Quién decide qué vive en `game/`: `parque.ts` lo que apetece,
+ * `guionesParque.ts` cómo se hace paso a paso y `mundoParque.ts` quién está con
+ * qué ahora mismo. Aquí sólo se obedece y se pinta.
  *
  * El reparto del trabajo es lo que permite que esto aguante con quince bichos.
- * Hay **un solo latido, ocho veces por segundo**, que piensa; entre latido y
- * latido no se toca nada. Andar es un `Animated.timing` recto con driver
+ * Hay **un solo latido, unas ocho veces por segundo**, que piensa; entre latido
+ * y latido no se toca nada. Andar es un `Animated.timing` recto con driver
  * nativo, y el tamaño sale interpolado de la propia Y, así que ni el
  * movimiento ni la profundidad pasan por JavaScript.
  *
- * Dónde está cada una en un instante dado **se calcula, no se consulta**: los
- * tramos son rectos y se sabe cuándo empiezan y cuándo acaban, así que la
- * posición sale de una regla de tres. Por eso se puede saber quién se cruza
- * con quién sin leer un solo valor animado, que es lo que haría falta si el
- * movimiento no fuera recto.
- *
- * Y React sólo repinta cuando cambia algo que se ve: una pose, un bocadillo o
+ * Y React sólo repinta cuando cambia algo que se ve: una pose, un icono o
  * el orden de delante a atrás. Moverse no repinta nada.
  *
  * Nada de lo que pasa aquí se guarda. El parque es decoración.
  */
 
 const LADO = 64;
-const TIC_MS = 125;
 const NATIVO = Platform.OS !== 'web';
-/** Lo cerca que pueden acabar dos sin parecer que están una encima de otra. */
-const SEPARACION = 46;
-/** Lo que dura un bocadillo en pantalla. */
-const DURA_BURBUJA = 2800;
 
 /* ---------------------------------------------------------------- el bicho */
 
-type Fase = Accion | Interaccion | 'saludada' | 'cuidada';
-
-type Vivo = {
-  uid: string;
+/** Lo que sabe de ella el parque, y lo que hace falta para pintarla. */
+type Vivo = Ser & {
   mascota: Mascota;
-  estado: Estado;
-  humor: Humor;
   /** Cuánto brilla, de 0 a 3, por el puesto de su dueño en la tabla. */
   brillo: number;
-  especie: Especie;
-  hechura: Hechura;
-  dado: () => number;
   /** Dónde arranca su vuelta de patas, para que no muevan todas a la vez. */
   desfase: number;
-
-  /** El tramo recto que está recorriendo ahora mismo. */
-  x0: number;
-  y0: number;
-  x1: number;
-  y1: number;
-  t0: number;
-  t1: number;
-
-  que: Fase;
-  mira: 'izq' | 'der';
-  /** Hacia dónde va el tramo: corriendo se la ve también de espaldas y de frente. */
-  rumbo: Rumbo;
-  /** Cuándo deja de hacer lo que hace, y cuándo vuelve a decidir. */
-  finAccion: number;
-  finPausa: number;
-  /** Desde cuándo está echada: lo primero que se ve es cómo se tumba. */
-  echadaDesde: number;
-  pareja: string | null;
-  /** Cuándo toca volver a apuntar, para perseguir o seguir. */
-  reapunta: number;
-  /** En el pilla-pilla, cuándo le toca a la otra perseguir. */
-  cambioRoles: number;
-  durmiendo: boolean;
-  /**
-   * La cara que le manda poner quien la está cuidando.
-   *
-   * Mientras dura, manda sobre todo lo demás. Es por donde los minijuegos
-   * hacen que abra la boca, mastique o salga corriendo a por la pelota sin
-   * tener que saber nada de cómo decide el parque.
-   */
-  poseFija: EstadoSprite | null;
-  poseFijaHasta: number;
-  burbuja: string | null;
-  /**
-   * Hasta cuándo se le ve el bocadillo.
-   *
-   * Sin esto, una siesta de un minuto deja un 💤 clavado ese minuto entero, y
-   * con cuatro durmiendo el parque se llena de globos. Un bocadillo es un
-   * pensamiento suelto, no una etiqueta.
-   */
-  burbujaHasta: number;
-
   ax: Animated.Value;
   ay: Animated.Value;
   salto: Animated.Value;
@@ -186,89 +123,60 @@ type Vivo = {
   animacion: Animated.CompositeAnimation | null;
 };
 
-/** Dónde está en este instante. Sale de la cuenta, no del valor animado. */
-function posicionDe(v: Vivo, ahora: number): Punto {
-  if (v.t1 <= v.t0 || ahora >= v.t1) return { x: v.x1, y: v.y1 };
-  if (ahora <= v.t0) return { x: v.x0, y: v.y0 };
-  const k = (ahora - v.t0) / (v.t1 - v.t0);
-  return { x: v.x0 + (v.x1 - v.x0) * k, y: v.y0 + (v.y1 - v.y0) * k };
+function hasta(valor: Animated.Value, toValue: number, duration: number, easing = Easing.linear) {
+  return Animated.timing(valor, { toValue, duration, easing, useNativeDriver: NATIVO });
 }
 
-/** La manda a un sitio. Devuelve lo que va a tardar en llegar. */
-function irA(v: Vivo, destino: Punto, velocidad: number, ahora: number): number {
-  const desde = posicionDe(v, ahora);
-  const ms = Math.max(140, (distancia(desde, destino) / velocidad) * 1000);
+/** El vuelo de lo que cruza el parque: uno, porque sólo hay uno. */
+type Vuelo = { x: Animated.Value; y: Animated.Value };
 
-  v.x0 = desde.x;
-  v.y0 = desde.y;
-  v.x1 = destino.x;
-  v.y1 = destino.y;
-  v.t0 = ahora;
-  v.t1 = ahora + ms;
-  v.mira = direccionHacia(desde, destino, v.mira);
-  v.rumbo = rumboHacia(desde, destino, v.rumbo);
-
-  v.animacion?.stop();
-  v.ax.setValue(desde.x);
-  v.ay.setValue(desde.y);
-  v.animacion = Animated.parallel([
-    Animated.timing(v.ax, {
-      toValue: destino.x,
-      duration: ms,
-      easing: Easing.linear,
-      useNativeDriver: NATIVO,
-    }),
-    Animated.timing(v.ay, {
-      toValue: destino.y,
-      duration: ms,
-      easing: Easing.linear,
-      useNativeDriver: NATIVO,
-    }),
-  ]);
-  v.animacion.start();
-  return ms;
-}
-
-/** La deja donde esté, sin tramo pendiente. */
-function plantar(v: Vivo, ahora: number) {
-  const aqui = posicionDe(v, ahora);
-  v.animacion?.stop();
-  v.animacion = null;
-  v.x0 = aqui.x;
-  v.x1 = aqui.x;
-  v.y0 = aqui.y;
-  v.y1 = aqui.y;
-  v.t0 = ahora;
-  v.t1 = ahora;
-  v.ax.setValue(aqui.x);
-  v.ay.setValue(aqui.y);
-}
-
-/**
- * Un salto, al compás de su hoja: los dos primeros fotogramas coge impulso, los
- * dos siguientes está en el aire y luego cae. Devuelve lo que dura.
- */
-function brincar(v: Vivo): number {
-  v.salto.stopAnimation();
-  // Una gordita despega poco del suelo, y eso se ve antes que cualquier barra.
-  const alto = altoDelSalto(v.hechura);
-  const dura = DURACION[ritmoDe('jump', v.hechura, false)];
-  Animated.sequence([
-    Animated.delay(dura / 3),
-    Animated.timing(v.salto, {
-      toValue: -alto,
-      duration: dura / 6,
-      easing: Easing.out(Easing.quad),
-      useNativeDriver: NATIVO,
-    }),
-    Animated.timing(v.salto, {
-      toValue: 0,
-      duration: dura / 6,
-      easing: Easing.in(Easing.quad),
-      useNativeDriver: NATIVO,
-    }),
-  ]).start();
-  return dura;
+/** Cómo se ve cada cosa que pasa en el parque. */
+function efectosDe(vuelo: Vuelo): Efectos<Vivo> {
+  return {
+    alMover(v, desde, alli, ms) {
+      v.animacion?.stop();
+      v.ax.setValue(desde.x);
+      v.ay.setValue(desde.y);
+      v.animacion = Animated.parallel([hasta(v.ax, alli.x, ms), hasta(v.ay, alli.y, ms)]);
+      v.animacion.start();
+    },
+    alPlantar(v, aqui) {
+      v.animacion?.stop();
+      v.animacion = null;
+      v.ax.setValue(aqui.x);
+      v.ay.setValue(aqui.y);
+    },
+    /*
+      Un salto, al compás de su hoja: los dos primeros fotogramas coge impulso,
+      los dos siguientes está en el aire y luego cae. Si salta a otro sitio, se
+      desplaza sólo mientras vuela.
+    */
+    alBrincar(v, desde, alli, ms) {
+      v.salto.stopAnimation();
+      // Una gordita despega poco del suelo, y eso se ve antes que cualquier barra.
+      const alto = altoDelSalto(v.hechura);
+      Animated.sequence([
+        Animated.delay(ms / 3),
+        hasta(v.salto, -alto, ms / 6, Easing.out(Easing.quad)),
+        hasta(v.salto, 0, ms / 6, Easing.in(Easing.quad)),
+      ]).start();
+      if (desde.x === alli.x && desde.y === alli.y) return;
+      v.animacion?.stop();
+      v.animacion = Animated.sequence([
+        Animated.delay(ms / 3),
+        Animated.parallel([hasta(v.ax, alli.x, ms / 3), hasta(v.ay, alli.y, ms / 3)]),
+      ]);
+      v.animacion.start();
+    },
+    alTemblar: temblar,
+    alVolar(vol: Volador, ms) {
+      vuelo.x.stopAnimation();
+      vuelo.y.stopAnimation();
+      vuelo.x.setValue(vol.x0);
+      vuelo.y.setValue(vol.y0);
+      Animated.parallel([hasta(vuelo.x, vol.x1, ms), hasta(vuelo.y, vol.y1, ms)]).start();
+    },
+  };
 }
 
 /** El sacudón de quitarse el agua de encima al salir del baño. */
@@ -299,96 +207,16 @@ function temblar(v: Vivo) {
   ).start();
 }
 
-function pausaDe(v: Vivo): number {
-  const [corta, larga] = PAUSA[ESTILO[v.especie]];
-  return entre(v.dado, corta, larga);
-}
-
-/* ------------------------------------------------------ qué sprite le toca */
-
-/**
- * La cara que pone cuando no está haciendo nada en concreto.
- *
- * Radiante también está de pie normal: antes ponía `happy`, que bota, y una
- * mascota bien cuidada se pasaba el parque entero dando saltitos. Lo contenta
- * que está ya se ve en el brillo y en que celebra más a menudo.
- */
-function poseParada(humor: Humor): EstadoSprite {
-  if (humor === 'enferma') return 'sick';
-  if (humor === 'hambrienta') return 'hungry';
-  if (humor === 'triste') return 'sad';
-  return 'idle';
-}
-
-function andando(v: Vivo, corriendo: boolean): EstadoSprite {
-  if (corriendo) return CORRER_HACIA[v.rumbo];
-  return v.mira === 'der' ? 'walk_right' : 'walk_left';
-}
-
-/** Lo que tarda en tumbarse, y en levantarse: su hoja entera y un respiro. */
-const ECHARSE_MS = DURACION.lento + 100;
-
-/**
- * La siesta tiene tres tiempos: se tumba, duerme y se despereza.
- *
- * Son tres hojas distintas y se nota usarlas: una mascota que aparece y
- * desaparece dormida de golpe parece un fallo de pintado, no un bicho.
- */
-function poseDurmiendo(v: Vivo, ahora: number): EstadoSprite {
-  if (v.finAccion - ahora < ECHARSE_MS) return 'wake';
-  if (ahora - v.echadaDesde < ECHARSE_MS) return 'sleep';
-  return 'sleeping';
-}
-
-function poseDe(v: Vivo, ahora: number): EstadoSprite {
-  // Lo que mande quien la esté cuidando va por delante de todo.
-  if (v.poseFija && ahora < v.poseFijaHasta) return v.poseFija;
-  if (v.que === 'cuidada') return poseParada(v.humor);
-  if (ahora >= v.finAccion) return poseParada(v.humor);
-
-  // Lo que se hace al llegar a algún sitio: primero el camino, luego la cosa.
-  const deCamino = ahora < v.t1;
-
-  switch (v.que) {
-    case 'deambular':
-      return deCamino ? andando(v, false) : poseParada(v.humor);
-    case 'seguir':
-      return deCamino ? andando(v, false) : 'idle';
-    case 'saludar':
-      return deCamino ? andando(v, false) : 'surprised';
-    case 'jugarJuntas':
-      return deCamino ? andando(v, false) : 'play';
-    case 'dormirJunto':
-      return deCamino ? andando(v, false) : poseDurmiendo(v, ahora);
-    case 'correr':
-      return deCamino ? andando(v, true) : poseParada(v.humor);
-    case 'pillar':
-    case 'huir':
-      return andando(v, true);
-    case 'olisquear':
-      return 'surprised';
-    case 'saltar':
-      return 'jump';
-    case 'jugar':
-      return 'play';
-    case 'rascarse':
-    case 'enfadarse':
-      return 'angry';
-    case 'celebrar':
-      return 'celebrate';
-    case 'siesta':
-      return poseDurmiendo(v, ahora);
-    case 'saludada':
-      return v.durmiendo ? 'wake' : 'happy';
-    case 'quieta':
-    default:
-      return poseParada(v.humor);
-  }
-}
-
 /* ----------------------------------------------------------------- pintarlo */
 
-type Pinta = { uid: string; pose: EstadoSprite; burbuja: string | null };
+type Pinta = {
+  uid: string;
+  pose: EstadoSprite;
+  espejo: boolean;
+  icono: Icono | null;
+  /** Distingue dos iconos iguales seguidos: el segundo vuelve a asomar. */
+  iconoDesde: number;
+};
 
 
 /** Cómo va de peso, para la ficha. En su peso no se dice nada. */
@@ -411,7 +239,9 @@ function comoEsta(estado: Estado): string {
 type BichoProps = {
   vivo: Vivo;
   pose: EstadoSprite;
-  burbuja: string | null;
+  espejo: boolean;
+  icono: Icono | null;
+  iconoDesde: number;
   duenyo: string;
   esMia: boolean;
   lleveCorona: boolean;
@@ -423,23 +253,6 @@ type BichoProps = {
 };
 
 /**
- * A qué velocidad pasa los fotogramas.
- *
- * Andar y correr tienen su propio reloj para que el ciclo de patas cuadre con
- * lo que se desplaza: a seis por segundo parecía que patinaba. Las gorditas
- * van por el suyo, más lento, que es parte de que se les note el peso.
- */
-function ritmoDe(pose: EstadoSprite, hechura: Hechura, durmiendo: boolean): Ritmo {
-  // A la enclenque le pesan las patas por lo contrario que a la gordita.
-  const pesada = hechura === 'gordita' || hechura === 'enclenque';
-  if (pose.startsWith('run')) return pesada ? 'correrPesado' : 'correr';
-  if (pose.startsWith('walk')) return pesada ? 'andarPesado' : 'andar';
-  if (durmiendo) return 'lento';
-  // Fuera de su peso le falta fuelle hasta para respirar o poner caras.
-  return hechura === 'normal' ? 'normal' : 'pausado';
-}
-
-/**
  * Una mascota en el escenario.
  *
  * Memorizada a conciencia: en un latido normal cambia la pose de una o dos, y
@@ -449,7 +262,9 @@ function ritmoDe(pose: EstadoSprite, hechura: Hechura, durmiendo: boolean): Ritm
 const Bicho = memo(function Bicho({
   vivo,
   pose,
-  burbuja,
+  espejo,
+  icono,
+  iconoDesde,
   duenyo,
   esMia,
   lleveCorona,
@@ -542,8 +357,9 @@ const Bicho = memo(function Bicho({
             estado={vivo.estado}
             lado={LADO}
             sprite={pose}
-            ritmo={ritmoDe(pose, vivo.hechura, vivo.durmiendo)}
+            ritmo={ritmoDe(pose, vivo.hechura)}
             desfase={vivo.desfase}
+            espejo={espejo}
             conEtapa={false}
             brillo={vivo.brillo}
             meneo={
@@ -553,11 +369,7 @@ const Bicho = memo(function Bicho({
             }
             manchasVivas={manchasVivas ?? undefined}
           />
-          {burbuja && (
-            <View style={estilos.burbuja}>
-              <Texto style={estilos.burbujaTexto}>{burbuja}</Texto>
-            </View>
-          )}
+          {icono && <IconoParque key={iconoDesde} icono={icono} />}
         </Animated.View>
       </Pressable>
     </Animated.View>
@@ -617,6 +429,8 @@ export function PantallaParque({
     [medidas]
   );
 
+  const entorno = useMemo(() => entornoDe(suelo), [suelo]);
+
   /** Quién lidera el mes y quiénes han quedado arriba hoy. */
   const { lider, destacados } = useMemo(() => {
     const dias = jornadas[torneoId] ?? [];
@@ -632,8 +446,9 @@ export function PantallaParque({
 
   /* -------------------------------------------------------------- el mundo */
 
-  const mundo = useRef<Map<string, Vivo>>(new Map()).current;
-  const dadoDelParque = useRef(dadoDe(`parque:${torneoId}`)).current;
+  const [vuelo] = useState<Vuelo>(() => ({ x: new Animated.Value(-200), y: new Animated.Value(0) }));
+  const [parque] = useState(() => mundoNuevo<Vivo>(torneoId, suelo, efectosDe(vuelo)));
+  const mundo = parque.seres;
   const latirRef = useRef<() => void>(() => {});
   /**
    * A quién estás cuidando: la tuya o la de otro, o null si a ninguna.
@@ -648,13 +463,16 @@ export function PantallaParque({
   const [manchasVivas, setManchasVivas] = useState<number[] | null>(null);
   const [pintas, setPintas] = useState<Pinta[]>([]);
   const [orden, setOrden] = useState<string[]>([]);
+  const [volando, setVolando] = useState<Volador['tipo'] | null>(null);
   const firmaRef = useRef('');
 
   // Altas y bajas: el mundo sigue a las mascotas que haya, sin reiniciarse.
   useEffect(() => {
     if (medidas.ancho === 0) return;
     const ahora = Date.now();
+    if (parque.suelo !== suelo) cambiarSuelo(parque, suelo, ahora);
 
+    const recien: Vivo[] = [];
     for (const [suUid, mascota] of Object.entries(bichos)) {
       // Cómo le va a su dueño en la tabla del mes: brilla, se ensucia antes o
       // anda alicaída. Ver `puesto.ts`.
@@ -663,8 +481,9 @@ export function PantallaParque({
       const humor = humorDe(estado, reluce(estado), animoDelPuesto(zona));
       const brillo = nivelDeBrillo(zona, reluce(estado));
       const existente = mundo.get(suUid);
-      if (existente) {
+      if (existente && existente.especie === mascota.especie) {
         existente.mascota = mascota;
+        existente.destacada = destacados.has(suUid);
         existente.estado = estado;
         existente.humor = humor;
         existente.brillo = brillo;
@@ -672,385 +491,83 @@ export function PantallaParque({
         continue;
       }
       const dado = dadoDe(`${torneoId}:${suUid}`);
-      const donde = dentroDelSuelo(
-        { x: entre(dado, suelo.x0, suelo.x1), y: entre(dado, suelo.y0, suelo.y1) },
-        suelo
-      );
-      mundo.set(suUid, {
-        uid: suUid,
+      existente?.animacion?.stop();
+      recien.push({
+        ...serNuevo(
+          {
+            uid: suUid,
+            especie: mascota.especie,
+            hechura: hechuraDe(estado.peso),
+            humor,
+            estado,
+            destacada: destacados.has(suUid),
+            dado,
+          },
+          { x: 0, y: 0 },
+          ahora
+        ),
         mascota,
-        estado,
-        humor,
         brillo,
-        especie: mascota.especie,
-        hechura: hechuraDe(estado.peso),
-        dado,
         desfase: dado(),
-        x0: donde.x,
-        y0: donde.y,
-        x1: donde.x,
-        y1: donde.y,
-        t0: ahora,
-        t1: ahora,
-        que: 'quieta',
-        mira: dado() > 0.5 ? 'der' : 'izq',
-        rumbo: 'der',
-        finAccion: ahora,
-        // Cada una arranca cuando le toca: si todas deciden a la vez, se ve
-        // el latido y el parque parece una coreografía.
-        finPausa: ahora + entre(dado, 0, 2500),
-        echadaDesde: 0,
-        pareja: null,
-        reapunta: 0,
-        cambioRoles: Infinity,
-        durmiendo: false,
-        poseFija: null,
-        poseFijaHasta: 0,
-        burbuja: null,
-        burbujaHasta: 0,
-        ax: new Animated.Value(donde.x),
-        ay: new Animated.Value(donde.y),
+        ax: new Animated.Value(0),
+        ay: new Animated.Value(0),
         salto: new Animated.Value(0),
         temblor: new Animated.Value(0),
         animacion: null,
       });
     }
 
+    // Primero los muertos, para que las demás no aparezcan encima.
+    recien.sort((a, b) => Number(b.humor === 'muerta') - Number(a.humor === 'muerta'));
+    for (const v of recien) {
+      const donde = sitioAlAzar(suelo, muertosDe(parque, ahora), v.dado);
+      v.x0 = v.x1 = donde.x;
+      v.y0 = v.y1 = donde.y;
+      v.ax.setValue(donde.x);
+      v.ay.setValue(donde.y);
+      mundo.set(v.uid, v);
+    }
+
     for (const suUid of [...mundo.keys()]) {
       if (!bichos[suUid]) {
-        mundo.get(suUid)?.animacion?.stop();
+        const v = mundo.get(suUid)!;
+        soltar(parque, v, ahora);
+        v.animacion?.stop();
         mundo.delete(suUid);
       }
     }
-  }, [bichos, mundo, suelo, medidas.ancho, torneoId, puestoDe, suerteDe]);
-
-  /** Deja lo que estuviera haciendo y suelta a su pareja. */
-  const soltar = useCallback(
-    (v: Vivo, ahora: number) => {
-      if (v.pareja) {
-        const otra = mundo.get(v.pareja);
-        if (otra && otra.pareja === v.uid) {
-          otra.pareja = null;
-          // Dormida, se despereza; si no, se queda donde esté.
-          const dormida = otra.durmiendo && ahora >= otra.echadaDesde;
-          otra.finAccion = Math.min(otra.finAccion, dormida ? ahora + ECHARSE_MS : ahora);
-          otra.finPausa = Math.max(ahora, otra.finAccion) + 300;
-          if (!dormida) {
-            otra.durmiendo = false;
-            plantar(otra, ahora);
-          }
-        }
-      }
-      v.pareja = null;
-    },
-    [mundo]
-  );
-
-  /** Qué hace ahora una que acaba de quedarse libre. */
-  const decidir = useCallback(
-    (v: Vivo, ahora: number, dormidas: number, total: number, ocupados: Punto[]) => {
-      soltar(v, ahora);
-      v.durmiendo = false;
-
-      const accion = elegirPorPeso(
-        pesosDe({
-          humor: v.humor,
-          especie: v.especie,
-          hechura: v.hechura,
-          estado: v.estado,
-          puedeDormir: cabeOtraDormida(dormidas, total),
-          destacada: destacados.has(v.uid),
-        }),
-        v.dado()
-      );
-      v.que = accion;
-      v.burbuja = burbujaDe(v.humor, accion, v.dado, v.hechura);
-      v.burbujaHasta = ahora + DURA_BURBUJA;
-
-      if (accion === 'deambular' || accion === 'correr') {
-        const corriendo = accion === 'correr';
-        const destino = destinoLibre(
-          posicionDe(v, ahora),
-          ESTILO[v.especie],
-          suelo,
-          ocupados,
-          v.dado,
-          SEPARACION
-        );
-        const ms = irA(
-          v,
-          destino,
-          velocidadDe(v.especie, v.hechura) * (corriendo ? CORRIENDO : 1),
-          ahora
-        );
-        // Una gordita, después de la carrera, se sienta a resoplar; y si el
-        // paseo ha sido largo, la gordita y la enclenque se paran a coger
-        // aire. Va dentro de la misma acción: mientras dura sigue siendo
-        // "correr" o "deambular", pero ya ha llegado, así que se la pinta
-        // parada.
-        const jadeo = corriendo
-          ? jadeaTrasCorrer(v.hechura)
-          : descansoTrasAndar(v.hechura, ms);
-        v.finAccion = ahora + ms + jadeo;
-        if (jadeo > 0) {
-          v.burbuja = '💨';
-          v.burbujaHasta = v.finAccion;
-        }
-      } else if (accion === 'siesta') {
-        plantar(v, ahora);
-        v.echadaDesde = ahora;
-        v.finAccion = ahora + entre(v.dado, SIESTA_MS.min, SIESTA_MS.max);
-        v.durmiendo = true;
-      } else if (accion === 'saltar') {
-        plantar(v, ahora);
-        v.finAccion = ahora + brincar(v);
-      } else {
-        // Quieta, olisquear, jugar, rascarse, celebrar: se queda y lo hace.
-        // Estar quieta dura más: es el rato de pie sin hacer nada.
-        plantar(v, ahora);
-        const [desde, hasta] = accion === 'quieta' ? QUIETA_MS : [1200, 3200];
-        v.finAccion = ahora + entre(v.dado, desde, hasta);
-
-        // Y si está en los huesos y con el estómago vacío, le suenan.
-        if (
-          accion === 'quieta' &&
-          leRugenLasTripas(v.hechura, v.estado.hambre, v.dado)
-        ) {
-          temblar(v);
-          v.burbuja = 'grrr';
-          v.burbujaHasta = ahora + 1600;
-        }
-      }
-
-      v.finPausa = v.finAccion + pausaDe(v);
-    },
-    [soltar, suelo, destacados]
-  );
-
-  /** Las pone a hacer algo juntas. */
-  const juntar = useCallback(
-    (una: Vivo, otra: Vivo, que: Interaccion, ahora: number) => {
-      // Quién dormía hay que mirarlo antes de tocar nada: lo primero que hace
-      // esto es despertarlas a las dos.
-      const dormiaUna = una.durmiendo;
-
-      if (que === 'seguir') {
-        // Seguir es cosa de una sola: la de delante ni se entera y sigue a lo
-        // suyo. Si se la atara también, se quedaría plantada esperando, que es
-        // lo contrario de lo que se quiere ver.
-        una.pareja = otra.uid;
-        una.que = 'seguir';
-        una.durmiendo = false;
-        una.burbuja = null;
-        una.reapunta = 0;
-        una.finAccion = ahora + entre(una.dado, 4500, 8000);
-        una.finPausa = una.finAccion + pausaDe(una);
-        return;
-      }
-
-      una.pareja = otra.uid;
-      otra.pareja = una.uid;
-      una.que = que;
-      una.durmiendo = false;
-      otra.durmiendo = false;
-      una.burbuja = burbujaDe(una.humor, que, una.dado);
-      otra.burbuja = una.burbuja;
-      una.burbujaHasta = ahora + DURA_BURBUJA;
-      otra.burbujaHasta = una.burbujaHasta;
-
-      const aqui = posicionDe(una, ahora);
-      const alli = posicionDe(otra, ahora);
-
-      if (que === 'pillar') {
-        otra.que = 'huir';
-        una.reapunta = 0;
-        otra.reapunta = 0;
-        const dura = entre(una.dado, 5000, 8000);
-        una.finAccion = ahora + dura;
-        otra.finAccion = ahora + dura;
-        // A mitad se cambian los papeles: la que huía pasa a perseguir, que
-        // es lo que convierte una persecución en un pilla-pilla.
-        una.cambioRoles = ahora + dura / 2;
-        otra.cambioRoles = Infinity;
-      } else if (que === 'enfadarse') {
-        otra.que = 'enfadarse';
-        plantar(una, ahora);
-        plantar(otra, ahora);
-        // Se miran mientras bufan, y al acabar cada una por su lado.
-        una.mira = aqui.x < alli.x ? 'der' : 'izq';
-        otra.mira = aqui.x < alli.x ? 'izq' : 'der';
-        una.finAccion = ahora + 1500;
-        otra.finAccion = ahora + 1500;
-      } else if (que === 'dormirJunto') {
-        // La dormida no se mueve: la otra se le echa al lado.
-        const durmiente = dormiaUna ? una : otra;
-        const visita = durmiente === una ? otra : una;
-        const sitio = dentroDelSuelo(
-          {
-            x: posicionDe(durmiente, ahora).x + (visita.dado() > 0.5 ? 30 : -30),
-            y: posicionDe(durmiente, ahora).y + 4,
-          },
-          suelo
-        );
-        plantar(durmiente, ahora);
-        const ms = irA(visita, sitio, velocidadDe(visita.especie, visita.hechura), ahora);
-        const dura = entre(una.dado, SIESTA_MS.min, SIESTA_MS.max);
-        durmiente.que = 'dormirJunto';
-        visita.que = 'dormirJunto';
-        // La que ya dormía sigue durmiendo: sólo se tumba la que llega.
-        visita.echadaDesde = ahora + ms;
-        durmiente.finAccion = ahora + ms + dura;
-        visita.finAccion = ahora + ms + dura;
-        durmiente.durmiendo = true;
-        visita.durmiendo = true;
-      } else {
-        // Saludar y jugar juntas: las dos se acercan de verdad y se encaran.
-        otra.que = que;
-        const medio = dentroDelSuelo(
-          { x: (aqui.x + alli.x) / 2, y: (aqui.y + alli.y) / 2 },
-          suelo
-        );
-        // Cada una por su lado: si se cruzaran, irían andando de espaldas.
-        const lado = aqui.x <= alli.x ? 22 : -22;
-        const msUna = irA(una, { x: medio.x - lado, y: medio.y }, velocidadDe(una.especie, una.hechura), ahora);
-        const msOtra = irA(otra, { x: medio.x + lado, y: medio.y }, velocidadDe(otra.especie, otra.hechura), ahora);
-        const dura = que === 'jugarJuntas' ? 3200 : 2400;
-        una.finAccion = ahora + Math.max(msUna, msOtra) + dura;
-        otra.finAccion = una.finAccion;
-      }
-
-      una.finPausa = una.finAccion + pausaDe(una);
-      otra.finPausa = otra.finAccion + pausaDe(otra);
-    },
-    [suelo]
-  );
+  }, [bichos, parque, mundo, suelo, medidas.ancho, torneoId, puestoDe, suerteDe, destacados]);
 
   /* ------------------------------------------------------------- el latido */
 
   useEffect(() => {
     if (medidas.ancho === 0) return;
+    let reloj: ReturnType<typeof setTimeout> | undefined;
 
     const latir = () => {
+      clearTimeout(reloj);
       const ahora = Date.now();
-      const todas = [...mundo.values()];
-      if (todas.length === 0) return;
-
-      const donde = new Map(todas.map((v) => [v.uid, posicionDe(v, ahora)]));
-
-      // Se le ha acabado la persecución a media carrera: ahí se queda. Si no,
-      // seguiría resbalando hasta el final del tramo sin mover las patas.
-      for (const v of todas) {
-        if (ahora >= v.finAccion && ahora < v.t1) plantar(v, ahora);
-      }
-
-      // Perseguir y seguir hay que reapuntarlo: el objetivo se mueve.
-      for (const v of todas) {
-        if (!v.pareja || ahora >= v.finAccion || ahora < v.reapunta) continue;
-        const otra = mundo.get(v.pareja);
-        if (!otra) continue;
-        const yo = donde.get(v.uid)!;
-        const suya = donde.get(otra.uid)!;
-
-        if (v.que === 'pillar' && ahora >= v.cambioRoles) {
-          v.que = 'huir';
-          otra.que = 'pillar';
-          v.cambioRoles = Infinity;
-          otra.cambioRoles = Infinity;
-          v.reapunta = 0;
-          otra.reapunta = 0;
-        }
-
-        if (v.que === 'pillar') {
-          irA(v, suya, velocidadDe(v.especie, v.hechura) * CORRIENDO, ahora);
-          v.reapunta = ahora + 420;
-        } else if (v.que === 'huir') {
-          // Con la perseguidora encima no hay vector del que huir, así que
-          // sale por donde sea; si no, se quedaría clavada esperando a que la
-          // pillen.
-          const dx = yo.x - suya.x;
-          const dy = yo.y - suya.y;
-          const largo = Math.hypot(dx, dy);
-          const angulo = largo < 4 ? v.dado() * Math.PI * 2 : Math.atan2(dy, dx);
-          irA(
-            v,
-            dentroDelSuelo(
-              {
-                x: yo.x + Math.cos(angulo) * 120,
-                y: yo.y + Math.sin(angulo) * 60,
-              },
-              suelo
-            ),
-            velocidadDe(v.especie, v.hechura) * CORRIENDO,
-            ahora
-          );
-          v.reapunta = ahora + 420;
-        } else if (v.que === 'seguir' && distancia(yo, suya) > 38) {
-          irA(
-            v,
-            dentroDelSuelo({ x: suya.x - 32, y: suya.y + 5 }, suelo),
-            velocidadDe(v.especie, v.hechura),
-            ahora
-          );
-          v.reapunta = ahora + 620;
-        }
-      }
-
-      // Quien ha terminado, decide otra cosa.
-      for (const v of todas) {
-        if (v.que === 'cuidada' || ahora < v.finPausa) continue;
-        const ocupados = todas
-          .filter((otra) => otra.uid !== v.uid)
-          .map((otra) => donde.get(otra.uid)!);
-        decidir(v, ahora, todas.filter((o) => o.durmiendo).length, todas.length, ocupados);
-        donde.set(v.uid, posicionDe(v, ahora));
-      }
-
-      // Y las que están libres y cerca, se encuentran.
-      const libres: Candidata[] = todas
-        .filter((v) => v.pareja === null && v.que !== 'saludada' && v.que !== 'cuidada')
-        .map((v) => ({
-          uid: v.uid,
-          punto: donde.get(v.uid)!,
-          humor: v.humor,
-          durmiendo: v.durmiendo,
-          // Ocupada si está metida en algo que no sea pasear o estar quieta.
-          ocupada:
-            ahora < v.finAccion &&
-            v.que !== 'deambular' &&
-            v.que !== 'quieta' &&
-            // Desperezándose tampoco: si se le echara otra al lado, volvería a
-            // caer dormida de golpe.
-            (v.que !== 'siesta' || v.finAccion - ahora < ECHARSE_MS),
-          especie: v.especie,
-        }));
-
-      const dormidas = todas.filter((v) => v.durmiendo).length;
-      for (const pareja of emparejar(libres, dadoDelParque)) {
-        const una = mundo.get(pareja.una);
-        const otra = mundo.get(pareja.otra);
-        if (!una || !otra) continue;
-        if (pareja.que === 'dormirJunto' && !cabeOtraDormida(dormidas, todas.length)) {
-          continue;
-        }
-        juntar(una, otra, pareja.que, ahora);
-      }
+      const falta = latirElMundo(parque, ahora);
+      reloj = setTimeout(latir, falta);
 
       /*
-        Lo único que se repinta: poses, bocadillos y quién va delante de quién.
-        Se ordena por Y para que las de abajo tapen a las del fondo. Si nada de
+        Lo único que se repinta: poses, iconos y quién va delante de quién. Se
+        ordena por Y para que las de abajo tapen a las del fondo. Si nada de
         esto ha cambiado respecto al latido anterior, React no se entera de que
         ha pasado nada, que es lo normal la mayoría de los latidos.
       */
-      const nuevoOrden = [...todas]
-        .sort((a, b) => posicionDe(a, ahora).y - posicionDe(b, ahora).y)
+      const todas = [...mundo.values()];
+      const nuevoOrden = todas
+        .map((v) => ({ uid: v.uid, y: posicionDe(v, ahora).y }))
+        .sort((a, b) => a.y - b.y)
         .map((v) => v.uid);
-      const nuevasPintas: Pinta[] = todas.map((v) => ({
-        uid: v.uid,
-        pose: poseDe(v, ahora),
-        burbuja: ahora < v.burbujaHasta ? v.burbuja : null,
-      }));
+      const nuevasPintas: Pinta[] = todas.map((v) => {
+        const pose = poseDe(v, ahora);
+        const icono = ahora < v.iconoHasta ? v.icono : null;
+        return { uid: v.uid, pose, espejo: espejoDe(v, pose), icono, iconoDesde: icono ? v.iconoHasta : 0 };
+      });
       const firma = `${nuevoOrden.join(',')}|${nuevasPintas
-        .map((p) => `${p.uid}:${p.pose}:${p.burbuja ?? ''}`)
+        .map((p) => `${p.uid}:${p.pose}:${p.espejo ? 1 : 0}:${p.icono ?? ''}:${p.iconoDesde}`)
         .join(',')}`;
 
       if (firma !== firmaRef.current) {
@@ -1058,6 +575,7 @@ export function PantallaParque({
         setPintas(nuevasPintas);
         setOrden(nuevoOrden);
       }
+      setVolando(parque.volador?.tipo ?? null);
     };
 
     /*
@@ -1067,9 +585,11 @@ export function PantallaParque({
     */
     latirRef.current = latir;
     latir();
-    const reloj = setInterval(latir, TIC_MS);
-    return () => clearInterval(reloj);
-  }, [medidas.ancho, mundo, decidir, juntar, suelo, dadoDelParque]);
+    return () => {
+      clearTimeout(reloj);
+      latirRef.current = () => {};
+    };
+  }, [medidas.ancho, parque, mundo]);
 
   /**
    * Ponerse a cuidarla: se para donde está y se gira hacia ti.
@@ -1083,45 +603,24 @@ export function PantallaParque({
     const v = mundo.get(suUid);
     if (!v) return;
     const ahora = Date.now();
-    soltar(v, ahora);
-    plantar(v, ahora);
-    v.que = 'cuidada';
-    v.poseFija = 'surprised';
-    v.poseFijaHasta = ahora + 800;
-    v.burbuja = null;
-    v.finAccion = Infinity;
-    v.finPausa = Infinity;
+    ponerACuidar(parque, v, ahora);
     // Sólo a una a la vez: si ya cuidabas a otra, se la suelta.
     setCuidandoA((antes) => {
       const otra = antes && antes !== suUid ? mundo.get(antes) : null;
-      if (otra) {
-        plantar(otra, ahora);
-        otra.que = 'quieta';
-        otra.poseFija = null;
-        otra.finAccion = ahora + 500;
-        otra.finPausa = ahora + 700;
-      }
+      if (otra) dejarDeCuidar(parque, otra, ahora);
       return suUid;
     });
     setManchasVivas(null);
     latirRef.current();
-  }, [mundo, soltar]);
+  }, [mundo, parque]);
 
   const dejarDeCuidarla = useCallback(() => {
     const v = cuidandoA ? mundo.get(cuidandoA) : null;
-    if (v) {
-      const ahora = Date.now();
-      plantar(v, ahora);
-      v.que = 'quieta';
-      v.poseFija = null;
-      v.poseFijaHasta = 0;
-      v.finAccion = ahora + 500;
-      v.finPausa = ahora + 700;
-    }
+    if (v) dejarDeCuidar(parque, v, Date.now());
     setManchasVivas(null);
     setCuidandoA(null);
     latirRef.current();
-  }, [cuidandoA, mundo]);
+  }, [cuidandoA, mundo, parque]);
 
   /** Tocarla: la tuya se deja cuidar; las demás se saludan y enseñan su ficha. */
   const tocar = useCallback(
@@ -1133,21 +632,10 @@ export function PantallaParque({
       // La que ya estás cuidando no se saluda: se sigue cuidando.
       if (suUid === cuidandoA) return;
       const v = mundo.get(suUid);
-      if (v) {
-        const ahora = Date.now();
-        soltar(v, ahora);
-        plantar(v, ahora);
-        // `durmiendo` se deja puesto hasta que acabe el saludo: es lo que hace
-        // que una dormida ponga cara de recién despertada y no de fiesta.
-        v.que = 'saludada';
-        v.burbuja = v.durmiendo ? '💤' : '❤️';
-        v.burbujaHasta = ahora + DURA_BURBUJA;
-        v.finAccion = ahora + (v.durmiendo ? ECHARSE_MS : 1600);
-        v.finPausa = v.finAccion + 200;
-      }
+      if (v) saludarla(parque, v, Date.now());
       setMirando(suUid);
     },
-    [mundo, soltar, uid, cuidandoA, ponerseACuidarla]
+    [mundo, parque, uid, cuidandoA, ponerseACuidarla]
   );
 
   /*
@@ -1196,7 +684,7 @@ export function PantallaParque({
         latirRef.current();
       },
       mover: (destino, puntosPorSegundo) =>
-        irA(v, dentroDelSuelo(destino, alDia.current.suelo), puntosPorSegundo, Date.now()),
+        irA(parque, v, dentroDelSuelo(destino, alDia.current.suelo), puntosPorSegundo, Date.now()),
       sacudir: () => sacudirse(v),
       manchas: setManchasVivas,
       terminar: (accion, detalle) => {
@@ -1253,6 +741,7 @@ export function PantallaParque({
       >
         <View style={[estilos.cielo, noche && estilos.cieloNoche]} />
         <View style={estilos.hierba} />
+        {medidas.ancho > 0 && <FondoParque entorno={entorno} noche={noche} />}
 
         {medidas.ancho > 0 && orden.length === 0 && (
           <View style={estilos.vacio}>
@@ -1269,7 +758,9 @@ export function PantallaParque({
               key={suUid}
               vivo={vivo}
               pose={pinta.pose}
-              burbuja={pinta.burbuja}
+              espejo={pinta.espejo}
+              icono={pinta.icono}
+              iconoDesde={pinta.iconoDesde}
               duenyo={nombreDe(suUid)}
               esMia={suUid === uid}
               lleveCorona={suUid === lider}
@@ -1280,6 +771,11 @@ export function PantallaParque({
             />
           );
         })}
+
+        {medidas.ancho > 0 && <HojasSueltas entorno={entorno} />}
+        {volando && (
+          <VistaVolador tipo={volando} noche={noche} x={vuelo.x} y={vuelo.y} suelo={suelo} />
+        )}
 
         {mando && (
           <Cuidados mando={mando} medidas={medidas} cerrar={dejarDeCuidarla} />
@@ -1510,18 +1006,6 @@ const estilos = StyleSheet.create({
     color: '#9FB07A',
     backgroundColor: 'rgba(22,30,14,0.88)',
   },
-  burbuja: {
-    position: 'absolute',
-    // Pegado al cuerpo, no al cartel del nombre: ahí se pisaban.
-    top: 16,
-    right: -6,
-    backgroundColor: 'rgba(10,13,18,0.82)',
-    borderRadius: radio.pastilla,
-    paddingHorizontal: 4,
-    paddingVertical: 1,
-  },
-  burbujaTexto: { fontSize: 13 },
-
   pie: { paddingHorizontal: espaciado.md },
   atajo: {
     paddingHorizontal: espaciado.sm,

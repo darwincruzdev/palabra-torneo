@@ -302,6 +302,15 @@ def draw_fx(cv, fx, A):
         ax, ay = A['m']
         glyph(cv, ["B", "B"] if fx[1] == 0 else ["B", "B", "B"], ax + 2.5, ay + 5, valign='t',
               outline=TEAR_OUT)
+    elif kind == 'voz':  # las ondas de la voz, a los dos lados de la cabeza
+        for lado in (-1, 1):
+            for k in range(fx[1] + 1):
+                x0, alto = 57 + 2 * k, 2 + k
+                for dy in range(-alto, alto + 1):
+                    x, y = x0 - (abs(dy) == alto), 27 + dy
+                    x = x if lado == 1 else 63 - x
+                    if not cv[y, x, 3]:
+                        cv[y, x] = PUFF_OUT
     elif kind == 'speed':
         ph = fx[1]
         for i, y in enumerate((30, 38, 46)):
@@ -684,6 +693,39 @@ def correr_espalda(L):
         part(L.cv, L.Q, ell(x + v, y, 3.6, 3.3), CREAM, shade=CREAM_SH, sh=(0.6, 0.9))
     posturas.cuadrupedo_espalda(L, pelo=CREAM, sombra=CREAM_SH, patas=(DARK, DARK_FAR), planta=DARK_HI, cola=cola,
                                 ancho=17, r=4.6, salto=1.6, paso=4.2)
+
+
+def paletilla(L, cuerpo, cx, cy, rx, ry):
+    L.dentro(L.Q, cuerpo, ell(cx + rx * 0.62, cy, 6, ry + 2), DARK)
+
+
+def cola_quieta(L, x, y, v):
+    L.pieza(L.Q, ell(x + 1, y - 1.5, 3, 3), CREAM, shade=CREAM_SH)
+
+
+def cola_quieta4(L, x, y):
+    L.pieza(L.Q, ell(x + 0.5, y - 1, 3, 3), CREAM, shade=CREAM_SH)
+
+
+def aspecto():
+    """Los colores del cuerpo, leídos al pintar (ver `preparar_zonas`)."""
+    return dict(pelo=CREAM, sombra=CREAM_SH, lejos=DARK_FAR, patas=(DARK, DARK_FAR))
+
+
+def sentarse(L):
+    posturas.sentado(L, cola=cola_quieta, **{**aspecto(), 'rx': 12.5, 'r': 4.2, 'cabeza': (4, 2.5)})
+
+
+def olfatear(L):
+    posturas.olfateo(L, cola=cola_quieta4, **{**aspecto(), 'ry': 10, 'r': 4.1, 'encima': paletilla})
+
+
+def desperezarse(L):
+    posturas.estiron(L, cola=cola_quieta4, **{**aspecto(), 'ry': 10, 'r': 4.1, 'encima': paletilla})
+
+
+def acicalarse(L):
+    posturas.aseo(L, 'cara', ancho=13.5, r=4.2, **aspecto())
 
 
 def cadaver(L):

@@ -184,6 +184,47 @@ def correr_espalda(L):
                                 cola=cola, antes=al_viento)
 
 
+def rabo(L, x, y, a):
+    f = union(gota(x + 2, y, x - 4, y - 5, 3.4, 3.0), gota(x - 4, y - 5, x - 5, y - 12, 3.0, 1.8))
+    m = L.pieza(L.Q, girar(f, a, (x + 2, y)), PELO, shade=PELO_SH)
+    L.dentro(L.Q, m, girar(ell(x - 5, y - 12, 5, 5), a, (x + 2, y)), CREMA)
+
+
+def cola_quieta(L, x, y, v):
+    rabo(L, x + 1, y - 1, -14 + 16 * v)
+
+
+def cola_quieta4(L, x, y):
+    rabo(L, x, y, 18 * posturas.onda(L, 2))
+
+
+def cola_frente(L, x, y, v):
+    f = union(gota(x, y - 2, x + 7, y - 7, 3.6, 3.0), gota(x + 7, y - 7, x + 9, y - 14, 3.0, 1.9))
+    m = L.pieza(L.Q, girar(f, 8 * v, (x, y)), PELO, shade=PELO_SH)
+    L.dentro(L.Q, m, girar(ell(x + 9, y - 14, 5, 5), 8 * v, (x, y)), CREMA)
+
+
+def aspecto():
+    """Los colores del cuerpo, leídos al pintar (ver `preparar_zonas`)."""
+    return dict(pelo=PELO, sombra=PELO_SH, brillo=PELO_HI, lejos=PELO_FAR, mano=CREMA, mano_lejos=CREMA_SH, barriga=CREMA)
+
+
+def sentarse(L):
+    posturas.sentado(L, cola=cola_quieta, **aspecto())
+
+
+def olfatear(L):
+    posturas.olfateo(L, cola=cola_quieta4, **aspecto())
+
+
+def desperezarse(L):
+    posturas.estiron(L, cola=cola_quieta4, **aspecto())
+
+
+def acicalarse(L):
+    posturas.aseo(L, 'oreja', cola=None, **aspecto())
+
+
 def cadaver(L):
     """Haciéndose el muerto, pero de verdad."""
     def cola(L, x, y):

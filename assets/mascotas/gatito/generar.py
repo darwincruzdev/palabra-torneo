@@ -323,6 +323,48 @@ def correr_espalda(L):
     posturas.cuadrupedo_espalda(L, pelo=FUR, sombra=FUR_SH, brillo=FUR_HI, lejos=FUR_FAR, planta=EAR_IN, cola=cola, encima=lomo)
 
 
+def cola_quieta(L, x, y, v):
+    tail(L.cv, L.Q, [(x + 4, y), (x - 3, y + 0.5), (x - 8, y - 4), (x - 8 - 2.5 * v, y - 11)],
+         stripes=((x - 5, y - 1.5, 40), (x - 8, y - 7, 90)))
+
+
+def cola_quieta4(L, x, y):
+    v = 2 * posturas.onda(L)
+    tail(L.cv, L.Q, [(x + 2, y), (x - 3, y - 5), (x - 4 + v * 0.5, y - 12), (x - 1 + v, y - 18)],
+         stripes=((x - 3, y - 6, 80), (x - 3.5 + v * 0.5, y - 12, 90)))
+
+
+def lomo_rayado(L, m, cx, cy, rx, ry):
+    for d in (-9, -4, 1):
+        L.dentro(L.Q, m, ell(cx + d, cy - ry + 1.5, 1.1, 3.4, 12), STRIPE)
+
+
+def cola_frente(L, x, y, v):
+    tail(L.cv, L.Q, [(x - 2, y), (x + 7, y - 1), (x + 10, y - 7), (x + 8 + 2 * v, y - 13)],
+         stripes=((x + 8, y - 3, 40), (x + 9.5, y - 8, 90)))
+
+
+def aspecto():
+    """Los colores del cuerpo, leídos al pintar (ver `preparar_zonas`)."""
+    return dict(pelo=FUR, sombra=FUR_SH, brillo=FUR_HI, lejos=FUR_FAR, barriga=CREAM)
+
+
+def sentarse(L):
+    posturas.sentado(L, cola=cola_quieta, **aspecto())
+
+
+def olfatear(L):
+    posturas.olfateo(L, cola=cola_quieta4, **{**aspecto(), 'encima': lomo_rayado})
+
+
+def desperezarse(L):
+    posturas.estiron(L, cola=cola_quieta4, **{**aspecto(), 'encima': lomo_rayado})
+
+
+def acicalarse(L):
+    posturas.aseo(L, 'lamer', cola=cola_frente, **aspecto())
+
+
 def cadaver(L):
     """Se le acabó la séptima. La cola, tirada."""
     def cola(L, x, y):

@@ -58,6 +58,20 @@ const LOMO: Partial<Record<IdAccesorio, [number, number]>> = {
   aura_dorada: [24, -4],
 };
 const LOMO_DE_SERIE: [number, number] = [26, -6];
+/**
+ * Olfateando o desperezándose también está a cuatro patas, pero con la cabeza
+ * gacha: el lomo queda bastante más arriba que la barbilla.
+ */
+const GACHA: Partial<Record<EstadoSprite, number>> = { sniff: -34, stretch: -26 };
+/** Los que olfatean de pie, inclinándose: no tienen lomo donde apoyar nada. */
+const A_DOS_PATAS: readonly Especie[] = ['pinguino', 'ninfa'];
+/**
+ * Donde la barbilla queda más baja que de pie, la capa y lo del cuello se
+ * apoyan en el suelo en vez de atravesarlo.
+ */
+const ENCOGIDAS: readonly EstadoSprite[] = ['sit', 'groom', 'sniff'];
+export const SUELO_HOJA = 124;
+
 /** Lo que, además, ondea hacia atrás: su dibujo se tumba un cuarto de vuelta. */
 const ONDEA: readonly IdAccesorio[] = ['capa_roja'];
 
@@ -112,12 +126,15 @@ export function colocar(
   const ax = (espejo ? dibujo.tam[0] - dibujo.ancla[0] : dibujo.ancla[0]) * PIXEL * ex;
   const ay = dibujo.ancla[1] * PIXEL * ey;
 
-  const alLomo = ranura === 'espalda' && (estado === 'run_right' || estado === 'run_left');
+  const gacha = deLado && !A_DOS_PATAS.includes(especie) ? GACHA[estado] : undefined;
+  const alLomo =
+    ranura === 'espalda' &&
+    (estado === 'run_right' || estado === 'run_left' || gacha !== undefined);
   const haciaDelante = hoja.vista === 'izq' ? -1 : 1;
   const giro = alLomo && ONDEA.includes(id) ? (haciaDelante === 1 ? 90 : -90) : 0;
   const [atras, abajo] = alLomo ? (LOMO[id] ?? LOMO_DE_SERIE) : [0, 0];
   const lomoX = -haciaDelante * atras * medidas.cabeza;
-  const lomoY = abajo * medidas.cabeza;
+  const lomoY = (abajo + (alLomo ? (gacha ?? 0) : 0)) * medidas.cabeza;
   // Al girar sobre su centro, el ancla cambia de sitio: se mide desde ahí.
   const [cx, cy] = [ax - ancho / 2, ay - alto / 2];
   const [gx, gy] = giro === 0 ? [cx, cy] : giro === 90 ? [-cy, cx] : [cy, -cx];
@@ -142,6 +159,13 @@ export function colocar(
     y.push(punto ? punto[1] - anclaY : NaN);
   }
   if (!visible.some(Boolean)) return null;
+  const cuelga =
+    ranura === 'cuello'
+      ? ENCOGIDAS.includes(estado) || estado === 'stretch'
+      : id === 'capa_roja' && !alLomo && ENCOGIDAS.includes(estado);
+  if (cuelga) {
+    for (let i = 0; i < FOTOGRAMAS; i += 1) y[i] = Math.min(y[i], SUELO_HOJA - alto);
+  }
   // Donde no se ve, quieta donde estaba: así no cruza la pantalla escondida.
   const primero = visible.indexOf(true);
   for (let i = 0; i < FOTOGRAMAS; i += 1) {

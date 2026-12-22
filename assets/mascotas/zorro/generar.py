@@ -191,6 +191,48 @@ def correr_espalda(L):
                                 cola=cola)
 
 
+def cola_quieta(L, x, y, v):
+    """La cola, que le da la vuelta a los pies."""
+    f = suave((x + 8, y - 6), (x - 1, y - 9), (x - 7, y - 14 - v), (x - 12, y - 11 - v), (x - 12, y - 2), (x - 7, y + 3), (x + 4, y + 3.5))
+    m = L.pieza(L.Q, f, PELO, shade=PELO_SH, sh=(0.6, 2.2))
+    L.dentro(L.Q, m, pol((x - 24, y - 26), (x, y - 26), (x - 5, y - 10), (x - 7, y - 11), (x - 9, y - 6), (x - 11, y - 7), (x - 24, y - 2)), CREMA)
+
+
+def cola_quieta4(L, x, y):
+    v = 1.6 * posturas.onda(L)
+    f = suave((x + 5, y - 3), (x - 2, y - 5), (x - 8, y - 5 + v), (x - 14, y - 1 + v), (x - 15, y + 4 + v), (x - 9, y + 6 + v),
+              (x - 2, y + 5), (x + 4, y + 4))
+    m = L.pieza(L.Q, f, PELO, shade=PELO_SH, sh=(0.6, 2.2))
+    L.dentro(L.Q, m, pol((x - 24, y - 12), (x - 8, y - 12), (x - 10, y - 2), (x - 8, y), (x - 10.5, y + 2), (x - 9, y + 12), (x - 24, y + 12)), CREMA)
+
+
+def cola_frente(L, x, y, v):
+    f = suave((x - 6, y + 3), (x - 2, y - 7), (x + 6, y - 13), (x + 9, y - 22 - v), (x + 14, y - 22 - v), (x + 15, y - 10), (x + 11, y), (x + 3, y + 4.5))
+    m = L.pieza(L.Q, f, PELO, shade=PELO_SH, sh=(1.0, 2.2))
+    L.dentro(L.Q, m, pol((x, y - 30), (x + 24, y - 30), (x + 24, y - 13), (x + 13, y - 14), (x + 11, y - 11), (x + 9, y - 15), (x + 6, y - 13)), CREMA)
+
+
+def aspecto():
+    """Los colores del cuerpo, leídos al pintar (ver `preparar_zonas`)."""
+    return dict(pelo=PELO, sombra=PELO_SH, brillo=PELO_HI, lejos=PELO_FAR, mano=CALCETIN, mano_lejos=CALCETIN, barriga=CREMA)
+
+
+def sentarse(L):
+    posturas.sentado(L, cola=cola_quieta, **aspecto())
+
+
+def olfatear(L):
+    posturas.olfateo(L, cola=cola_quieta4, **{**aspecto(), 'ry': 8, 'cx': 22})
+
+
+def desperezarse(L):
+    posturas.estiron(L, cola=cola_quieta4, **{**aspecto(), 'ry': 8, 'cx': 24})
+
+
+def acicalarse(L):
+    posturas.aseo(L, 'lamer', cola=cola_frente, **aspecto())
+
+
 def cadaver(L):
     """Ni con toda su astucia. La cola, extendida por el suelo."""
     def cola(L, x, y):

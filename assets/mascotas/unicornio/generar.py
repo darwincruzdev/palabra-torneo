@@ -248,6 +248,62 @@ def correr_espalda(L):
     posturas.cuadrupedo_espalda(L, pelo=PELO, sombra=PELO_SH, lejos=PELO_FAR, mano=DEDO, cola=rabo, salto=4)
 
 
+def cola_quieta(L, x, y, v):
+    f = suave((x + 6, y - 6), (x - 1, y - 9), (x - 6, y - 5), (x - 9 - v, y - 1), (x - 8 - v, y + 3.4), (x, y + 3.4), (x + 6, y + 2))
+    m = L.pieza(L.Q, f, ROSA)
+    arcoiris(L, L.Q, m, lambda qx, qy: (qy - y + 8) / 12)
+
+
+def cola_quieta4(L, x, y):
+    v = 1.5 * posturas.onda(L)
+    f = suave((x + 4, y - 3), (x - 2, y - 4), (x - 6, y), (x - 7 + v, y + 7), (x - 9 + v, y + 13), (x - 3 + v, y + 13.5), (x, y + 7), (x + 4, y + 3))
+    m = L.pieza(L.Q, f, ROSA)
+    arcoiris(L, L.Q, m, lambda qx, qy: (qy - y + 4) / 17)
+
+
+def con_crin(L):
+    L.meneo = 5 * posturas.onda(L)
+    crin_lado(L)
+
+
+def crin_suelta(L):
+    crin(L, L.Qh, 9 * posturas.onda(L, 3, 1.5))
+
+
+def destellos(L):
+    if L.mover > 0.8:
+        for x, y in ((5, 14 + 4 * (L.i % 3)), (59, 24 - 4 * (L.i % 3))):
+            px, py = g.fwd(L.Mg, (x, y))
+            g.glyph(L.cv, g.SPARK_S, px, py, outline=g.STAR_OUT)
+
+
+def cola_frente(L, x, y, v):
+    qx, qy = L.Q
+    cola(L, (qx, qy))
+
+
+def aspecto():
+    """Los colores del cuerpo, leídos al pintar (ver `preparar_zonas`)."""
+    return dict(pelo=PELO, sombra=PELO_SH, lejos=PELO_FAR, mano=DEDO, mano_lejos=DEDO)
+
+
+def sentarse(L):
+    posturas.sentado(L, cola=cola_quieta, **{**aspecto(), 'antes': con_crin, 'cabeza': (5, 1.5)})
+
+
+def olfatear(L):
+    posturas.olfateo(L, cola=cola_quieta4, **{**aspecto(), 'antes': con_crin, 'cy': 46.5, 'ry': 8.6, 'r': 3.1})
+
+
+def desperezarse(L):
+    posturas.estiron(L, cola=cola_quieta4, **{**aspecto(), 'antes': con_crin, 'cy': 45.5, 'ry': 8.6, 'r': 3.1})
+
+
+def acicalarse(L):
+    posturas.aseo(L, 'sacudir', cola=cola_frente, antes=crin_suelta, **aspecto())
+    destellos(L)
+
+
 def cadaver(L):
     """Hasta los de cuento se mueren. La crin, desparramada."""
     def rabo(L, x, y):

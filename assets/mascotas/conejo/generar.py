@@ -280,6 +280,35 @@ def correr_espalda(L):
                                 juntas=True, salto=8, r=4.4)
 
 
+def cola_quieta(L, x, y, v):
+    part(L.cv, L.Q, ell(x, y - 2, 4.2, 4.2), TAIL_COL, shade=FUR_HI, sh=(0.6, 0.9))
+
+
+def cola_quieta4(L, x, y):
+    part(L.cv, L.Q, ell(x - 0.5, y, 4.2, 4.2), TAIL_COL, shade=FUR_HI, sh=(0.6, 0.9))
+
+
+def aspecto():
+    """Los colores del cuerpo, leídos al pintar (ver `preparar_zonas`)."""
+    return dict(pelo=FUR, sombra=FUR_SH, brillo=FUR_HI, lejos=FUR_FAR, barriga=BELLY)
+
+
+def sentarse(L):
+    posturas.sentado(L, cola=cola_quieta, **{**aspecto(), 'cabeza': (4, 5)})
+
+
+def olfatear(L):
+    posturas.olfateo(L, cola=cola_quieta4, **{**aspecto(), 'cabeza': (8, 15)})
+
+
+def desperezarse(L):
+    posturas.estiron(L, cola=cola_quieta4, **{**aspecto(), 'cabeza': (9, 7)})
+
+
+def acicalarse(L):
+    posturas.aseo(L, 'cara', **aspecto())
+
+
 def cadaver(L):
     """Patas arriba, con las orejas desmayadas."""
     def cola(L, x, y):

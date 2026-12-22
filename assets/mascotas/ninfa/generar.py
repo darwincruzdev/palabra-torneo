@@ -249,6 +249,48 @@ def correr_espalda(L):
         L.dentro(Q, m, cap(32 + d * 0.4, 53 + y, 32 + d, 65 + y, 0.6), ALA_FAR)
 
 
+def de_lado(L, giro=0.0, baja=0.0, cabeza=(0, 0), rot=0.0, ala=(29, 50)):
+    """Posada y de perfil."""
+    L.de_pie(giro, 1.04, 1 - baja)
+    f = suave((22, 49), (12, 53), (4.5, 57.5), (6, 60), (16, 59.5), (25, 57), veces=1)
+    L.pieza(L.Qc, girar(f, 4 * posturas.onda(L), (22, 54)), ALA_SH)
+    qg = L.Qg
+    L.Qg = L.Q
+    lado_pierna(L, 34, (34, 58.6), True)
+    lado_pierna(L, 28, (28, 58.6), False)
+    L.Qg = qg
+    lado_cuerpo(L)
+    L.perfil(*cabeza, rot)
+    lado_brazo(L, (33, 42.5), ala, False)
+
+
+def sentarse(L):
+    """Posada y ahuecada, con la cresta a medio subir."""
+    b = posturas.RESPIRA[L.i]
+    L.meneo = 16 - 10 * (L.i in (2, 3))
+    de_lado(L, 0, 0.1 - 0.02 * b, (0, 4 - b), 0, (29, 51 + b))
+
+
+def olfatear(L):
+    """Picotea el suelo."""
+    h = (0, 4, 8, 3, 8, 2)[L.i] * (0.4 + 0.6 * L.mover)
+    L.meneo = 30
+    de_lado(L, 12 + h, 0.05, (7 + h * 0.3, 6 + h * 0.7), 5 + h, (24, 48 - h * 0.4))
+
+
+def acicalarse(L):
+    """Se peina el ala por dentro."""
+    s = posturas.onda(L) * L.mover
+    L.de_pie(0, 1.04, 0.97)
+    detras(L)
+    piernas(L)
+    cuerpo(L)
+    ala(L, (19.5, 43), (17, 51), ALA, ALA_SH, ALA_HI)
+    ala(L, (44, 42), (57, 38 + 2 * s), ALA, ALA_SH, ALA_HI)
+    L.meneo = 26
+    L.cara(4, 6 + 1.6 * s, 7 + 1.5 * s)
+
+
 def cadaver(L):
     """Caída del palo, con las alas abiertas y las plumas aún bajando."""
     Q = L.Q
@@ -278,6 +320,8 @@ ZONAS_COLOR = {
     'ojos': ['EYE', 'EYE_HI', 'LID'],
 }
 c.montar(g, globals(), 'ninfa', ZONAS_COLOR, BURBUJA, GLIFOS)
+
+g.ANIMS['stretch'] = [dict(p) for p in posturas.ESTIRON_DE_PIE]  # con las alas en alto
 
 if __name__ == '__main__':
     c.principal(g, globals(), 'ninfa', 'Ninfa', sys.argv[1:])

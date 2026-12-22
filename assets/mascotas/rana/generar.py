@@ -279,6 +279,30 @@ def correr_espalda(L):
                                 ancho=17.5, r=4.8, juntas=True, salto=9)
 
 
+cola_quieta = cola_quieta4 = None
+
+
+def aspecto():
+    """Los colores del cuerpo, leídos al pintar (ver `preparar_zonas`)."""
+    return dict(pelo=SKIN, sombra=SKIN_SH, brillo=SKIN_HI, lejos=SKIN_FAR, barriga=CREAM)
+
+
+def sentarse(L):
+    posturas.sentado(L, cola=cola_quieta, **{**aspecto(), 'rx': 13, 'alto': 12, 'anca': 9.5, 'echado': 24, 'cabeza': (6, 5)})
+
+
+def olfatear(L):
+    posturas.olfateo(L, cola=cola_quieta4, **{**aspecto(), 'cabeza': (9, 13)})
+
+
+def desperezarse(L):
+    posturas.estiron(L, cola=cola_quieta4, **aspecto())
+
+
+def acicalarse(L):
+    posturas.aseo(L, 'cara', ancho=14.5, **aspecto())
+
+
 def cadaver(L):
     """Espatarrada boca arriba, con toda la lengua fuera."""
     Q = L.Q

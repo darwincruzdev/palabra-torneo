@@ -185,6 +185,50 @@ def correr_espalda(L):
                                 encima=concha, ancho=22, alto=13, r=4.2, salto=1, paso=3.8, cabeza=2.5)
 
 
+def cola_quieta(L, x, y, v):
+    L.pieza(L.Q, gota(x + 2, y + 1, x - 4, y + 2, 2.4, 0.9), PIEL)
+
+
+def cola_quieta4(L, x, y):
+    L.pieza(L.Q, gota(x + 2, y + 9, x - 4, y + 11, 2.4, 0.9), PIEL)
+
+
+def concha_lado(L, m, cx, cy, rx, ry):
+    placas(L, L.Q, m, cx, cy - 1, rx, ry)
+    L.dentro(L.Q, m, lambda x, y: y > cy + ry * 0.62, PETO)
+    L.dentro(L.Q, m, lambda x, y: (y > cy + ry * 0.50) & (y <= cy + ry * 0.62), CAPARAZON_SH)
+
+
+def concha_sentada(L, m, cx, cy, rx, ry):
+    placas(L, L.Q, m, cx - 2, cy, rx, ry)
+
+
+def concha_detras(L):
+    m = L.pieza(L.Q, sup(32, 47, 20 * (1 + (L.gordura - 1) * 0.8), 14, 2.2), CAPARAZON, shade=CAPARAZON_SH, hi=CAPARAZON_HI)
+    placas(L, L.Q, m, 32, 44, 20, 13)
+
+
+def aspecto():
+    """Los colores del cuerpo, leídos al pintar (ver `preparar_zonas`)."""
+    return dict(pelo=CAPARAZON, sombra=CAPARAZON_SH, lejos=PIEL_FAR, patas=(PIEL, PIEL_FAR))
+
+
+def sentarse(L):
+    posturas.sentado(L, cola=cola_quieta, **{**aspecto(), 'encima': concha_sentada, 'rx': 13.5, 'anca': 6, 'barriga': PETO})
+
+
+def olfatear(L):
+    posturas.olfateo(L, cola=cola_quieta4, **{**aspecto(), 'encima': concha_lado, 'cy': 46, 'rx': 17, 'ry': 12, 'r': 3.6, 'muslo': False, 'cabeza': (11, 14)})
+
+
+def desperezarse(L):
+    posturas.estiron(L, cola=cola_quieta4, **{**aspecto(), 'encima': concha_lado, 'cy': 45, 'rx': 17, 'ry': 12, 'r': 3.6, 'muslo': False, 'cabeza': (13, 7)})
+
+
+def acicalarse(L):
+    posturas.aseo(L, 'cara', detras=concha_detras, pelo=PIEL_SH, sombra=PIEL_FAR, lejos=PIEL_FAR, barriga=PETO, patas=(PIEL, PIEL_FAR))
+
+
 def cadaver(L):
     """Volcada, que es lo peor que le puede pasar. El caparazón aún se mece."""
     vaiven = (-5, -2, 3, 5, 2, -3)[L.i]

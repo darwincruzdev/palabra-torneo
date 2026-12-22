@@ -182,6 +182,45 @@ def correr_espalda(L):
                                 encima=lomo, r=4.4)
 
 
+def cola_quieta(L, x, y, v):
+    for a, b in ((x - 1, y - 5), (x - 6, y - 3.5)):
+        L.pieza(L.Q, gota(a, b, a - 1, b - 3.4, 2.6, 1.2), PINCHO)
+    L.pieza(L.Q, union(gota(x + 6, y - 1, x - 4, y, 5.4, 3.6), gota(x - 4, y, x - 11, y - 3 - 2 * v, 3.6, 1.3)), PIEL, shade=PIEL_SH)
+
+
+def cola_quieta4(L, x, y):
+    v = 1.6 * posturas.onda(L)
+    for a, b in ((x - 1, y - 4), (x - 6, y - 4 + v * 0.5)):
+        L.pieza(L.Q, gota(a, b, a - 1, b - 3.4, 2.6, 1.2), PINCHO)
+    L.pieza(L.Q, union(gota(x + 6, y + 1, x - 4, y, 5.6, 3.8), gota(x - 4, y, x - 13, y - 3 + v, 3.8, 1.3)), PIEL, shade=PIEL_SH)
+
+
+def cola_frente(L, x, y, v):
+    f = union(gota(x - 3, y, x + 6, y - 1, 5.2, 4.0), gota(x + 6, y - 1, x + 13, y - 8 - 2 * v, 4.0, 1.4))
+    L.pieza(L.Q, f, PIEL, shade=PIEL_SH)
+
+
+def aspecto():
+    """Los colores del cuerpo, leídos al pintar (ver `preparar_zonas`)."""
+    return dict(pelo=PIEL, sombra=PIEL_SH, brillo=PIEL_HI, lejos=PIEL_FAR, barriga=CREMA)
+
+
+def sentarse(L):
+    posturas.sentado(L, cola=cola_quieta, **{**aspecto(), 'antes': pinchos_lado})
+
+
+def olfatear(L):
+    posturas.olfateo(L, cola=cola_quieta4, **{**aspecto(), 'antes': pinchos_lado, 'cx': 22})
+
+
+def desperezarse(L):
+    posturas.estiron(L, cola=cola_quieta4, **{**aspecto(), 'antes': pinchos_lado, 'cx': 23})
+
+
+def acicalarse(L):
+    posturas.aseo(L, 'oreja', cola=None, antes=pinchos_frente, **aspecto())
+
+
 ROCA = C(112, 96, 98)
 ROCA_SH = C(78, 64, 70)
 ROCA_OUT = C(40, 30, 38)

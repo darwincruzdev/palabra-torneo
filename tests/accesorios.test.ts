@@ -13,7 +13,7 @@ import {
   vaEn,
   type IdAccesorio,
 } from '../src/game/accesorios';
-import { DIBUJOS, colocar, colocarTodos } from '../src/components/accesoriosMascota';
+import { DIBUJOS, colocar, colocarTodos, SUELO_HOJA } from '../src/components/accesoriosMascota';
 import {
   adoptar,
   comidoEl,
@@ -117,11 +117,11 @@ describe('los dibujos', () => {
 });
 
 describe('los anclajes medidos', () => {
-  it('hay seis fotogramas de las veintidós poses de todas', () => {
+  it('hay seis fotogramas de las veintisiete poses de todas', () => {
     for (const e of ESPECIES) {
       for (const v of VARIANTES) {
         const poses = MEDIDAS[e][v].poses;
-        assert.equal(Object.keys(poses).length, 22, `${e} ${v}`);
+        assert.equal(Object.keys(poses).length, 27, `${e} ${v}`);
         for (const [pose, hoja] of Object.entries(poses)) assert.equal(hoja.f.length, 6, `${e} ${v} ${pose}`);
       }
     }
@@ -163,6 +163,61 @@ describe('los anclajes medidos', () => {
         assert.ok(p.dead.f.every((f) => f === null), `${e} ${v} dead`);
         assert.deepEqual(p.sleep.f.map((f) => f !== null), [true, true, true, false, false, false], `${e} ${v} sleep`);
         assert.equal(p.wake.f[5] !== null, true, `${e} ${v} wake`);
+      }
+    }
+  });
+});
+
+describe('las poses del parque: sentarse, olfatear, acicalarse, desperezarse y cantar', () => {
+  const NUEVAS = ['sit', 'sniff', 'groom', 'stretch', 'call'] as const;
+
+  it('están ancladas en los seis fotogramas, dentro de la hoja y con la cabeza sobre los ojos', () => {
+    for (const e of ESPECIES) {
+      for (const v of VARIANTES) {
+        for (const pose of NUEVAS) {
+          MEDIDAS[e][v].poses[pose].f.forEach((f, i) => {
+            const donde = `${e} ${v} ${pose} ${i}`;
+            assert.ok(f, `${donde}: sin anclar`);
+            for (const n of f) if (n !== null) assert.ok(n > 0 && n < 128, `${donde}: ${n}`);
+            if (f[3] !== null) assert.ok(f[1] < f[3], `${donde}: la cabeza bajo los ojos`);
+          });
+        }
+      }
+    }
+  });
+
+  it('se sientan, huelen y se estiran de perfil; se acicalan y cantan de frente', () => {
+    for (const e of ESPECIES) {
+      const vista = (pose: EstadoSprite) => MEDIDAS[e].normal.poses[pose].vista;
+      const aDosPatas = e === 'pinguino' || e === 'ninfa';
+      assert.equal(vista('sit'), 'der', e);
+      assert.equal(vista('sniff'), 'der', e);
+      // Los pájaros se estiran de pie, abriendo las alas.
+      assert.equal(vista('stretch'), aDosPatas ? 'frente' : 'der', e);
+      assert.equal(vista('groom'), 'frente', e);
+      assert.equal(vista('call'), 'frente', e);
+    }
+  });
+
+  it('ni la capa ni lo del cuello se hunden en el suelo por agacharse', () => {
+    for (const e of ESPECIES) {
+      for (const v of VARIANTES) {
+        for (const id of IDS) {
+          // Alas y auras flotan: lo que cuelga es la tela.
+          if (id !== 'capa_roja' && ACCESORIOS[id].ranura !== 'cuello') continue;
+          // Al pingüino la capa ya le roza el suelo estando de pie: que no vaya a más.
+          const quieta = colocar(e, v, 'idle', id)!;
+          const tope = Math.max(SUELO_HOJA, ...quieta.y.map((y) => y + quieta.alto)) + 1.5;
+          for (const pose of ['sniff', 'stretch'] as const) {
+            const c = colocar(e, v, pose, id);
+            if (!c) continue;
+            // Girada un cuarto de vuelta, el alto es el ancho.
+            const alto = c.giro === 0 ? c.alto : (c.alto + c.ancho) / 2;
+            c.y.forEach((y, i) => {
+              if (c.visible[i]) assert.ok(y + alto <= tope, `${e} ${v} ${pose} ${id} ${i}: ${y + alto}`);
+            });
+          }
+        }
       }
     }
   });

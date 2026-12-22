@@ -18,6 +18,7 @@ import { IMAGENES_ACCESORIOS } from './imagenesAccesorios';
 import { precargarHojas } from './precargaHojas';
 import { escalon, FOTOGRAMAS } from './escalon';
 import { arrancarReloj, reloj } from './reloj';
+import { DURACION, type Ritmo } from './ritmos';
 
 /**
  * Un bicho animado, de una hoja de seis fotogramas.
@@ -37,34 +38,7 @@ import { arrancarReloj, reloj } from './reloj';
  * medio camino, con dos poses partidas por la mitad en la misma ventana.
  */
 
-export type Ritmo =
-  | 'lento'
-  | 'pausado'
-  | 'normal'
-  | 'andar'
-  | 'andarPesado'
-  | 'correr'
-  | 'correrPesado';
-
-/**
- * Lo que tarda cada ritmo en pasar los seis fotogramas.
- *
- * Puestas en milisegundos y no en fotogramas por segundo porque es lo que
- * pide `timing`, pero la cuenta es `6000 / fps`: andar a ocho, correr a doce
- * y los pesados un punto por debajo, que una gordita no mueve las patas tan
- * deprisa. `normal` es la de estar a lo suyo —respirar, parpadear, poner
- * caras—, `pausado` la misma para las que no están en su peso, que les falta
- * fuelle, y `lento` la de dormir.
- */
-export const DURACION: Record<Ritmo, number> = {
-  lento: 1800,
-  pausado: 1450,
-  normal: 1000,
-  andar: 750,
-  andarPesado: 1000,
-  correr: 500,
-  correrPesado: 640,
-};
+export { DURACION, type Ritmo };
 
 const relojes: Record<Ritmo, Animated.Value> = {
   lento: new Animated.Value(0),
@@ -155,6 +129,8 @@ const CON_PRINCIPIO: Partial<Record<EstadoSprite, 'una' | 'bucle'>> = {
   jump: 'bucle',
   celebrate: 'bucle',
   surprised: 'bucle',
+  stretch: 'una',
+  call: 'bucle',
 };
 
 /** Por dónde va la vuelta, de 0 a 1: del reloj de todos o del suyo. */
@@ -227,21 +203,24 @@ export function SpriteMascota({
   */
   const clave = `${especie}/${variante}/${estado}/${claveDeColores}`;
   const hoja = useHojaPintada(HOJAS[especie][variante][estado], especie, colores);
-  const nueva = { clave, hoja, ritmo, especie, variante, estado };
+  const nueva = { clave, hoja, ritmo, espejo, especie, variante, estado };
   const [vista, setVista] = useState<Capa>(() => nueva);
   const esperando = vista.clave !== clave || !vista.hoja;
   const pendiente: Capa | null = esperando && hoja ? nueva : null;
   const ritmoVisto = esperando && vista.hoja ? vista.ritmo : ritmo;
+  // Lo mismo con el espejo: si se diera la vuelta antes de llegar la hoja, la
+  // pose vieja miraría un instante hacia el otro lado.
+  const espejoVisto = esperando && vista.hoja ? vista.espejo : espejo;
 
-  // Al terminar de cargar coge el ritmo que haya entonces, no el de cuando
-  // se pidió: puede haber cambiado mientras tanto sin cambiar de hoja.
-  const ritmoAhora = useRef(ritmo);
-  ritmoAhora.current = ritmo;
+  // Al terminar de cargar coge el ritmo y el lado que haya entonces, no los de
+  // cuando se pidió: pueden haber cambiado mientras tanto sin cambiar de hoja.
+  const alDia = useRef({ ritmo, espejo });
+  alDia.current = { ritmo, espejo };
 
   // Estable mientras no cambie la hoja pedida: react-native-web vuelve a
   // empezar la descarga cada vez que le cambian el `onLoad`.
   const alCargar = useCallback(
-    () => setVista({ ...nueva, ritmo: ritmoAhora.current }),
+    () => setVista({ ...nueva, ...alDia.current }),
     // `nueva` cambia en cada pintado; lo que cuenta es la hoja pedida.
     [clave, hoja]
   );
@@ -308,7 +287,7 @@ export function SpriteMascota({
         width: lado,
         height: lado,
         opacity: opacidad,
-        transform: [{ scale: escala }, { scaleX: espejo ? -1 : 1 }],
+        transform: [{ scale: escala }, { scaleX: espejoVisto ? -1 : 1 }],
       }}
       pointerEvents="none"
     >
@@ -445,6 +424,7 @@ type Capa = {
   /** Null mientras se pinta con sus colores. */
   hoja: ImageSourcePropType | null;
   ritmo: Ritmo;
+  espejo: boolean;
   especie: Especie;
   variante: Variante;
   estado: EstadoSprite;

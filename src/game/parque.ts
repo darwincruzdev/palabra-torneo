@@ -96,7 +96,14 @@ export type Accion =
   | 'jugar'
   | 'siesta'
   | 'rascarse'
-  | 'celebrar';
+  | 'celebrar'
+  /** Sentarse a ver pasar a las demás. */
+  | 'sentarse'
+  | 'acicalarse'
+  /** Su voz: canta, ladra, ruge. */
+  | 'cantar'
+  /** Lo que sólo hace su especie. Ver `MANIA`. */
+  | 'mania';
 
 export const ACCIONES: readonly Accion[] = [
   'quieta',
@@ -108,6 +115,10 @@ export const ACCIONES: readonly Accion[] = [
   'siesta',
   'rascarse',
   'celebrar',
+  'sentarse',
+  'acicalarse',
+  'cantar',
+  'mania',
 ];
 
 /**
@@ -118,8 +129,8 @@ export const ACCIONES: readonly Accion[] = [
  * pie sin hacer nada. Con bastante más, parecían pasmadas.
  */
 const BASE: Record<Accion, number> = {
-  quieta: 30,
-  deambular: 34,
+  quieta: 40,
+  deambular: 38,
   olisquear: 10,
   saltar: 6,
   correr: 8,
@@ -127,6 +138,10 @@ const BASE: Record<Accion, number> = {
   siesta: 3,
   rascarse: 0,
   celebrar: 0,
+  sentarse: 9,
+  acicalarse: 6,
+  cantar: 2,
+  mania: 12,
 };
 
 /**
@@ -147,6 +162,10 @@ const POR_HUMOR: Record<Humor, Partial<Record<Accion, number>>> = {
     siesta: 0,
     rascarse: 0,
     celebrar: 0,
+    sentarse: 0,
+    acicalarse: 0,
+    cantar: 0,
+    mania: 0,
   },
   // A punto de irse: tirada, y poco más. Se tiene que notar desde lejos.
   agonia: {
@@ -158,16 +177,20 @@ const POR_HUMOR: Record<Humor, Partial<Record<Accion, number>>> = {
     olisquear: 0.2,
     quieta: 3,
     siesta: 3,
+    sentarse: 0.5,
+    acicalarse: 0,
+    cantar: 0,
+    mania: 0,
   },
   // Se mueve poco y se sienta. Correr y saltar, ni de broma.
-  enferma: { correr: 0, saltar: 0, celebrar: 0, deambular: 0.35, quieta: 2.6, siesta: 2.6 },
+  enferma: { correr: 0, saltar: 0, celebrar: 0, deambular: 0.35, quieta: 2.6, siesta: 2.6, sentarse: 2, acicalarse: 0.3, cantar: 0, mania: 0 },
   // Busca comida: husmea mucho más y gasta mucho menos.
-  hambrienta: { olisquear: 2.6, deambular: 0.6, correr: 0.3, jugar: 0.4, quieta: 1.6 },
+  hambrienta: { olisquear: 2.6, deambular: 0.6, correr: 0.3, jugar: 0.4, quieta: 1.6, cantar: 0.3, mania: 0.4 },
   // Se rasca, que es lo único que puede hacer al respecto.
-  sucia: { rascarse: 16, jugar: 0.6 },
-  triste: { siesta: 2.2, jugar: 0.25, correr: 0.5, celebrar: 0, quieta: 1.5 },
+  sucia: { rascarse: 16, acicalarse: 2.5, jugar: 0.6 },
+  triste: { siesta: 2.2, jugar: 0.25, correr: 0.5, celebrar: 0, quieta: 1.5, sentarse: 1.8, cantar: 0, mania: 0.35 },
   // Bien cuidada: más activa, y a veces lo celebra porque sí.
-  radiante: { correr: 1.5, saltar: 1.6, jugar: 1.5, celebrar: 5, siesta: 0.4 },
+  radiante: { correr: 1.5, saltar: 1.6, jugar: 1.5, celebrar: 5, siesta: 0.4, cantar: 2, mania: 1.4 },
   normal: {},
 };
 
@@ -192,8 +215,11 @@ const POR_HECHURA: Record<Hechura, Partial<Record<Accion, number>>> = {
     olisquear: 2.6,
     quieta: 1.5,
     siesta: 2.2,
+    sentarse: 1.8,
+    cantar: 0.3,
+    mania: 0.25,
   },
-  flaca: { correr: 0.5, saltar: 0.6, olisquear: 2, quieta: 1.35, jugar: 0.7, siesta: 1.3 },
+  flaca: { correr: 0.5, saltar: 0.6, olisquear: 2, quieta: 1.35, jugar: 0.7, siesta: 1.3, mania: 0.7 },
   gordita: {
     correr: 0.3,
     saltar: 0.35,
@@ -202,25 +228,107 @@ const POR_HECHURA: Record<Hechura, Partial<Record<Accion, number>>> = {
     jugar: 0.7,
     celebrar: 0.6,
     siesta: 1.8,
+    sentarse: 1.9,
+    mania: 0.7,
   },
   normal: {},
 };
 
 /** Y lo que cambia según qué bicho sea. */
 const POR_ESPECIE: Record<Especie, Partial<Record<Accion, number>>> = {
-  rana: { saltar: 3.2, deambular: 0.7, correr: 0.6 },
-  conejo: { saltar: 2.4, correr: 1.3 },
-  hamster: { correr: 2.4, quieta: 0.6, olisquear: 1.5 },
-  panda: { correr: 0.3, quieta: 1.7, deambular: 0.9, saltar: 0.4 },
-  gatito: { quieta: 1.7, correr: 1.7, jugar: 1.4 },
-  perro: { jugar: 1.8, olisquear: 1.8, correr: 1.4, quieta: 0.7 },
-  pinguino: { deambular: 1.4, saltar: 0.7, correr: 0.6 },
+  rana: { saltar: 3.2, deambular: 0.7, correr: 0.6, cantar: 2, acicalarse: 0.3 },
+  conejo: { saltar: 2.4, correr: 1.3, acicalarse: 1.5, cantar: 0 },
+  hamster: { correr: 2.4, quieta: 0.6, olisquear: 1.5, acicalarse: 1.6, sentarse: 0.6 },
+  panda: { correr: 0.3, quieta: 1.7, deambular: 0.9, saltar: 0.4, sentarse: 2.6, siesta: 1.5 },
+  gatito: { quieta: 1.7, correr: 1.7, jugar: 1.4, sentarse: 1.7, acicalarse: 2.2 },
+  perro: { jugar: 1.8, olisquear: 1.8, correr: 1.4, quieta: 0.7, cantar: 1.5 },
+  pinguino: { deambular: 1.4, saltar: 0.7, correr: 0.6, mania: 1.4 },
   unicornio: { correr: 1.4, saltar: 1.4, celebrar: 1.3 },
-  dinosaurio: { deambular: 1.3, jugar: 1.2, saltar: 0.7 },
+  dinosaurio: { deambular: 1.3, jugar: 1.2, saltar: 0.7, cantar: 0.5 },
   zorro: { olisquear: 1.7, correr: 1.6, quieta: 1.2 },
-  tortuga: { quieta: 1.8, deambular: 1.2, correr: 0.2, saltar: 0.3 },
-  ninfa: { saltar: 2, celebrar: 1.4, correr: 0.7 },
+  tortuga: { quieta: 1.8, deambular: 1.2, correr: 0.2, saltar: 0.3, sentarse: 2.4, siesta: 1.6 },
+  ninfa: { saltar: 2, celebrar: 1.4, correr: 0.7, cantar: 5, acicalarse: 1.6 },
 };
+
+/* --------------------------------------------------------------- las fases */
+
+/**
+ * El ritmo del día: ratos de moverse y ratos de calma.
+ *
+ * Con una tabla fija, cada decisión sale independiente de la anterior y lo que
+ * se ve es ruido: corre, se sienta, corre, bosteza. Con fases, durante medio
+ * minuto le apetecen cosas parecidas, y se la ve primero trastear y luego
+ * recogerse.
+ */
+export type FaseVida = 'activa' | 'calma';
+
+const POR_FASE: Record<FaseVida, Partial<Record<Accion, number>>> = {
+  activa: { quieta: 0.6, sentarse: 0.25, siesta: 0.12, acicalarse: 0.5, mania: 1.7, correr: 1.2, jugar: 1.2 },
+  calma: {
+    quieta: 1.2,
+    deambular: 0.45,
+    correr: 0.08,
+    saltar: 0.2,
+    jugar: 0.2,
+    celebrar: 0.4,
+    mania: 0.35,
+    sentarse: 3.4,
+    acicalarse: 2.6,
+    siesta: 4,
+  },
+};
+
+/**
+ * El carácter de cada especie: cuánto le duran las ganas y cuánto la calma,
+ * lo que se fija en lo que pasa alrededor y cómo se toma un susto.
+ */
+export type Caracter = {
+  activa: [number, number];
+  calma: [number, number];
+  /** De 0 a 1: si va a mirar lo que hacen las demás, o la mariposa. */
+  curiosa: number;
+  asustadiza: boolean;
+  /** Dónde le gusta tumbarse. */
+  prefiere: 'sol' | 'sombra';
+};
+
+const S = 1000;
+export const CARACTER: Record<Especie, Caracter> = {
+  perro: { activa: [26 * S, 48 * S], calma: [12 * S, 22 * S], curiosa: 0.8, asustadiza: false, prefiere: 'sol' },
+  zorro: { activa: [22 * S, 42 * S], calma: [16 * S, 28 * S], curiosa: 0.7, asustadiza: false, prefiere: 'sombra' },
+  gatito: { activa: [16 * S, 30 * S], calma: [24 * S, 45 * S], curiosa: 0.75, asustadiza: true, prefiere: 'sol' },
+  hamster: { activa: [24 * S, 40 * S], calma: [9 * S, 18 * S], curiosa: 0.5, asustadiza: true, prefiere: 'sombra' },
+  tortuga: { activa: [14 * S, 26 * S], calma: [30 * S, 60 * S], curiosa: 0.3, asustadiza: true, prefiere: 'sol' },
+  panda: { activa: [12 * S, 24 * S], calma: [30 * S, 55 * S], curiosa: 0.35, asustadiza: false, prefiere: 'sombra' },
+  ninfa: { activa: [22 * S, 40 * S], calma: [12 * S, 24 * S], curiosa: 0.95, asustadiza: true, prefiere: 'sol' },
+  dinosaurio: { activa: [22 * S, 40 * S], calma: [16 * S, 30 * S], curiosa: 0.5, asustadiza: false, prefiere: 'sol' },
+  unicornio: { activa: [24 * S, 42 * S], calma: [14 * S, 26 * S], curiosa: 0.45, asustadiza: false, prefiere: 'sol' },
+  pinguino: { activa: [20 * S, 38 * S], calma: [16 * S, 30 * S], curiosa: 0.85, asustadiza: true, prefiere: 'sombra' },
+  conejo: { activa: [18 * S, 34 * S], calma: [16 * S, 28 * S], curiosa: 0.5, asustadiza: true, prefiere: 'sombra' },
+  rana: { activa: [16 * S, 30 * S], calma: [18 * S, 34 * S], curiosa: 0.55, asustadiza: true, prefiere: 'sombra' },
+};
+
+/** Cuánto le dura la fase: como sea ella, y como esté. */
+export function duraLaFase(
+  fase: FaseVida,
+  especie: Especie,
+  humor: Humor,
+  hechura: Hechura,
+  dado: () => number
+): number {
+  const [corta, larga] = CARACTER[especie][fase];
+  const pocasGanas =
+    humor === 'enferma' || humor === 'agonia' || humor === 'triste' || hechura === 'enclenque';
+  const factor =
+    fase === 'activa'
+      ? (pocasGanas ? 0.4 : humor === 'radiante' ? 1.4 : 1) * (hechura === 'gordita' ? 0.7 : 1)
+      : pocasGanas
+        ? 1.6
+        : humor === 'radiante'
+          ? 0.6
+          : 1;
+  return entre(dado, corta, larga) * factor;
+}
 
 type Circunstancias = {
   humor: Humor;
@@ -231,6 +339,8 @@ type Circunstancias = {
   puedeDormir: boolean;
   /** Hoy ha quedado arriba en la jornada. */
   destacada: boolean;
+  /** De qué rato está. Sin ella, ni una cosa ni la otra. */
+  fase?: FaseVida;
 };
 
 export function pesosDe(c: Circunstancias): Record<Accion, number> {
@@ -254,6 +364,11 @@ export function pesosDe(c: Circunstancias): Record<Accion, number> {
    */
   pesos.siesta *=
     1 + (100 - c.estado.felicidad) / 55 + (100 - c.estado.salud) / 55;
+  if (c.fase) {
+    for (const [accion, factor] of Object.entries(POR_FASE[c.fase])) {
+      pesos[accion as Accion] *= factor as number;
+    }
+  }
   if (!c.puedeDormir) pesos.siesta = 0;
 
   if (c.destacada) pesos.celebrar += 7;
@@ -638,7 +753,9 @@ export type Interaccion =
   | 'jugarJuntas'
   | 'seguir'
   | 'dormirJunto'
-  | 'enfadarse';
+  | 'enfadarse'
+  /** Una al lado de la otra, viendo pasar el parque. */
+  | 'sentarseJuntas';
 
 /** Lo lejos que se fijan la una en la otra. */
 export const RADIO_ENCUENTRO = 120;
@@ -651,6 +768,8 @@ export type Candidata = {
   /** Ya está a lo suyo con otra, o la está cuidando su dueño. */
   ocupada: boolean;
   especie: Especie;
+  /** Si está en un rato tranquilo: entonces ni persigue ni la persiguen. */
+  fase?: FaseVida;
 };
 
 /**
@@ -669,7 +788,8 @@ export function queHacenJuntas(
   if (una.ocupada || otra.ocupada) return null;
 
   // A una que duerme sólo se la acompaña.
-  if (otra.durmiendo) return una.durmiendo ? null : 'dormirJunto';
+  // Y sólo si le apetece: la que está en plena juerga pasa de largo.
+  if (otra.durmiendo) return una.durmiendo || una.fase === 'activa' ? null : 'dormirJunto';
   if (una.durmiendo) return null;
 
   const amargadas = esAmarga(una.humor) && esAmarga(otra.humor);
@@ -680,6 +800,10 @@ export function queHacenJuntas(
   if (flojas) return dado() < 0.6 ? 'saludar' : null;
 
   const suerte = dado();
+  if (una.fase === 'calma' || otra.fase === 'calma') {
+    if (suerte < 0.3) return 'saludar';
+    return suerte < 0.65 ? 'sentarseJuntas' : null;
+  }
   if (suerte < 0.3) return 'saludar';
   if (suerte < 0.55) return 'jugarJuntas';
   if (suerte < 0.8) return 'pillar';
@@ -710,22 +834,30 @@ export type Pareja = {
 export function emparejar(
   candidatas: Candidata[],
   dado: () => number,
-  radio = RADIO_ENCUENTRO
+  radio = RADIO_ENCUENTRO,
+  /** Se han visto y no ha pasado nada. */
+  alIgnorarse?: (una: string, otra: string) => void
 ): Pareja[] {
   const cogidas = new Set<string>();
   const parejas: Pareja[] = [];
 
   for (let i = 0; i < candidatas.length; i += 1) {
-    const una = candidatas[i];
-    if (cogidas.has(una.uid) || una.ocupada) continue;
+    const primera = candidatas[i];
+    if (cogidas.has(primera.uid) || primera.ocupada) continue;
 
     for (let j = i + 1; j < candidatas.length; j += 1) {
-      const otra = candidatas[j];
-      if (cogidas.has(otra.uid) || otra.ocupada) continue;
-      if (distancia(una.punto, otra.punto) > radio) continue;
+      const segunda = candidatas[j];
+      if (cogidas.has(segunda.uid) || segunda.ocupada) continue;
+      if (distancia(primera.punto, segunda.punto) > radio) continue;
 
+      // La que duerme va siempre de segunda: es la otra la que se acerca.
+      const [una, otra] =
+        primera.durmiendo && !segunda.durmiendo ? [segunda, primera] : [primera, segunda];
       const que = queHacenJuntas(una, otra, dado);
-      if (!que) continue;
+      if (!que) {
+        alIgnorarse?.(una.uid, otra.uid);
+        continue;
+      }
 
       cogidas.add(una.uid);
       cogidas.add(otra.uid);
@@ -736,36 +868,47 @@ export function emparejar(
   return parejas;
 }
 
-/* ------------------------------------------------------------- bocadillos */
+/* ------------------------------------------------------------------ iconos */
 
 /**
- * Lo que se le pasa por la cabeza, de vez en cuando.
+ * Lo que se le ve encima de la cabeza, de vez en cuando: un dibujito de pocos
+ * píxeles, sin letras. Los pinta `IconoParque.tsx`.
+ */
+export type Icono =
+  | 'corazon'
+  | 'sorpresa'
+  | 'nota'
+  | 'zzz'
+  | 'huella'
+  | 'destello'
+  | 'manzana'
+  | 'enfado'
+  | 'gota';
+
+/**
+ * Lo que se le pasa por la cabeza.
  *
- * Sale poco a propósito: doce bocadillos a la vez tapan el parque y dejan de
+ * Sale poco a propósito: doce iconos a la vez tapan el parque y dejan de
  * contar nada. Devuelve null casi siempre, y eso está bien.
  */
-export function burbujaDe(
+export function iconoDe(
   humor: Humor,
   accion: Accion | Interaccion,
   dado: () => number,
   hechura: Hechura = 'normal'
-): string | null {
-  if (accion === 'siesta' || accion === 'dormirJunto') return '💤';
-  if (accion === 'jugarJuntas') return '❤️';
-  if (accion === 'enfadarse') return '💢';
-  if (accion === 'jugar') return '🎾';
+): Icono | null {
+  if (accion === 'siesta' || accion === 'dormirJunto') return 'zzz';
+  if (accion === 'jugarJuntas') return 'corazon';
+  if (accion === 'enfadarse') return 'enfado';
 
   // Una flaca piensa en comer mucho más a menudo que las demás, y una
   // enclenque casi no piensa en otra cosa.
-  if (hechura === 'enclenque' && dado() < 0.55) return '🍎';
-  if (hechura === 'flaca' && dado() < 0.4) return '🍎';
-  // La gordita, en dulces: de hambre no es.
-  if (hechura === 'gordita' && dado() < 0.15) return '🍰';
+  if (hechura === 'enclenque' && dado() < 0.55) return 'manzana';
+  if (hechura === 'flaca' && dado() < 0.4) return 'manzana';
 
   // Lo demás, sólo a ratos.
   if (dado() > 0.22) return null;
-  if (humor === 'hambrienta') return '🍎';
-  if (humor === 'sucia') return '🫧';
-  if (humor === 'radiante') return '✨';
+  if (humor === 'hambrienta') return 'manzana';
+  if (humor === 'radiante') return 'destello';
   return null;
 }

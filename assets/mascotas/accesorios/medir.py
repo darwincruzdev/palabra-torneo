@@ -46,10 +46,25 @@ SALIDA = os.path.join(RAIZ, 'src', 'components', 'anclajesMascota.ts')
 ESPECIES = ['conejo', 'gatito', 'hamster', 'panda', 'rana',
             'perro', 'pinguino', 'unicornio', 'dinosaurio', 'zorro', 'tortuga', 'ninfa']
 VARIANTES = {'normal': '', 'flaco': 'flaco', 'enclenque': 'enclenque', 'obeso': 'obeso'}
-POSES = ['angry', 'celebrate', 'dead', 'eat', 'happy', 'hungry', 'idle', 'jump', 'pet', 'play', 'run',
-         'run_left', 'run_right', 'run_up', 'sad', 'sick', 'sleep', 'sleeping', 'surprised', 'wake',
+POSES = ['angry', 'call', 'celebrate', 'dead', 'eat', 'groom', 'happy', 'hungry', 'idle', 'jump', 'pet', 'play', 'run',
+         'run_left', 'run_right', 'run_up', 'sad', 'sick', 'sit', 'sleep', 'sleeping', 'sniff', 'stretch', 'surprised', 'wake',
          'walk_left', 'walk_right']
-LADO = {'walk_left': 'izq', 'run_left': 'izq', 'walk_right': 'der', 'run_right': 'der', 'run_up': 'espalda'}
+LADO = {'walk_left': 'izq', 'run_left': 'izq', 'walk_right': 'der', 'run_right': 'der', 'run_up': 'espalda',
+        'sit': 'der', 'sniff': 'der', 'stretch': 'der'}
+# Las que se estiran de frente, a dos patas.
+ESTIRON_DE_FRENTE = {'pinguino', 'ninfa'}
+
+
+# De qué poses sale la mediana de la cabeza: las de siempre, de pie. Estas no
+# cuentan, que sentada o gacha la barbilla cae en otro sitio.
+SIN_CONTAR = {'call', 'groom', 'sit', 'sniff', 'stretch'}
+
+
+def vista_de(especie, pose):
+    if pose == 'stretch' and especie in ESTIRON_DE_FRENTE:
+        return 'frente'
+    return LADO.get(pose, 'frente')
+
 
 G = 64            # rejilla lógica: las hojas son 64x64 escaladas x2
 FRAME = 128
@@ -87,8 +102,9 @@ def cargar(especie):
     return mod, mod.g
 
 
-def medir_de_espaldas():
-    """Dónde caerían los ojos en cada fotograma de `run_up`, en la rejilla."""
+def medir_en_el_dibujo(pose_pedida):
+    """Dónde caen los ojos en cada fotograma de una pose, en la rejilla,
+    preguntándoselo al generador: para cuando en el PNG no se ven."""
     donde = {}
     for especie in ESPECIES:
         mod, g = cargar(especie)
@@ -98,7 +114,7 @@ def medir_de_espaldas():
             if v:
                 g.BODY_KX, g.BODY_KY, g.RIBS, g.CHAR_SCALE = v['kx'], v['ky'], v['ribs'], v.get('scale', 1.0)
             puntos = []
-            for pose in g.ANIMS['run_up']:
+            for pose in g.ANIMS[pose_pedida]:
                 g.render_pose(g.variant_pose(pose, v) if v else pose)
                 puntos.append(g.fwd(g.CABEZA, (32, alto)))
             donde[especie, variante] = puntos
@@ -129,7 +145,8 @@ def leer_esqueletos():
 
 
 ESQUELETOS = leer_esqueletos()
-DE_ESPALDAS = medir_de_espaldas()
+DE_ESPALDAS = medir_en_el_dibujo('run_up')
+ACICALANDOSE = medir_en_el_dibujo('groom')  # se pasa las patas por la cara
 
 
 def componentes(mascara):
@@ -261,7 +278,7 @@ def ancho_de_cabeza(alfa, x, y):
 def medir_hoja(especie, variante, pose):
     ruta = os.path.join(MASCOTAS, especie, VARIANTES[variante], f'{pose}.png')
     hoja = np.array(Image.open(ruta).convert('RGBA'))[::2, ::2]
-    vista = LADO.get(pose, 'frente')
+    vista = vista_de(especie, pose)
     esq = ESQUELETOS.get((especie, variante))
     if vista == 'espalda':
         return vista, [{'ox': x, 'oy': y, 'cx': x, 'sin_ojos': True} for x, y in DE_ESPALDAS[especie, variante]]
@@ -274,6 +291,10 @@ def medir_hoja(especie, variante, pose):
             continue
         ojos = ojos_de(rgba, especie, vista, pose in SE_TUMBA, separacion)
         if ojos is None:
+            if pose == 'groom':
+                x, y = ACICALANDOSE[especie, variante][i]
+                fotos.append({'ox': x, 'oy': y, 'cx': x, 'sin_ojos': True})
+                continue
             # Al tumbarse o levantarse, sin ojos a la vista es que está a
             # medio camino: mejor sin nada que con el gorro flotando.
             fotos.append('tumbada' if pose in SE_TUMBA else None)
@@ -321,13 +342,13 @@ def main():
             if esq:
                 gap, cuello = esq['gap'], esq['cuello']
             else:
-                gaps = [f['oy'] - f['tope'] for vista, fotos in medidas.values()
-                        if vista == 'frente' for f in fotos if isinstance(f, dict)]
+                gaps = [f['oy'] - f['tope'] for p, (vista, fotos) in medidas.items()
+                        if vista == 'frente' and p not in SIN_CONTAR for f in fotos if isinstance(f, dict) and 'tope' in f]
                 gap = float(np.median(gaps))
                 # Igual con la barbilla, de las poses de frente en que se ve.
-                cuello = float(np.median([f['barbilla'] - f['oy'] for vista, fotos in medidas.values()
-                                          if vista == 'frente' for f in fotos
-                                          if isinstance(f, dict) and f['barbilla'] is not None]))
+                cuello = float(np.median([f['barbilla'] - f['oy'] for p, (vista, fotos) in medidas.items()
+                                          if vista == 'frente' and p not in SIN_CONTAR for f in fotos
+                                          if isinstance(f, dict) and f.get('barbilla') is not None]))
             poses = {}
             for pose, (vista, fotos) in medidas.items():
                 filas = []

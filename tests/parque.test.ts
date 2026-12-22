@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import { ESPECIES, type Estado } from '../src/game/mascotas';
 import {
   ACCIONES,
-  burbujaDe,
+  iconoDe,
   CORRIENDO,
   type Accion,
   type Candidata,
@@ -622,7 +622,7 @@ describe('las carnes se notan al moverse', () => {
       const dado = dadoDe(`hambre:${hechura}`);
       let manzanas = 0;
       for (let i = 0; i < 400; i += 1) {
-        if (burbujaDe('normal', 'deambular', dado, hechura) === '🍎') manzanas += 1;
+        if (iconoDe('normal', 'deambular', dado, hechura) === 'manzana') manzanas += 1;
       }
       return manzanas;
     };

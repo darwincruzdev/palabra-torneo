@@ -190,6 +190,46 @@ def correr_espalda(L):
     posturas.polvo(L, (8 - 2 * (L.i % 3), 60), (56 + 2 * (L.i % 3), 60))
 
 
+def de_lado(L, giro=0.0, baja=0.0, cabeza=(0, 0), rot=0.0, ala=(31, 51), alza=0.0):
+    """De pie y de perfil: así se sienta, y así se asoma a oler."""
+    L.de_pie(giro, 1.03, 1 - baja)
+    L.pieza(L.Qg, girar(suave((22, 50), (13, 55), (12, 58), (24, 57)), 4 * posturas.onda(L), (22, 53)), PLUMA, shade=PLUMA_SH)
+    qg = L.Qg
+    L.Qg = L.Q
+    lado_pierna(L, 33, (33, 58.6), True)
+    L.Qg = qg
+    lado_cuerpo(L)
+    L.Qg = L.Q
+    lado_pierna(L, 28, (28, 58.6 - alza), False)
+    L.Qg = qg
+    L.perfil(*cabeza, rot, antes=copete_lado)
+    lado_brazo(L, (33, 42.5), ala, False)
+
+
+def sentarse(L):
+    """Plantado en el sitio, con la barriga descansando en los pies."""
+    b = posturas.RESPIRA[L.i]
+    de_lado(L, 0, 0.12 - 0.02 * b, (0, 4.4 - b), 0, (30, 51 + b))
+
+
+def olfatear(L):
+    """Se inclina a mirar de cerca, con las aletas hacia atrás."""
+    h = posturas.HUSMEA[L.i] * L.mover
+    de_lado(L, 14 + h, 0.06, (9, 9 + h), 9 + h, (22, 47 - h))
+    posturas.soplos(L, 61, 54)
+
+
+def acicalarse(L):
+    """Se atusa las plumas del costado con el pico."""
+    s = posturas.onda(L) * L.mover
+    L.de_pie(0, 1.03, 0.97)
+    piernas(L)
+    cuerpo(L)
+    brazo(L, (21.5, 41.5), (16, 50), 0)
+    brazo(L, (43.5, 42), (57, 40 + 2 * s), 1)
+    L.cara(4, 6 + 1.6 * s, 12 + 2 * s, antes=detras)
+
+
 def cadaver(L):
     """De espaldas en el hielo: la barriga blanca al cielo y las patas tiesas."""
     Q = L.Q
@@ -212,6 +252,8 @@ ZONAS_COLOR = {
     'ojos': ['EYE', 'EYE_HI', 'LID'],
 }
 c.montar(g, globals(), 'pinguino', ZONAS_COLOR, BURBUJA, GLIFOS)
+
+g.ANIMS['stretch'] = [dict(p) for p in posturas.ESTIRON_DE_PIE]  # con las aletas en alto
 
 if __name__ == '__main__':
     c.principal(g, globals(), 'pinguino', 'Pingüino', sys.argv[1:])
