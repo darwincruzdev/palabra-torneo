@@ -8,7 +8,8 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { adoptar, alDia, ESPECIES, hacer, type Mascota } from '../../src/game/mascotas';
+import { ACCESORIOS, comprarAccesorio, type IdAccesorio } from '../../src/game/accesorios';
+import { adoptar, alDia, ESPECIES, hacer, readoptar, resucitar, type Mascota } from '../../src/game/mascotas';
 import { sumarDias } from '../../src/game/fecha';
 
 /**
@@ -224,5 +225,114 @@ describe('adoptar, por especie', () => {
 
   it('una especie inventada, no', async () => {
     await assertFails(adopta({ ...adoptar('perro', 'Nueva', Date.now(), hoy), especie: 'dragon' }));
+  });
+});
+
+describe('mascota cargada al máximo (límite de 1.000 expresiones)', () => {
+  const IDS = Object.keys(ACCESORIOS) as IdAccesorio[];
+  const dias = (n: number, v: number) =>
+    Object.fromEntries(
+      Array.from({ length: n }, (_, i) => [sumarDias(HOY, -(i + 1)), v])
+    );
+
+  const CARGADA: Mascota = {
+    ...adoptar('panda', 'Osito', Date.parse('2026-05-01T10:00:00Z'), '2026-05-01', {
+      principal: '#112233',
+      secundario: '#445566',
+      ojos: '#778899',
+    }),
+    hambre: 46,
+    limpieza: 60,
+    felicidad: 70,
+    salud: 90,
+    peso: 100,
+    medida: AHORA - 3600_000,
+    gastado: 500,
+    ultimoDia: sumarDias(HOY, -1),
+    cerrado: sumarDias(HOY, -1),
+    ayunosTotales: 0,
+    curadaEl: sumarDias(HOY, -2),
+    visita: { quien: 'bea', que: 'alimentar', cuando: AHORA - 7200_000, dia: HOY },
+    comido: dias(30, 3),
+    regalado: dias(30, 1),
+    donado: dias(30, 1),
+    comprado: dias(30, 5),
+    desbloqueados: [...IDS],
+    accesorios: {
+      cabeza: 'corona',
+      ojos: 'monoculo',
+      cuello: 'cadena_oro',
+      espalda: 'aura_dorada',
+    },
+  };
+
+  it('darle de comer pasa sin tocar el tope de expresiones', async () => {
+    await sembrar(CARGADA);
+    const despues = hacer(alDia(CARGADA, HOY), 'alimentar', AHORA, HOY, { alimento: 'galleta' });
+    await assertSucceeds(setDoc(suMascota(), despues));
+  });
+
+  it('comprar el último accesorio con todos los campos llenos también pasa', async () => {
+    const casi = {
+      ...CARGADA,
+      desbloqueados: IDS.slice(0, -1),
+      accesorios: {
+        cabeza: 'corona',
+        ojos: 'monoculo',
+        cuello: 'cadena_oro',
+        espalda: 'alas_angel',
+      },
+    } as Mascota;
+    await sembrar(casi);
+    const compra = comprarAccesorio(alDia(casi, HOY), IDS[IDS.length - 1], 1000, HOY);
+    assert.equal(compra.ok, true);
+    if (!compra.ok) return;
+    await assertSucceeds(setDoc(suMascota(), compra.mascota));
+  });
+
+  it('cambiar accesorios en una mascota cargada pasa', async () => {
+    await sembrar(CARGADA);
+    await assertSucceeds(
+      setDoc(suMascota(), {
+        ...CARGADA,
+        accesorios: { ...CARGADA.accesorios, cabeza: 'casco_vikingo' },
+      })
+    );
+  });
+
+  it('repintar en ronda 2 sobre una mascota cargada pasa, y con hex malo falla', async () => {
+    const ronda1: Mascota = { ...CARGADA, coloresV: 1 };
+    await sembrar(ronda1);
+    await assertSucceeds(
+      setDoc(suMascota(), {
+        ...ronda1,
+        colores: { principal: '#AABBCC', secundario: '#DDEEFF', ojos: '#112233' },
+        coloresV: 2,
+      })
+    );
+    await sembrar(ronda1);
+    await assertFails(
+      setDoc(suMascota(), {
+        ...ronda1,
+        colores: { principal: 'rojo', secundario: '#DDEEFF', ojos: '#112233' },
+        coloresV: 2,
+      })
+    );
+  });
+
+  it('resucitar y readoptar una mascota cargada pasan', async () => {
+    await sembrar(CARGADA);
+    await assertSucceeds(setDoc(suMascota(), resucitar(alDia(CARGADA, HOY), AHORA, HOY)));
+    await sembrar(CARGADA);
+    await assertSucceeds(
+      setDoc(
+        suMascota(),
+        readoptar(alDia(CARGADA, HOY), 'unicornio', 'Estrella', AHORA, HOY, {
+          principal: '#FFFFFF',
+          secundario: '#FF88CC',
+          ojos: '#4488FF',
+        })
+      )
+    );
   });
 });

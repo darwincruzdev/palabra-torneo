@@ -481,9 +481,7 @@ service cloud.firestore {
             && (!('ayunosTotales' in d) || (d.ayunosTotales is int && d.ayunosTotales >= 0))
             && (!('regalado' in d) || (d.regalado is map && d.regalado.size() <= 40))
             && (!('donado' in d) || (d.donado is map && d.donado.size() <= 40))
-            && (!('visita' in d) || visitaCreible(d.visita))
             && (!('curadaEl' in d) || (d.curadaEl is string && d.curadaEl.size() == 10))
-            && (!('colores' in d) || coloresCreibles(d.colores))
             && (!('coloresV' in d) || (d.coloresV is int && d.coloresV >= 1 && d.coloresV <= 2));
         }
 
@@ -527,7 +525,8 @@ service cloud.firestore {
             && ahora.get('coloresV', null) == antes.get('coloresV', null);
           let puede = !('colores' in antes) || antes.get('coloresV', 1) < 2;
           return igual
-            || (puede && 'colores' in ahora && ahora.get('coloresV', 0) == 2);
+            || (puede && 'colores' in ahora && coloresCreibles(ahora.colores)
+                && ahora.get('coloresV', 0) == 2);
         }
 
         // La tienda: el precio y la ranura de cada id, los de `ACCESORIOS` en
@@ -597,26 +596,43 @@ service cloud.firestore {
           return d.get('desbloqueados', []).concat([null]).toSet().hasAll(a.values());
         }
 
-        // Lo comprado se queda: no se puede devolver para recuperar los
-        // puntos, ni borrar para volver a comprarlo.
-        function compradoSeQueda() {
-          return request.resource.data.get('desbloqueados', []).toSet()
-            .hasAll(resource.data.get('desbloqueados', []));
-        }
-
         // Y se paga: de uno en uno, y lo gastado sube al menos lo que vale.
         // Cuántos puntos le quedaban no se puede saber aquí (ver
         // `gastoSoloSube`), pero sin pagar no se lleva nada. Lo nuevo va al
         // final de la lista, como lo pone `comprarAccesorio`; con
         // `compradoSeQueda` y sin repetidos, es lo único nuevo.
-        function compraPagada() {
-          let antes = resource.data.get('desbloqueados', []);
-          let ahora = request.resource.data.get('desbloqueados', []);
+        function compraPagada(antes, ahora) {
+          let p = precios();
           return ahora.size() == antes.size()
             || (ahora.size() == antes.size() + 1
+              && ahora[antes.size()] is string
+              && ahora[antes.size()] in p
               && !(ahora[antes.size()] in antes)
               && request.resource.data.gastado - resource.data.gastado
-                >= precios()[ahora[antes.size()]]);
+                >= p[ahora[antes.size()]]);
+        }
+
+        // En un update diario (dar de comer, bañar, jugar, mimar), ni la ropa
+        // ni lo comprado cambian: saltarse `ranuras()` y `precios()` cuando no
+        // se tocan ahorra cientos de expresiones y evita cruzar el tope de
+        // 1.000 expresiones de Firestore en mascotas con colores y accesorios.
+        function desbloqueadosEnUpdate() {
+          let antes = resource.data.get('desbloqueados', []);
+          let ahora = request.resource.data.get('desbloqueados', []);
+          return ahora is list && ahora.size() <= 40
+            && ahora.toSet().hasAll(antes)
+            && compraPagada(antes, ahora);
+        }
+
+        function tiendaEnUpdate() {
+          let d = request.resource.data;
+          let antes = resource.data;
+          let mismoAcc = d.get('accesorios', {}) == antes.get('accesorios', {});
+          let mismoDes = d.get('desbloqueados', []) == antes.get('desbloqueados', []);
+          return (!('comprado' in d) || (d.comprado is map && d.comprado.size() <= 40))
+            && (mismoAcc || !('accesorios' in d) || accesoriosCreibles(d.accesorios))
+            && (mismoDes || desbloqueadosEnUpdate())
+            && ((mismoAcc && mismoDes) || soloLoComprado());
         }
 
         // Lo que lleva puesto: un id por ranura, o null si va vacía. Sólo los
@@ -676,6 +692,8 @@ service cloud.firestore {
         // Al adoptar se empieza de cachorro y sin haber comido nada: ni
         // comida gastada, ni días apuntados, ni tamaño regalado.
         allow create: if esMia() && datosCreibles() && tiendaCreible()
+          && (!('colores' in request.resource.data) || coloresCreibles(request.resource.data.colores))
+          && (!('visita' in request.resource.data) || visitaCreible(request.resource.data.visita))
           && request.resource.data.gastado == 0
           && request.resource.data.crecimiento == 0.6
           && request.resource.data.comido.size() == 0
@@ -723,8 +741,7 @@ service cloud.firestore {
             && request.resource.data.adoptada == resource.data.adoptada
             && gastoSoloSube() && etapaSoloSube() && cierreSoloAvanza()
             && desdeSeFijaUnaVez() && coloresSeFijanUnaVez()
-            && tiendaCreible()
-            && compradoSeQueda() && compraPagada();
+            && tiendaEnUpdate();
         }
 
         // Y la otra puerta: la que se abre cuando se ha muerto.
@@ -772,10 +789,13 @@ service cloud.firestore {
           let d = request.resource.data;
           return vuelveAEmpezar(10)
             && d.adoptada > resource.data.adoptada
-            && (!('colores' in d) || d.get('coloresV', 0) == 2);
+            && (!('colores' in d) || (coloresCreibles(d.colores) && d.get('coloresV', 0) == 2));
         }
 
         allow update: if esMia() && datosCreibles()
+          && (!('visita' in request.resource.data)
+              || request.resource.data.visita == resource.data.get('visita', null)
+              || visitaCreible(request.resource.data.visita))
           && (cuidadoDeCadaDia() || resucita() || readopta());
 
         // La de otro de la liga también se puede cuidar: darle de comer,
@@ -904,6 +924,7 @@ service cloud.firestore {
         // pero lo peor que podría hacer colándose es **mejorarla**, que es lo
         // único que `barrasNoEmpeoran` deja hacer a quien pasa por aquí.
         allow update: if esVisita() && datosCreibles()
+          && 'visita' in request.resource.data && visitaCreible(request.resource.data.visita)
           && soloLoDeUnaVisita() && visitaFirmada()
           && barrasNoEmpeoran() && comidaPagada()
           && curaDelDia() && apuntadaEnElLibro();
