@@ -9,6 +9,7 @@ import {
 } from 'react-native';
 import { SelectorColores } from '../components/SelectorColores';
 import { coloresClasicos, normalizarColores, type ColoresMascota } from '../game/colores';
+import { Adopcion } from '../components/Adopcion';
 import { BotonTienda, TiendaAccesorios } from '../components/TiendaAccesorios';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CabeceraTorneo } from '../components/CabeceraTorneo';
@@ -25,6 +26,10 @@ import { fechaJuego } from '../game/fecha';
 import {
   COMIDAS,
   COSTE_READOPTAR,
+  cambiosLibresDe,
+  diasParaJubilar,
+  impedimentoParaJubilar,
+  jubiladasDe,
   COSTE_RESUCITAR,
   ESPECIES,
   empeora,
@@ -43,6 +48,7 @@ import {
   hechuraDe,
   puedePintarse,
 } from '../game/mascotas';
+import { NOMBRE_ESPECIE } from '../game/tiers';
 import {
   comidasDeHoy,
   cuandoFue,
@@ -66,21 +72,6 @@ type Props = {
 
 /** Cada cuánto se repintan las barras para que bajen a la vista. */
 const REFRESCO_MS = 20_000;
-
-const NOMBRE_ESPECIE: Record<Especie, string> = {
-  conejo: 'Conejo',
-  gatito: 'Gato',
-  hamster: 'Hámster',
-  panda: 'Panda',
-  rana: 'Rana',
-  perro: 'Perro',
-  pinguino: 'Pingüino',
-  unicornio: 'Unicornio',
-  dinosaurio: 'Dinosaurio',
-  zorro: 'Zorro',
-  tortuga: 'Tortuga',
-  ninfa: 'Ninfa',
-};
 
 const SIN_DESPENSA =
   'Para darle de comer necesitas tu propia mascota en esta liga: la despensa va con ella.';
@@ -107,6 +98,8 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
     pintarMascota,
     resucitarMascota,
     readoptarMascota,
+    jubilarMascota,
+    cambiarPorCodigo,
     renombrarMascota,
     ponerAccesorio,
     comprarAccesorio,
@@ -129,7 +122,15 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
   // Mi libro de visitas. El de otro no se lee: es suyo.
   const [visitas, setVisitas] = useState<VisitaGuardada[]>([]);
   /* Con el selector de especie abierto para empezar con otra. */
-  const [cambiando, setCambiando] = useState(false);
+  /*
+    Qué cambio de mascota se está haciendo, si es que hay alguno. Los tres
+    abren el mismo formulario y se distinguen sólo en el botón y en quién
+    paga: 'muerte' cuesta puntos, 'jubilar' sube de nivel y 'codigo' gasta un
+    vale. Un solo estado para los tres, que son excluyentes.
+  */
+  const [relevo, setRelevo] = useState<'muerte' | 'jubilar' | 'codigo' | null>(null);
+  /** Con cuál se entró desde la tienda, para que salga ya marcada. */
+  const [elegida, setElegida] = useState<Especie | undefined>(undefined);
   const [errorMuerte, setErrorMuerte] = useState<string | null>(null);
   const hayMascota = Boolean(mascota);
   useEffect(() => {
@@ -186,22 +187,60 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
     );
   }
 
-  if (cambiando) {
+  if (relevo) {
+    const jubiladas = jubiladasDe(mascota);
+    /*
+      Los tres relevos, uno al lado del otro. Lo que cambia es el botón, la
+      advertencia y quién se queda con el armario; el formulario es el mismo
+      y la mascota que entra se elige igual.
+    */
+    const guion = {
+      muerte: {
+        titulo: `Empezar con otra · ${COSTE_READOPTAR} pts`,
+        nota: `${mascota.nombre} se queda atrás: la nueva empieza de cachorro, sin racha y sin accesorios.`,
+        // Morirse no desbloquea nada: se elige entre lo que ya tenía.
+        jubiladas,
+        todas: false,
+        hacer: () => readoptarMascota,
+      },
+      jubilar: {
+        titulo: 'Jubilarla y quedarme con ésta',
+        nota: `${mascota.nombre} se jubila después de un mes bien cuidada. La nueva empieza de cachorro, pero se queda con todo lo que compraste en la tienda.`,
+        // Jubilar sube de nivel, así que ya puede elegir del que estrena.
+        jubiladas: jubiladas + 1,
+        todas: false,
+        hacer: () => jubilarMascota,
+      },
+      codigo: {
+        titulo: 'Cambiar con el código',
+        nota: `${mascota.nombre} deja sitio a la nueva, que empieza de cachorro y se queda con todo lo de la tienda. El código no sube de nivel.`,
+        todas: true,
+        jubiladas,
+        hacer: () => cambiarPorCodigo,
+      },
+    }[relevo];
+
     return (
       <View style={[estilos.pantalla, { paddingTop: insets.top }]}>
         {cabecera}
         <Adopcion
-          titulo={`Empezar con otra · ${COSTE_READOPTAR} pts`}
-          nota={`${mascota.nombre} se queda atrás: la nueva empieza de cachorro, sin racha y sin accesorios.`}
-          cancelar={() => setCambiando(false)}
+          titulo={guion.titulo}
+          nota={guion.nota}
+          jubiladas={guion.jubiladas}
+          todas={guion.todas}
+          inicial={elegida}
+          cancelar={() => setRelevo(null)}
           onAdoptar={(especie, nombre, pintura) => {
             setErrorMuerte(null);
-            readoptarMascota(torneoId, especie, nombre, pintura).then((fallo) => {
-              if (fallo) setErrorMuerte(fallo);
-              else setCambiando(false);
-            });
+            guion
+              .hacer()(torneoId, especie, nombre, pintura)
+              .then((fallo: string | null) => {
+                if (fallo) setErrorMuerte(fallo);
+                else setRelevo(null);
+              });
           }}
         />
+        {errorMuerte && <Texto style={estilos.defuncionError}>{errorMuerte}</Texto>}
       </View>
     );
   }
@@ -275,7 +314,8 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
             }}
             cambiar={() => {
               setErrorMuerte(null);
-              setCambiando(true);
+              setElegida(undefined);
+              setRelevo('muerte');
             }}
           />
         )}
@@ -367,6 +407,16 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
             comprados={desbloqueadosDe(mascota)}
             poner={(ranura, id) => ponerAccesorio(torneoId, ranura, id)}
             comprar={(id) => comprarAccesorio(torneoId, id)}
+            mascotas={{
+              jubiladas: jubiladasDe(mascota),
+              diasParaJubilar: diasParaJubilar(mascota, Date.now()),
+              impedimento: impedimentoParaJubilar(mascota, Date.now(), hoy),
+              cambiosLibres: cambiosLibresDe(mascota),
+              elegir: (especie, con) => {
+                setElegida(especie);
+                setRelevo(con);
+              },
+            }}
           />
         )}
 
@@ -749,77 +799,6 @@ function Defuncion({
 
       {error && <Texto style={estilos.defuncionError}>{error}</Texto>}
     </View>
-  );
-}
-
-function Adopcion({
-  onAdoptar,
-  titulo = 'Adoptar',
-  nota = 'Es tuya para esta liga y no se puede cambiar por otra, ni sus colores; el nombre sí. En otra liga puedes tener otra distinta.',
-  cancelar,
-}: {
-  onAdoptar: (especie: Especie, nombre: string, pintura: ColoresMascota) => void;
-  titulo?: string;
-  nota?: string;
-  cancelar?: () => void;
-}) {
-  const [especie, setEspecie] = useState<Especie>('panda');
-  const [nombre, setNombre] = useState('');
-  // Cada especie empieza con los suyos: las paletas no valen de una a otra.
-  const [pintura, setPintura] = useState<ColoresMascota>(() => coloresClasicos('panda'));
-  const elegir = (cual: Especie) => {
-    if (cual !== especie) setPintura(coloresClasicos(cual));
-    setEspecie(cual);
-  };
-  const listo = nombre.trim().length > 0;
-
-  return (
-    <ScrollView contentContainerStyle={estilos.cuerpo}>
-      <Rotulo>Elige una</Rotulo>
-      <View style={estilos.corral}>
-        {ESPECIES.map((cual) => (
-          <Pressable
-            key={cual}
-            onPress={() => elegir(cual)}
-            accessibilityRole="radio"
-            accessibilityState={{ selected: cual === especie }}
-            accessibilityLabel={NOMBRE_ESPECIE[cual]}
-            style={[estilos.jaula, cual === especie && estilos.jaulaElegida]}
-          >
-            <SpriteMascota
-              especie={cual}
-              estado={cual === especie ? 'happy' : 'idle'}
-              lado={72}
-              ritmo="lento"
-              desfase={ESPECIES.indexOf(cual) / ESPECIES.length}
-            />
-            <Texto style={estilos.nombreEspecie}>{NOMBRE_ESPECIE[cual]}</Texto>
-          </Pressable>
-        ))}
-      </View>
-
-      <Rotulo>Sus colores</Rotulo>
-      <SelectorColores especie={especie} valor={pintura} onCambio={setPintura} />
-
-      <Rotulo>Cómo se llama</Rotulo>
-      <TextInput
-        value={nombre}
-        onChangeText={setNombre}
-        maxLength={LARGO_NOMBRE}
-        placeholder="Tomate"
-        placeholderTextColor={colores.textoTenue}
-        style={estilos.campo}
-        accessibilityLabel="Nombre de la mascota"
-      />
-
-      <Boton
-        titulo={titulo}
-        onPress={() => onAdoptar(especie, nombre, pintura)}
-        deshabilitado={!listo}
-      />
-      {cancelar && <Boton titulo="Mejor no" variante="secundario" onPress={cancelar} />}
-      <Sutil>{nota}</Sutil>
-    </ScrollView>
   );
 }
 

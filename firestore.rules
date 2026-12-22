@@ -451,6 +451,16 @@ service cloud.firestore {
           return v is number && v >= 0 && v <= 100;
         }
 
+        // Lo que se mira en **toda** escritura: que no haya campos de más y
+        // que lo que una visita puede tocar valga algo.
+        //
+        // Está partido en dos a propósito. El presupuesto de mil expresiones
+        // de Firestore es **por petición**, no por regla, y una escritura
+        // dispara todas las reglas que encajan: la del dueño y la de la
+        // visita. Revisar la historia entera dos veces se comía el margen y
+        // las compras empezaron a rebotar con un error de evaluación. Lo que
+        // una visita no puede tocar ya pasó por `historiaCreible` cuando se
+        // escribió, y `soloLoDeUnaVisita` garantiza que sigue ahí intacto.
         function datosCreibles() {
           let d = request.resource.data;
           return d.keys().hasOnly(['especie', 'nombre', 'adoptada', 'hambre',
@@ -459,15 +469,29 @@ service cloud.firestore {
                  'desde', 'comido', 'crecimiento', 'cerrado', 'ayunos',
                  'ayunosTotales',
                  'regalado', 'donado', 'visita', 'curadaEl', 'accesorios',
-                 'desbloqueados', 'comprado', 'colores', 'coloresV'])
-            && d.especie in ['conejo', 'gatito', 'hamster', 'panda', 'rana',
-                 'perro', 'pinguino', 'unicornio', 'dinosaurio', 'zorro',
-                 'tortuga', 'ninfa']
-            && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 12
+                 'desbloqueados', 'comprado', 'colores', 'coloresV',
+                 'jubiladas', 'codigosUsados', 'cambioLibre'])
             && barra('hambre') && barra('limpieza')
             && barra('felicidad') && barra('salud')
             && d.peso is number && d.peso >= 55 && d.peso <= 150
-            && d.adoptada is number && d.medida is number
+            && d.medida is number
+            && (!('regalado' in d) || (d.regalado is map && d.regalado.size() <= 40))
+            && (!('visita' in d) || visitaCreible(d.visita))
+            && (!('curadaEl' in d) || (d.curadaEl is string && d.curadaEl.size() == 10));
+        }
+
+        // Y lo que sólo escribe su dueño: su historia, su despensa y su
+        // nivel. Una visita no toca nada de esto (`soloLoDeUnaVisita`), así
+        // que ahí no se mira.
+        function historiaCreible() {
+          let d = request.resource.data;
+          // Que la especie exista sale de su nivel: cero es "no existe". Era
+          // una lista de doce aparte, y recorrerla entera en cada escritura
+          // costaba un presupuesto que aquí hace falta para otra cosa; con
+          // los niveles, una del primero se resuelve mirando cinco.
+          return nivelDeEspecie(d.especie) > 0
+            && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 12
+            && d.adoptada is number
             && d.gastado is number && d.gastado >= 0
             && d.ultimoDia is string && d.ultimoDia.size() == 10
             && d.racha is int && d.racha >= 0
@@ -479,12 +503,87 @@ service cloud.firestore {
             && d.ayunos is int && d.ayunos >= 0
             // Opcional: las de antes de que se pudieran morir no lo traen.
             && (!('ayunosTotales' in d) || (d.ayunosTotales is int && d.ayunosTotales >= 0))
-            && (!('regalado' in d) || (d.regalado is map && d.regalado.size() <= 40))
             && (!('donado' in d) || (d.donado is map && d.donado.size() <= 40))
-            && (!('visita' in d) || visitaCreible(d.visita))
-            && (!('curadaEl' in d) || (d.curadaEl is string && d.curadaEl.size() == 10))
             && (!('colores' in d) || coloresCreibles(d.colores))
             && (!('coloresV' in d) || (d.coloresV is int && d.coloresV >= 1 && d.coloresV <= 2));
+        }
+
+        // Los tres contadores de los niveles, mirados **sólo donde cambian**.
+        //
+        // En una escritura normal no se tocan (`nivelesQuietos`), y lo que no
+        // se toca ya pasó por aquí cuando se escribió: repasarlo en cada
+        // compra es gastar presupuesto en nada. Son opcionales porque las
+        // mascotas de antes de los niveles no los traen, y no traerlos es
+        // valer cero, que es lo que eran.
+        function contadoresCreibles() {
+          let d = request.resource.data;
+          return (!('jubiladas' in d) || (d.jubiladas is int && d.jubiladas >= 0))
+            && (!('cambioLibre' in d) || (d.cambioLibre is int && d.cambioLibre >= 0))
+            && (!('codigosUsados' in d) || codigosCreibles(d.codigosUsados));
+        }
+
+        /* --------------------------------------------- los niveles de bichos */
+
+        // Los códigos que existen. Lista cerrada a propósito: un código que
+        // no esté aquí no se puede canjear, aunque el cliente lo acepte.
+        // Los códigos que existen. Lista cerrada a propósito: uno que no
+        // esté aquí no se canjea, aunque el cliente lo acepte. Y el tope de
+        // tamaño es **cuántos códigos hay**, que de paso impide repetidos
+        // sin tener que compararlo con su propio conjunto: al añadir un
+        // código nuevo hay que subirlo aquí (ver `CODIGOS` en mascotas.ts).
+        function codigosCreibles(l) {
+          return l is list && l.size() <= 1 && l.toSet().hasOnly(['POLLA']);
+        }
+
+        // En qué nivel está cada especie. Es la copia de `POR_NIVEL` en
+        // src/game/tiers.ts: **si cambia allí, cambia aquí**.
+        //
+        // Cero quiere decir que esa especie no existe, y es lo que usa
+        // `historiaCreible` para no tener que repetir la lista de las doce.
+        // Por eso el último tramo nombra al unicornio en vez de ser un
+        // "y si no, cuatro": sin eso, un bicho inventado entraría de nivel 4.
+        function nivelDeEspecie(e) {
+          return e in ['conejo', 'gatito', 'hamster', 'panda', 'rana'] ? 1
+            : (e in ['perro', 'pinguino', 'zorro'] ? 2
+            : (e in ['tortuga', 'ninfa', 'dinosaurio'] ? 3
+            : (e == 'unicornio' ? 4 : 0)));
+        }
+
+        // Hasta dónde llega quien ha jubilado a tantas. Una jubilación, un
+        // nivel, y el cuarto es el techo.
+        function nivelAbierto(jubiladas) {
+          return jubiladas >= 3 ? 4 : 1 + jubiladas;
+        }
+
+        // Cuántas ha jubilado, contando que las de antes no traen el campo.
+        function jubiladasDe(datos) {
+          return datos.get('jubiladas', 0);
+        }
+
+        // Si la especie que se escribe está a su alcance con ese nivel.
+        function especiePermitida(jubiladas) {
+          return nivelDeEspecie(request.resource.data.especie) <= nivelAbierto(jubiladas);
+        }
+
+        // Lo de la tienda se queda **tal cual**: ni se pierde ni aparece nada.
+        // En los relevos gratis esto es lo que impide que cambiar de mascota
+        // sea una forma de llenarse el armario sin pagar.
+        function armarioIntacto() {
+          return request.resource.data.get('desbloqueados', []).toSet()
+              == resource.data.get('desbloqueados', []).toSet()
+            && request.resource.data.gastado == resource.data.gastado;
+        }
+
+        // Los contadores de los niveles no se tocan en una escritura normal.
+        //
+        // Por claves tocadas y no comparando los tres campos uno a uno: una
+        // regla de Firestore gasta como mucho mil expresiones por escritura,
+        // y comprar un accesorio —con sus conjuntos y sus diferencias— ya
+        // andaba cerca del techo. Esto es una comprobación en vez de seis, y
+        // dice exactamente lo mismo.
+        function nivelesQuietos() {
+          return !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['jubiladas', 'cambioLibre', 'codigosUsados']);
         }
 
         // Lo de la tienda: lo comprado, lo puesto y lo gastado en ella. Sólo
@@ -675,12 +774,18 @@ service cloud.firestore {
 
         // Al adoptar se empieza de cachorro y sin haber comido nada: ni
         // comida gastada, ni días apuntados, ni tamaño regalado.
-        allow create: if esMia() && datosCreibles() && tiendaCreible()
+        allow create: if esMia() && datosCreibles() && historiaCreible() && tiendaCreible()
           && request.resource.data.gastado == 0
           && request.resource.data.crecimiento == 0.6
           && request.resource.data.comido.size() == 0
           && request.resource.data.get('desbloqueados', []).size() == 0
-          && request.resource.data.get('comprado', {}).size() == 0;
+          && request.resource.data.get('comprado', {}).size() == 0
+          // La primera es de nivel 1: no se ha jubilado nada todavía, y los
+          // contadores de los niveles empiezan a cero o no están.
+          && jubiladasDe(request.resource.data) == 0
+          && request.resource.data.get('cambioLibre', 0) == 0
+          && request.resource.data.get('codigosUsados', []).size() == 0
+          && nivelDeEspecie(request.resource.data.especie) == 1;
 
         // El día cerrado no retrocede. Es el gemelo de `gastoSoloSube` para
         // el otro lado de la cuenta: sin esto se podría volver a abrir una
@@ -723,6 +828,7 @@ service cloud.firestore {
             && request.resource.data.adoptada == resource.data.adoptada
             && gastoSoloSube() && etapaSoloSube() && cierreSoloAvanza()
             && desdeSeFijaUnaVez() && coloresSeFijanUnaVez()
+            && nivelesQuietos()
             && tiendaCreible()
             && compradoSeQueda() && compraPagada();
         }
@@ -748,15 +854,19 @@ service cloud.firestore {
             && d.get('desbloqueados', []).size() == 0
             && d.get('accesorios', {}) is map
             && d.get('accesorios', {}).size() == 0
-            && (!('comprado' in d) || (d.comprado is map && d.comprado.size() <= 40));
+            && (!('comprado' in d) || (d.comprado is map && d.comprado.size() <= 40))
+            // Lo que la muerte **no** se lleva: lo que costó meses de jugar.
+            // El armario se pierde porque se vuelve a comprar; los niveles,
+            // no, que son un mes de cuidados cada uno.
+            && nivelesQuietos();
         }
 
         // Resucitarla: quince puntos, y sigue siendo la misma. Por eso la
         // especie, los colores y el día en que la adoptaste no se mueven.
         function resucita() {
-          return vuelveAEmpezar(15)
-            && request.resource.data.especie == resource.data.especie
+          return request.resource.data.especie == resource.data.especie
             && request.resource.data.adoptada == resource.data.adoptada
+            && vuelveAEmpezar(20)
             && request.resource.data.get('colores', null) == resource.data.get('colores', null)
             && request.resource.data.get('coloresV', null) == resource.data.get('coloresV', null);
         }
@@ -770,13 +880,97 @@ service cloud.firestore {
         // valdrían nada: bastaría con pagar diez y quedarse con la misma.
         function readopta() {
           let d = request.resource.data;
-          return vuelveAEmpezar(10)
-            && d.adoptada > resource.data.adoptada
-            && (!('colores' in d) || d.get('coloresV', 0) == 2);
+          return d.adoptada > resource.data.adoptada
+            && d.gastado >= resource.data.gastado + 50
+            && vuelveAEmpezar(50)
+            && (!('colores' in d) || d.get('coloresV', 0) == 2)
+            // Morirse no desbloquea nada: se elige de lo que ya tenía.
+            && especiePermitida(jubiladasDe(resource.data));
         }
 
-        allow update: if esMia() && datosCreibles()
-          && (cuidadoDeCadaDia() || resucita() || readopta());
+        /* ------------------------------------- las puertas que no cuestan */
+
+        // El relevo de siempre: entra otra de cachorro y el armario se queda.
+        //
+        // Lo que lo separa de morirse es justo eso: aquí no has fallado, así
+        // que no se pierde nada comprado ni un punto de la despensa. Y por
+        // eso mismo `gastado` tiene que quedarse clavado: si pudiera subir,
+        // esta puerta sería la de la muerte pero gratis.
+        function relevoGratis() {
+          let d = request.resource.data;
+          return d.adoptada > resource.data.adoptada
+            && d.crecimiento == 0.6
+            && d.etapa == 0
+            && d.racha == 1
+            && armarioIntacto()
+            && cierreSoloAvanza() && desdeSeFijaUnaVez()
+            && (!('colores' in d) || d.get('coloresV', 0) == 2)
+            && (!('comprado' in d) || (d.comprado is map && d.comprado.size() <= 40))
+            && d.get('comprado', {}) == resource.data.get('comprado', {});
+        }
+
+        // Jubilarla: una al mes, y sube un nivel.
+        //
+        // El mes sí se puede comprobar aquí, porque `adoptada` son
+        // milisegundos y `request.time` también: es la única de las tres
+        // condiciones del cliente que el servidor puede repetir.
+        //
+        // **Que esté viva no se puede.** Morirse sale de integrar las barras
+        // hora a hora desde `medida`, igual que en `vuelveAEmpezar`. Lo que
+        // sí se mira es que la salud guardada no sea ya cero, que tumba el
+        // caso descarado; lo demás lo sostiene el cliente. Colarse por aquí
+        // con una muerta ahorra los cincuenta puntos, pero cuesta el mes de
+        // espera que la muerte no pide.
+        //
+        // Lo primero de todo es la cuenta de jubiladas, que es lo único que
+        // distingue esta puerta de las otras cuatro. Van **cinco** ramas en
+        // el mismo `allow update` y el presupuesto de expresiones es de la
+        // petición entera: una rama que se descarta tiene que descartarse en
+        // la primera línea, o entre todas se comen el margen y la última
+        // muere de un error de evaluación en vez de decidir.
+        function jubila() {
+          return contadoresCreibles()
+            && jubiladasDe(request.resource.data) == jubiladasDe(resource.data) + 1
+            && !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['cambioLibre', 'codigosUsados'])
+            && resource.data.salud > 0
+            && request.time.toMillis() >= resource.data.adoptada + 2592000000
+            && especiePermitida(jubiladasDe(resource.data) + 1)
+            && relevoGratis();
+        }
+
+        // Gastar un cambio de código: cualquiera de las doce, sin esperar.
+        //
+        // No sube el nivel y el código ya canjeado se queda donde está: lo
+        // que baja es el vale, que es lo que impide usarlo dos veces.
+        function cambiaPorCodigo() {
+          return contadoresCreibles()
+            && request.resource.data.get('cambioLibre', 0) == resource.data.get('cambioLibre', 0) - 1
+            && !request.resource.data.diff(resource.data).affectedKeys()
+              .hasAny(['jubiladas', 'codigosUsados'])
+            && relevoGratis();
+        }
+
+        // Canjear el código: apuntarlo y dejar un vale. Nada más se mueve.
+        //
+        // `hasOnly` sobre los campos tocados es lo que hace que esto sea sólo
+        // esto: sin él, canjear sería una puerta por la que colar cualquier
+        // otro cambio. El código tiene que ser nuevo —`codigosCreibles` ya
+        // impide repetidos dentro de la lista, y que la lista crezca en uno
+        // con los de antes dentro impide canjear dos veces el mismo—.
+        function canjea() {
+          let d = request.resource.data;
+          return request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['codigosUsados', 'cambioLibre'])
+            && contadoresCreibles()
+            && d.get('codigosUsados', []).size() == resource.data.get('codigosUsados', []).size() + 1
+            && d.get('codigosUsados', []).toSet().hasAll(resource.data.get('codigosUsados', []))
+            && d.get('cambioLibre', 0) == resource.data.get('cambioLibre', 0) + 1;
+        }
+
+        allow update: if esMia() && datosCreibles() && historiaCreible()
+          && (cuidadoDeCadaDia() || jubila() || canjea()
+              || cambiaPorCodigo() || resucita() || readopta());
 
         // La de otro de la liga también se puede cuidar: darle de comer,
         // bañarla, jugar con ella o mimarla. Pero sólo eso. Quien no es su

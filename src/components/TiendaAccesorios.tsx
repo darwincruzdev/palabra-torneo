@@ -26,6 +26,15 @@ import {
 } from '../game/accesorios';
 import type { ColoresMascota } from '../game/colores';
 import type { Especie, Hechura } from '../game/mascotas';
+import {
+  NIVELES,
+  NIVEL_MAXIMO,
+  NOMBRE_ESPECIE,
+  POR_NIVEL,
+  nivelDesbloqueado,
+  nombreDeNivel,
+  requisitoDe,
+} from '../game/tiers';
 import { colores, espaciado, fuentes, radio, texto as escala } from '../tema';
 
 /**
@@ -53,7 +62,32 @@ type Props = {
   comprados: IdAccesorio[];
   poner: (ranura: Ranura, id: IdAccesorio | null) => void;
   comprar: (id: IdAccesorio) => Promise<string | null>;
+  /** El escaparate de mascotas. Sin esto, la tienda es sólo de accesorios. */
+  mascotas?: Escaparate;
 };
+
+/**
+ * Lo que la tienda necesita saber del escaparate de mascotas.
+ *
+ * Las doce se ven siempre, tenga el nivel que tenga: la progresión sólo
+ * motiva si se ve lo que hay por delante. Lo que cambia con el nivel es
+ * cuáles se pueden elegir.
+ */
+export type Escaparate = {
+  /** Cuántas ha jubilado: de ahí sale hasta dónde llega. */
+  jubiladas: number;
+  /** Días que le faltan a la de ahora para ser adulta. Cero si ya lo es. */
+  diasParaJubilar: number;
+  /** Por qué no se la puede jubilar hoy, o null si sí. */
+  impedimento: string | null;
+  /** Cambios regalados por un código que le quedan sin gastar. */
+  cambiosLibres: number;
+  /** Abrir el relevo con esa especie ya marcada. */
+  elegir: (especie: Especie, con: 'jubilar' | 'codigo') => void;
+};
+
+/** Las dos mitades de la tienda. */
+type Seccion = 'accesorios' | 'mascotas';
 
 /** Desde aquí la tienda es una hoja centrada; por debajo, pantalla entera. */
 const ANCHO_HOJA = 600;
@@ -65,6 +99,8 @@ const ANCHO_TRES = 440;
 const LADO_PROBADOR = 116;
 /** A partir de este precio, comprar pide confirmación. */
 const PRECIO_CARO = 25;
+/** El bicho dentro de su tarjeta del escaparate. */
+const LADO_BICHO = 64;
 
 const pts = (n: number) => `${n} ${n === 1 ? 'pt' : 'pts'}`;
 
@@ -79,6 +115,7 @@ export function TiendaAccesorios({
   comprados,
   poner,
   comprar,
+  mascotas,
 }: Props) {
   const ventana = useWindowDimensions();
   const ancha = ventana.width >= ANCHO_HOJA;
@@ -88,6 +125,7 @@ export function TiendaAccesorios({
   const columnas = anchoCatalogo >= ANCHO_TRES ? 3 : 2;
   const anchoTarjeta = Math.floor((anchoCatalogo - espaciado.sm * (columnas - 1)) / columnas);
 
+  const [seccion, setSeccion] = useState<Seccion>('accesorios');
   const [filtro, setFiltro] = useState<Ranura | null>(null);
   const [probando, setProbando] = useState<IdAccesorio | null>(null);
   const [confirmando, setConfirmando] = useState(false);
@@ -150,6 +188,32 @@ export function TiendaAccesorios({
         </Pressable>
       </View>
 
+      {mascotas && (
+        <View style={estilos.secciones} accessibilityRole="tablist">
+          {(['accesorios', 'mascotas'] as Seccion[]).map((cual) => {
+            const activa = seccion === cual;
+            return (
+              <Pressable
+                key={cual}
+                onPress={() => {
+                  setSeccion(cual);
+                  probar(null);
+                }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: activa }}
+                style={[estilos.seccion, activa && estilos.seccionActiva]}
+              >
+                <Texto
+                  style={[estilos.seccionTexto, activa && estilos.seccionTextoActiva]}
+                >
+                  {cual === 'accesorios' ? 'Accesorios' : 'Mascotas'}
+                </Texto>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+
       <View style={estilos.probador}>
         <View style={estilos.peana}>
           <SpriteMascota
@@ -178,6 +242,15 @@ export function TiendaAccesorios({
         </View>
       </View>
 
+      {mascotas && seccion === 'mascotas' ? (
+        <Corral
+          escaparate={mascotas}
+          actual={especie}
+          ancho={anchoTarjeta}
+          cerrar={salir}
+        />
+      ) : (
+        <>
       <View style={estilos.pestanas} accessibilityRole="tablist">
         {([null, ...RANURAS] as (Ranura | null)[]).map((r) => {
           const activa = filtro === r;
@@ -234,6 +307,8 @@ export function TiendaAccesorios({
           );
         })}
       </ScrollView>
+        </>
+      )}
     </SafeAreaView>
   );
 
@@ -430,6 +505,140 @@ function Articulo({
 }
 
 /**
+ * Las doce mascotas, por niveles.
+ *
+ * Se ven todas desde el primer día, también las que faltan: cada grupo dice
+ * lo que hay que hacer para llegar. Elegir una sólo se puede cuando hay un
+ * relevo a mano —la de ahora es adulta, o queda un cambio de código—, y la
+ * cabecera dice cuál de los dos es y cuánto falta si no hay ninguno.
+ */
+function Corral({
+  escaparate,
+  actual,
+  ancho,
+  cerrar,
+}: {
+  escaparate: Escaparate;
+  actual: Especie;
+  ancho: number;
+  cerrar: () => void;
+}) {
+  const { jubiladas, diasParaJubilar, impedimento, cambiosLibres, elegir } = escaparate;
+  const conCodigo = cambiosLibres > 0;
+  const puedeJubilar = impedimento === null;
+  /*
+    Con el código valen las doce; jubilando, sólo hasta el nivel que estrena
+    al jubilar, que es el siguiente al de ahora.
+  */
+  const tope = conCodigo ? NIVEL_MAXIMO : nivelDesbloqueado(jubiladas + 1);
+  const abierto = conCodigo || puedeJubilar;
+
+  return (
+    <ScrollView
+      style={estilos.catalogo}
+      contentContainerStyle={estilos.corral}
+      showsVerticalScrollIndicator={false}
+    >
+      <View style={estilos.estadoRelevo}>
+        <Texto style={estilos.estadoRelevoTitulo}>
+          {conCodigo
+            ? 'Tienes un cambio de código'
+            : puedeJubilar
+              ? 'Ya se puede jubilar'
+              : 'Todavía no se puede jubilar'}
+        </Texto>
+        <Texto style={estilos.estadoRelevoTexto}>
+          {conCodigo
+            ? 'Elige cualquiera de las doce, sin esperar y sin subir de nivel.'
+            : puedeJubilar
+              ? 'Elige la que entra. Se queda con todo lo que has comprado en la tienda.'
+              : (impedimento ?? `Le faltan ${diasParaJubilar} días.`)}
+        </Texto>
+      </View>
+
+      {NIVELES.map((nivel) => {
+        const dentro = nivel <= nivelDesbloqueado(jubiladas);
+        return (
+          <View key={nivel} style={estilos.grupoNivel}>
+            <View style={estilos.cabeceraNivel}>
+              <Texto style={[estilos.nivel, !dentro && estilos.nivelCerrado]}>
+                {nombreDeNivel(nivel)}
+              </Texto>
+              <Texto style={estilos.requisito}>{requisitoDe(nivel)}</Texto>
+            </View>
+            <View style={estilos.rejillaBichos}>
+              {POR_NIVEL[nivel].map((cual) => (
+                <Bicho
+                  key={cual}
+                  especie={cual}
+                  ancho={ancho}
+                  esLaDeAhora={cual === actual}
+                  aMano={abierto && nivel <= tope}
+                  onPress={() => {
+                    cerrar();
+                    elegir(cual, conCodigo ? 'codigo' : 'jubilar');
+                  }}
+                />
+              ))}
+            </View>
+          </View>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+/** Una mascota del escaparate. */
+function Bicho({
+  especie,
+  ancho,
+  esLaDeAhora,
+  aMano,
+  onPress,
+}: {
+  especie: Especie;
+  ancho: number;
+  esLaDeAhora: boolean;
+  aMano: boolean;
+  onPress: () => void;
+}) {
+  const nombre = NOMBRE_ESPECIE[especie];
+  return (
+    <Pressable
+      onPress={aMano ? onPress : undefined}
+      disabled={!aMano}
+      accessibilityRole="button"
+      accessibilityState={{ selected: esLaDeAhora, disabled: !aMano }}
+      accessibilityLabel={aMano ? `Cambiar a ${nombre}` : nombre}
+      style={({ pressed }) => [
+        estilos.articulo,
+        { width: ancho },
+        esLaDeAhora && estilos.articuloPuesto,
+        pressed && aMano && estilos.articuloPulsado,
+      ]}
+    >
+      <View style={[estilos.escaparate, !aMano && estilos.atenuado]}>
+        <SpriteMascota especie={especie} estado="idle" lado={LADO_BICHO} ritmo="lento" quieta={!aMano} />
+      </View>
+      <Texto numberOfLines={1} style={[estilos.articuloNombre, !aMano && estilos.textoAtenuado]}>
+        {nombre}
+      </Texto>
+      <View style={estilos.articuloPie}>
+        {esLaDeAhora ? (
+          <View style={[estilos.chapa, estilos.chapaPuesto]}>
+            <Texto style={[estilos.chapaTexto, estilos.chapaTextoPuesto]}>La tuya</Texto>
+          </View>
+        ) : aMano ? (
+          <View style={estilos.chapa}>
+            <Texto style={estilos.chapaTexto}>Cambiar</Texto>
+          </View>
+        ) : null}
+      </View>
+    </Pressable>
+  );
+}
+
+/**
  * El botón de la tienda en la casa de la mascota: como un botón secundario
  * de la app, con los puntos que hay para gastar.
  */
@@ -602,6 +811,59 @@ const estilos = StyleSheet.create({
   comprarTextoNo: { color: colores.textoTenue },
   fallo: { color: colores.peligro, fontSize: escala.micro },
 
+  /* El conmutador grande: accesorios o mascotas. */
+  secciones: {
+    flexDirection: 'row',
+    gap: espaciado.sm,
+    paddingHorizontal: espaciado.md,
+    paddingBottom: espaciado.sm,
+  },
+  seccion: {
+    flex: 1,
+    alignItems: 'center',
+    paddingVertical: espaciado.sm,
+    borderRadius: radio.md,
+    borderWidth: 1,
+    borderColor: colores.borde,
+  },
+  seccionActiva: { borderColor: colores.acento, backgroundColor: colores.acentoApagado },
+  seccionTexto: {
+    color: colores.textoSuave,
+    fontFamily: fuentes.titular,
+    fontSize: escala.pequeno,
+    textTransform: 'uppercase',
+    letterSpacing: 1.2,
+  },
+  seccionTextoActiva: { color: colores.texto, fontFamily: fuentes.titularNegro },
+  corral: { padding: espaciado.md, gap: espaciado.md },
+  estadoRelevo: {
+    gap: 2,
+    padding: espaciado.sm,
+    borderRadius: radio.md,
+    backgroundColor: colores.superficie,
+  },
+  estadoRelevoTitulo: {
+    color: colores.texto,
+    fontFamily: fuentes.cuerpoFuerte,
+    fontSize: escala.pequeno,
+  },
+  estadoRelevoTexto: {
+    color: colores.textoSuave,
+    fontFamily: fuentes.cuerpo,
+    fontSize: escala.micro,
+  },
+  grupoNivel: { gap: espaciado.xs },
+  rejillaBichos: { flexDirection: 'row', flexWrap: 'wrap', gap: espaciado.sm },
+  cabeceraNivel: { flexDirection: 'row', alignItems: 'baseline', gap: espaciado.sm },
+  nivel: {
+    color: colores.acento,
+    fontFamily: fuentes.titularNegro,
+    fontSize: escala.pequeno,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+  },
+  nivelCerrado: { color: colores.textoTenue },
+  requisito: { color: colores.textoTenue, fontFamily: fuentes.cuerpo, fontSize: escala.micro },
   pestanas: {
     flexDirection: 'row',
     gap: espaciado.xs,
