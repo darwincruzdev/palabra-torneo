@@ -10,6 +10,7 @@ import sys
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(AQUI))
 import comun as c  # noqa: E402
+import posturas  # noqa: E402
 
 g = c.cargar_panda()
 C, ell, cap = g.C, g.ell, g.cap
@@ -125,6 +126,45 @@ def lado_cabeza(L):
     cara = union(sup(32, 24, 18.6, 16.0, 2.2), suave((40, 22), (50, 25.5), (55.5, 29.5), (53, 34), (44, 38), (36, 36)))
     m = L.pieza(Q, cara, PELO, shade=PELO_SH, hi=PELO_HI)
     L.dentro(Q, m, pol((22, 48), (24, 36), (30, 31.5), (38, 32.5), (45, 30), (48, 26.5), (60, 27), (60, 48)), CREMA)
+
+# ---------------------------------------------------------------- dormir y correr
+def dormir(L):
+    """Enroscado y tapado con la cola, que para eso es tan grande."""
+    Q = L.Qb
+    lomo = L.pieza(Q, sup(37.5, 48, 22.5, 13.2, 2.1), PELO, shade=PELO_SH, hi=PELO_HI)
+    L.costillas(lomo, 38, 46, PELO_SH)
+    L.cara(-9, 14, -5)
+    b = L.b
+    f = suave((61, 41), (64.5, 50), (61, 58.5), (50, 62), (34, 62), (20, 61.5), (11, 57), (11, 51 - b), (18, 47.6 - b),
+              (27, 48.4 - b), (37, 52), (47, 52), (54, 47), (57, 41))
+    m = L.pieza(L.Q, f, PELO, shade=PELO_SH, sh=(1.0, 2.4), hi=PELO_HI)
+    L.dentro(L.Q, m, pol((0, 40), (24, 40), (27.5, 50), (24.5, 52.5), (28, 55), (25, 57.5), (28.5, 64), (0, 64)), CREMA)
+
+
+def correr(L):
+    """Carrera rasante, con la cola flotando detrás."""
+    def cola(L, x, y):
+        v = 2.4 * c.math.sin(2 * c.math.pi * L.i / 6)
+        f = suave((x + 5, y - 3), (x, y - 8), (x - 5, y - 14 + v), (x - 11, y - 14 + v), (x - 14, y - 8 + v),
+                  (x - 12, y - 1 + v), (x - 6, y + 4 + v * .5), (x + 4, y + 4))
+        m = L.pieza(L.Q, f, PELO, shade=PELO_SH, sh=(0.6, 2.2))
+        L.dentro(L.Q, m, pol((x - 24, y - 26), (x + 4, y - 26), (x - 2, y - 10 + v), (x - 5, y - 11 + v), (x - 7, y - 7 + v),
+                             (x - 10, y - 8 + v), (x - 12, y - 3 + v), (x - 24, y)), CREMA)
+    posturas.cuadrupedo(L, posturas.GALOPE, pelo=PELO, sombra=PELO_SH, brillo=PELO_HI, lejos=PELO_FAR, mano=CALCETIN,
+                        mano_lejos=CALCETIN, barriga=CREMA, cx=26, cy=48.5, rx=15.5, ry=7.8, r=3.1, cola=cola,
+                        cabeza=(12, 9), zancada=1.15)
+
+
+def correr_frente(L):
+    def cola(L, x, y):
+        qx, qy = L.Q
+        eje = (42, 57)
+        a = 10 * c.math.sin(2 * c.math.pi * L.i / 6)
+        f = suave((36, 50), (42, 40), (47, 30), (54, 23), (60, 25), (61, 35), (55, 45), (46, 51))
+        m = L.pieza((qx, qy), girar(f, a, eje), PELO, shade=PELO_SH)
+        L.dentro((qx, qy), m, girar(pol((46, 15), (68, 15), (68, 36), (60, 34), (56, 37), (53, 32), (49, 33)), a, eje), CREMA)
+    posturas.cuadrupedo_frente(L, pelo=PELO, sombra=PELO_SH, brillo=PELO_HI, lejos=PELO_FAR, mano=CALCETIN, cola=cola)
+
 
 ZONAS_COLOR = {
     'principal': ['PELO', 'PELO_SH', 'PELO_HI', 'PELO_FAR', 'CALCETIN', 'OUT'],

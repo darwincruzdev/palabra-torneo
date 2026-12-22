@@ -10,6 +10,7 @@ import sys
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(AQUI))
 import comun as c  # noqa: E402
+import posturas  # noqa: E402
 
 g = c.cargar_panda()
 C, ell, cap = g.C, g.ell, g.cap
@@ -115,6 +116,52 @@ def lado_cabeza(L):
     a = max(0, -L.p['oy']) * 5 + L.meneo * 0.5
     o = L.pieza(Q, girar(f, a, (28, 8)), PELO, hi=PELO_HI)
     L.dentro(Q, o, girar(pol((8, 20), (15, 21), (18, 18), (22, 21), (26, 18), (32, 21), (32, 36), (8, 36)), a, (28, 8)), OREJA)
+
+# ---------------------------------------------------------------- dormir y correr
+def dormir(L):
+    """Echado, con la cabeza sobre las patas. En sueños mueve una y el rabo."""
+    Q = L.Qb
+    a = 10 * (L.i % 2) * (L.b > 0.5)
+    m = L.pieza(L.Q, girar(union(gota(54, 54, 60, 50, 3.6, 3.2), gota(60, 50, 62, 44, 3.2, 1.9)), a, (54, 54)),
+                PELO, shade=PELO_SH)
+    L.dentro(L.Q, m, girar(ell(62.5, 43, 5, 5), a, (54, 54)), CREMA)
+    lomo = L.pieza(Q, sup(38.5, 49.5, 19.5, 11.6, 2.2), PELO, shade=PELO_SH)
+    L.costillas(lomo, 38, 48, PELO_SH)
+    L.pieza(Q, ell(50, 52.5, 9.6, 8.4), PELO, hi=PELO_HI)
+    pie = L.pieza(L.Q, ell(51, 59, 7.4, 2.9), CREMA)
+    L.dentro(L.Q, pie, cap(55.5, 58.6, 55.5, 61, 0.6), DEDO)
+    for x, sube in ((16, 0), (30, 1.6 * (L.i in (2, 4)))):
+        p = L.pieza(L.Q, ell(x, 58.8 - sube, 6.4, 3.1), CREMA)
+        for d in (-1.8, 1.8):
+            L.dentro(L.Q, p, cap(x + d, 59.4 - sube, x + d, 62 - sube, 0.6), DEDO)
+    L.cara(-7, 14.5, -3)
+
+
+def correr(L):
+    """Galope con las orejas al viento."""
+    def cola(L, x, y):
+        f = union(gota(x + 2, y, x - 4, y - 5, 3.4, 3.0), gota(x - 4, y - 5, x - 5, y - 12, 3.0, 1.8))
+        a = L.meneo * 1.6
+        m = L.pieza(L.Q, girar(f, a, (x + 2, y)), PELO, shade=PELO_SH)
+        L.dentro(L.Q, m, girar(ell(x - 5, y - 12, 5, 5), a, (x + 2, y)), CREMA)
+
+    def al_viento(L):
+        L.meneo = 42 + 34 * c.math.sin(2 * c.math.pi * (L.i + 1) / 6)
+    posturas.cuadrupedo(L, posturas.GALOPE, pelo=PELO, sombra=PELO_SH, brillo=PELO_HI, lejos=PELO_FAR, mano=CREMA,
+                        mano_lejos=CREMA_SH, barriga=CREMA, ry=9.2, r=3.4, cola=cola, antes=al_viento)
+
+
+def correr_frente(L):
+    def cola(L, x, y):
+        f = union(gota(38, 44, 46, 34, 3.4, 3.0), gota(46, 34, x + 11, 25, 3.0, 1.9))
+        m = L.pieza(L.Q, f, PELO, shade=PELO_SH)
+        L.dentro(L.Q, m, ell(x + 11, 25, 5, 5), CREMA)
+
+    def al_viento(L):
+        L.meneo = 50 * abs(c.math.sin(2 * c.math.pi * L.i / 6))
+    posturas.cuadrupedo_frente(L, pelo=PELO, sombra=PELO_SH, brillo=PELO_HI, lejos=PELO_FAR, mano=CREMA, cola=cola,
+                               antes=al_viento)
+
 
 ZONAS_COLOR = {
     'principal': ['PELO', 'PELO_SH', 'PELO_HI', 'PELO_FAR', 'OREJA', 'OUT'],

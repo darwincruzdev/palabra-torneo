@@ -8,10 +8,14 @@ Uso:  python generar.py
 import importlib.util
 import os
 import shutil
+import sys
 
 import numpy as np
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(AQUI))
+import posturas  # noqa: E402
+
 PANDA = os.path.join(AQUI, '..', 'panda', 'generar.py')
 _spec = importlib.util.spec_from_file_location('panda_generar', PANDA)
 g = importlib.util.module_from_spec(_spec)
@@ -87,31 +91,9 @@ def draw_seed(cv, Q, cx, cy):
 
 
 # ---------------------------------------------------------------- de frente
-def render(p, with_fx=True):
-    cv = np.zeros((G, G, 4), np.uint8)
-    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(p['sx'], p['sy'], PIV) @ S(BASE * g.CHAR_SCALE, BASE * g.CHAR_SCALE, PIV)
-    Mh = Mg @ T(p['hdx'], p['hdy']) @ R(p['hrot'], NECK)
-    Qg, Qh = coords(g.body_M(Mg)), coords(Mh)
-    if with_fx:
-        for fx in p['fx']:
-            if fx[0] == 'confetti':
-                g.draw_fx(cv, fx, None)
-
-    for cx, (dx, dy) in ((25, p['ll']), (39, p['rl'])):
-        part(cv, Qg, ell(cx + dx, 58.0 + dy, 5.6, 3.8), FUR, hi=FUR_HI)
-    body = part(cv, Qg, ell(32, 47, 15.5, 11.8), FUR, shade=FUR_SH)
-    belly = ell(32, 49, 10.5, 9.2)
-    inside(cv, Qg, body, belly, CREAM)
-    inside(cv, Qg, body, lambda qx, qy: belly(qx, qy) & ~belly(qx + 1.0, qy + 1.4), CREAM_SH)
-    g.ribs(cv, Qg, body & belly(*Qg), CREAM_SH)
-
-    def arms():
-        for sh, hd in (((21.5, 41.5), p['lh']), ((42.5, 41.5), p['rh'])):
-            part(cv, Qg, cap(sh[0], sh[1], hd[0], hd[1], 3.6), FUR, hi=FUR_HI)
-
-    if not p['front']:
-        arms()
-
+def cara(cv, Mh, p):
+    """La cabeza de frente, con su cara. Devuelve dónde cae cada cosa."""
+    Qh = coords(Mh)
     round_ear(cv, Qh, 14.5, 11.5, 6.2)
     round_ear(cv, Qh, 49.5, 11.5, 6.2)
     head = part(cv, Qh, ell(32, 25, 21.5, 16.5), FUR, shade=FUR_SH)
@@ -134,6 +116,37 @@ def render(p, with_fx=True):
             glyph(cv, g.BROWS[p['brows']], ax, ay, k, mirror=(side == 1))
     ax, ay = fwd(Mh, (32, 30.8))
     glyph(cv, g.MOUTHS[p['mouth']], ax, ay, k, valign='t')
+    return {'Mh': Mh, 'eL': fwd(Mh, (23, 26.2)), 'eR': fwd(Mh, (41, 26.2)),
+         'm': fwd(Mh, (32, 30.8)), 'top': fwd(Mh, (32, 8.0)),
+         'hl': fwd(Mh, (11.5, 21)), 'hr': fwd(Mh, (52.5, 21)), 'hrt': fwd(Mh, (51, 5))}
+
+
+def render(p, with_fx=True):
+    cv = np.zeros((G, G, 4), np.uint8)
+    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(p['sx'], p['sy'], PIV) @ S(BASE * g.CHAR_SCALE, BASE * g.CHAR_SCALE, PIV)
+    Mh = Mg @ T(p['hdx'], p['hdy']) @ R(p['hrot'], NECK)
+    Qg = coords(g.body_M(Mg))
+    if with_fx:
+        for fx in p['fx']:
+            if fx[0] == 'confetti':
+                g.draw_fx(cv, fx, None)
+
+    for cx, (dx, dy) in ((25, p['ll']), (39, p['rl'])):
+        part(cv, Qg, ell(cx + dx, 58.0 + dy, 5.6, 3.8), FUR, hi=FUR_HI)
+    body = part(cv, Qg, ell(32, 47, 15.5, 11.8), FUR, shade=FUR_SH)
+    belly = ell(32, 49, 10.5, 9.2)
+    inside(cv, Qg, body, belly, CREAM)
+    inside(cv, Qg, body, lambda qx, qy: belly(qx, qy) & ~belly(qx + 1.0, qy + 1.4), CREAM_SH)
+    g.ribs(cv, Qg, body & belly(*Qg), CREAM_SH)
+
+    def arms():
+        for sh, hd in (((21.5, 41.5), p['lh']), ((42.5, 41.5), p['rh'])):
+            part(cv, Qg, cap(sh[0], sh[1], hd[0], hd[1], 3.6), FUR, hi=FUR_HI)
+
+    if not p['front']:
+        arms()
+
+    A = cara(cv, Mh, p)
 
     if p['front']:
         arms()
@@ -142,9 +155,6 @@ def render(p, with_fx=True):
         draw_seed(cv, Qg, (ax + bx) / 2, (ay + by) / 2 - 1)
 
     if with_fx:
-        A = {'Mh': Mh, 'eL': fwd(Mh, (23, 26.2)), 'eR': fwd(Mh, (41, 26.2)),
-             'm': fwd(Mh, (32, 30.8)), 'top': fwd(Mh, (32, 8.0)),
-             'hl': fwd(Mh, (11.5, 21)), 'hr': fwd(Mh, (52.5, 21)), 'hrt': fwd(Mh, (51, 5))}
         for fx in p['fx']:
             if fx[0] != 'confetti':
                 g.draw_fx(cv, fx, A)
@@ -158,19 +168,9 @@ g.SIDE_MOUTHS = {
 }
 
 
-def render_side(p):
-    cv = np.zeros((G, G, 4), np.uint8)
-    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(BASE * g.CHAR_SCALE, BASE * g.CHAR_SCALE, PIV)
-    Mh = Mg @ T(0, p['hdy']) @ R(p['hrot'], NECK)
-    Qg, Qh = coords(g.body_M(Mg)), coords(Mh)
-    (nfx, nfl), (ffx, ffl) = p['nf'], p['ff']
-
-    part(cv, Qg, cap(29, 42.5, *p['fh'], 3.3), FUR_FAR)
-    part(cv, Qg, cap(33, 55.5, 33 + ffx, 58.6 - ffl, 3.4), FUR_FAR)
-    body = part(cv, Qg, ell(31, 47.5, 14, 11), FUR, shade=FUR_SH)
-    inside(cv, Qg, body, ell(38.5, 50, 7, 7.5), CREAM)
-    part(cv, Qg, cap(29, 55.5, 29 + nfx, 58.6 - nfl, 3.4), FUR, hi=FUR_HI)
-
+def cara_de_lado(cv, Mh, p):
+    """La cabeza de perfil."""
+    Qh = coords(Mh)
     round_ear(cv, Qh, 34, 6.5, 5.0, col=FUR_FAR, inner_col=None)
     round_ear(cv, Qh, 24.5, 7.8, 5.8)
     head = part(cv, Qh, union(ell(32, 25, 19.5, 16.5), ell(46, 30, 5.6, 4.6)), FUR, shade=FUR_SH)
@@ -182,6 +182,22 @@ def render_side(p):
     glyph(cv, g.EYES[p['eyes']][0], ax, ay)
     ax, ay = fwd(Mh, (50.8, 28.4))
     glyph(cv, g.SIDE_MOUTHS[p['mouth']], ax, ay, valign='t')
+
+
+def render_side(p):
+    cv = np.zeros((G, G, 4), np.uint8)
+    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(BASE * g.CHAR_SCALE, BASE * g.CHAR_SCALE, PIV)
+    Mh = Mg @ T(0, p['hdy']) @ R(p['hrot'], NECK)
+    Qg = coords(g.body_M(Mg))
+    (nfx, nfl), (ffx, ffl) = p['nf'], p['ff']
+
+    part(cv, Qg, cap(29, 42.5, *p['fh'], 3.3), FUR_FAR)
+    part(cv, Qg, cap(33, 55.5, 33 + ffx, 58.6 - ffl, 3.4), FUR_FAR)
+    body = part(cv, Qg, ell(31, 47.5, 14, 11), FUR, shade=FUR_SH)
+    inside(cv, Qg, body, ell(38.5, 50, 7, 7.5), CREAM)
+    part(cv, Qg, cap(29, 55.5, 29 + nfx, 58.6 - nfl, 3.4), FUR, hi=FUR_HI)
+
+    cara_de_lado(cv, Mh, p)
     part(cv, Qg, cap(33, 42.5, *p['nh'], 3.3), FUR, hi=FUR_HI)
 
     for fx in p['fx']:
@@ -201,9 +217,58 @@ for pose in g.ANIMS['eat']:
     ax, ay, bx, by = pose['bamboo']
     pose['lh'], pose['rh'] = (28.5, ay + 2.5), (35.5, by + 2.5)
 
+# ---------------------------------------------------------------- dormir y correr
+PAJA = C(236, 206, 128)
+PAJA_SH = C(206, 166, 88)
+PAJA_OUT = C(150, 110, 54)
+
+
+def cama(cv, Q, delante):
+    """Su nido de paja: el montón detrás y las briznas sueltas por delante."""
+    f = posturas.sup(32, 59 if delante else 57, 30, 3.4 if delante else 6.5, 2.2)
+    m = f(*Q)
+    cv[g.dil(m) & ~m] = PAJA_OUT
+    cv[m] = PAJA
+    for j, x in enumerate(range(4, 62, 5)):
+        lado = 2.6 if j % 2 else -2.6
+        cv[m & cap(x - lado, 55, x + lado, 62, 0.55)(*Q)] = PAJA_SH
+    if delante:
+        for x, y, dx in ((3, 57, -3), (12, 57, 3), (51, 57, -3), (60, 57, 3)):
+            cv[cap(x, y, x + dx, y - 4, 0.55)(*Q)] = PAJA_SH
+
+
+def dormir(L):
+    """Una bola con la cara metida en la barriga, en su nido."""
+    Q = L.Qb
+    cama(L.cv, L.Q, False)
+    bola = part(L.cv, Q, posturas.sup(32, 43.5, 25, 18.5, 2.1), FUR, shade=FUR_SH)
+    for x, a in ((26, -12), (32, 0), (38, 12)):
+        L.dentro(Q, bola, ell(x, 26.8, 1.3, 3.6, a), STRIPE)
+    L.cara(0, 17, 0, 0.86)
+    for x in (27.5, 36.5):
+        part(L.cv, L.Q, ell(x, 55.6 - 5 * L.alza, 3.6, 2.9), FUR, hi=FUR_HI)
+    cama(L.cv, L.Q, True)
+
+
+def correr(L):
+    """Pegado al suelo, con las patitas a toda velocidad."""
+    def cola(L, x, y):
+        part(L.cv, L.Q, ell(x, y + 3, 2.2, 2.0), FUR)
+    posturas.cuadrupedo(L, posturas.CORRETEO, pelo=FUR, sombra=FUR_SH, brillo=FUR_HI, lejos=FUR_FAR, barriga=CREAM,
+                        cx=24, cy=49, rx=16.5, ry=10.6, r=2.7, cola=cola, cabeza=(10, 11), muslo=False)
+
+
+def correr_frente(L):
+    posturas.cuadrupedo_frente(L, pelo=FUR, sombra=FUR_SH, brillo=FUR_HI, lejos=FUR_FAR, ancho=18, r=3.4,
+                               salto=1.2, paso=3.4)
+
+
 g.render = render
 g.render_side = render_side
+g.CARA = lambda L: cara(L.cv, L.Mh, L.p)
+g.PERFIL = lambda L: cara_de_lado(L.cv, L.Mh, L.p)
 g.OUTDIR = AQUI
+posturas.montar(g, globals())
 
 # Las zonas que se pueden pintar desde la app (ver `preparar_zonas`): la
 # primera de cada una es su base. Las lee también ../zonas.py.
@@ -219,6 +284,5 @@ if __name__ == '__main__':
         shutil.copy(os.path.join(AQUI, '..', 'panda', 'preview.html'), plantilla)
         html = open(plantilla, encoding='utf-8').read().replace('Panda — animaciones', 'Hámster — animaciones')
         open(plantilla, 'w', encoding='utf-8').write(html)
-    import sys
-    g.preparar_zonas(sys.modules[__name__], ZONAS_COLOR, ['draw_seed'])
+    g.preparar_zonas(sys.modules[__name__], ZONAS_COLOR, ['draw_seed', 'cama'])
     g.main(sys.argv[1:])

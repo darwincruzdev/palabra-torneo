@@ -10,6 +10,7 @@ import sys
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(AQUI))
 import comun as c  # noqa: E402
+import posturas  # noqa: E402
 
 g = c.cargar_panda()
 C, ell, cap = g.C, g.ell, g.cap
@@ -107,6 +108,64 @@ def lado_cabeza(L):
     m = L.pieza(L.Qh, union(sup(32.5, 23.8, 18.8, 16.4, 2.3), ell(46.5, 29.5, 6.6, 6.2)), PIEL, shade=PIEL_SH, hi=PIEL_HI)
     for x, y in ((24, 12), (31, 10), (26, 17)):
         L.dentro(L.Qh, m, ell(x, y, 2.1, 1.8), LUNAR)
+
+# ---------------------------------------------------------------- dormir y correr
+HUECO = C(70, 40, 34)
+
+
+def placas(L, Q, m, x, y, rx, ry):
+    """Las placas del caparazón: una fila en medio y las de los lados."""
+    for f in (cap(x - rx, y + ry * 0.35, x + rx, y + ry * 0.35, 0.6), cap(x - rx * 0.42, y - ry, x - rx * 0.30, y + ry * 0.35, 0.6),
+              cap(x + rx * 0.42, y - ry, x + rx * 0.30, y + ry * 0.35, 0.6), cap(x, y + ry * 0.35, x, y + ry, 0.6),
+              cap(x - rx * 0.62, y + ry * 0.35, x - rx * 0.66, y + ry, 0.6), cap(x + rx * 0.62, y + ry * 0.35, x + rx * 0.66, y + ry, 0.6)):
+        L.dentro(Q, m, f, CAPARAZON_SH)
+
+
+def dormir(L):
+    """Se mete en el caparazón: por el hueco sólo asoma la cara dormida."""
+    Q, b = L.Qb, L.b
+    fuera = L.alza  # lo que le falta por meterse
+    for s in (-1, 1):
+        L.pieza(L.Q, ell(32 + s * (17 + 5 * fuera), 58.6, 5.6, 3.0), PIEL, hi=PIEL_HI)
+    casa = L.pieza(Q, sup(32, 46.5, 27, 15.5, 2.3), CAPARAZON, shade=CAPARAZON_SH, hi=CAPARAZON_HI)
+    placas(L, Q, casa, 32, 44, 27, 14)
+    L.pieza(Q, corte(sup(32, 47.5, 28.5, 13.5, 2.6), lambda x, y: y > 54), PETO, shade=PETO_SH, sh=(0, 1.6))
+    boca = L.pieza(L.Q, sup(32, 48.5 - b * 0.6, 16.5, 10.6, 2.3), HUECO)
+    if fuera >= 1:
+        L.cara(0, 15, 0, 0.9)
+        return
+    antes, L.cv = L.cv, L.cv * 0
+    L.cara(0, 20.4 + 5 * fuera - b * 0.4, 0, 0.72 + 0.1 * fuera)
+    dentro, L.cv = L.cv, antes
+    m = boca & (dentro[..., 3] > 0)
+    L.cv[m] = dentro[m]
+    mx, my = L.A['m']
+    L.A['m'] = (mx + 2, my - 4)  # la burbuja, que no se salga por abajo
+
+
+def correr(L):
+    """A cuatro patas y con todo el empeño del mundo, que tampoco es mucho."""
+    def cola(L, x, y):
+        L.pieza(L.Q, gota(x + 2, y + 9, x - 4, y + 11, 2.4, 0.9), PIEL)
+
+    def concha(L, m, cx, cy, rx, ry):
+        placas(L, L.Q, m, cx, cy - 1, rx, ry)
+        L.dentro(L.Q, m, lambda x, y: y > cy + ry * 0.62, PETO)
+        L.dentro(L.Q, m, lambda x, y: (y > cy + ry * 0.50) & (y <= cy + ry * 0.62), CAPARAZON_SH)
+    posturas.cuadrupedo(L, posturas.TROTE, pelo=CAPARAZON, sombra=CAPARAZON_SH, lejos=PIEL_FAR, patas=(PIEL, PIEL_FAR),
+                        cx=22, cy=45, rx=18, ry=12.4, r=3.7, cola=cola, encima=concha, muslo=False, cabeza=(13, 9),
+                        zancada=0.8, giro=0.6)
+    if L.i % 6 in (1, 2, 4, 5):
+        px, py = g.fwd(L.Mh, (24 - 2 * (L.i % 3), 6 - 3 * (L.i % 3)))
+        g.glyph(L.cv, g.DROP, px, py, outline=g.TEAR_OUT)
+
+
+def correr_frente(L):
+    def concha(L, m, sube):
+        placas(L, L.Q, m, 32, 42 - sube, 20, 13)
+    posturas.cuadrupedo_frente(L, pelo=CAPARAZON, sombra=CAPARAZON_SH, patas=(PIEL, PIEL_FAR), ancho=23, r=4.4,
+                               salto=1, paso=3.6, encima=concha)
+
 
 ZONAS_COLOR = {
     'principal': ['PIEL', 'PIEL_SH', 'PIEL_HI', 'PIEL_FAR', 'LUNAR', 'OUT'],

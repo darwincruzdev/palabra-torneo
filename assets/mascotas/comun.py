@@ -14,6 +14,7 @@ Un módulo de especie define:
   lado_detras(L), lado_pierna(L, x, pie, lejos), lado_cuerpo(L),
   lado_brazo(L, hombro, mano, lejos), lado_cabeza(L)
   comida(cv, Q, cx, cy)        lo que come, sujeto entre las patitas
+  dormir(L), correr(L), correr_frente(L)   ver posturas.py
   ESQ                          medidas: ojos, boca, cráneo… (ver `ESQ_BASE`)
 y al final llama a `montar`.
 """
@@ -301,28 +302,8 @@ def montar(g, ns, nombre, zonas, burbuja, glifos):
             return g.body_M(Mg)
         return Mg @ T(lado * (g.BODY_KX - 1) * 16, 0)
 
-    def render(p, with_fx=True):
-        cv = np.zeros((G, G, 4), np.uint8)
-        e = g.BASE * g.CHAR_SCALE
-        Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(p['sx'], p['sy'], PIV) @ S(e, e, PIV)
-        Mh = Mg @ T(p['hdx'], p['hdy']) @ R(p['hrot'], NECK)
-        L = Lienzo(g, cv, coords(g.body_M(Mg)), coords(Mh), coords(cola_M(Mg, 1)), p)
-        if with_fx:
-            for fx in p['fx']:
-                if fx[0] == 'confetti':
-                    g.draw_fx(cv, fx, None)
-
-        ns['detras'](L)
-        ns['piernas'](L)
-        ns['cuerpo'](L)
-
-        def brazos():
-            y = esq['hombro']
-            ns['brazo'](L, (21.5, y), p['lh'], 0)
-            ns['brazo'](L, (42.5, y), p['rh'], 1)
-
-        if not p['front']:
-            brazos()
+    def cara(L):
+        cv, Mh, p = L.cv, L.Mh, L.p
         ns['cabeza'](L)
 
         if p['blush']:
@@ -341,6 +322,45 @@ def montar(g, ns, nombre, zonas, burbuja, glifos):
         boca = (32, esq['boca_y'])
         ax, ay = fwd(Mh, boca)
         glyph(cv, g.MOUTHS[p['mouth']], ax, ay, k, valign='t')
+        oy = esq['ojo_y']
+        return {'Mh': Mh, 'eL': fwd(Mh, (32 - esq['ojo_x'], oy)), 'eR': fwd(Mh, (32 + esq['ojo_x'], oy)),
+             'm': fwd(Mh, boca), 'top': fwd(Mh, (32, esq['craneo'])),
+             'hl': fwd(Mh, (11.0, 20)), 'hr': fwd(Mh, (53.0, 20)), 'hrt': fwd(Mh, (53, 6.5))}
+
+    def perfil(L):
+        cv, Mh, p = L.cv, L.Mh, L.p
+        ns['lado_cabeza'](L)
+        ax, ay = fwd(Mh, esq['lado_ojo'])
+        glyph(cv, g.EYES[p['eyes']][0], ax, ay)
+        cx, cy = fwd(Mh, (esq['lado_ojo'][0] + 0.8, esq['ceja_y']))
+        glyph(cv, CEJA, cx, cy, mirror=True)
+        ax, ay = fwd(Mh, esq['lado_boca'])
+        glyph(cv, g.SIDE_MOUTHS[p['mouth']], ax, ay, valign='t')
+
+    def render(p, with_fx=True):
+        cv = np.zeros((G, G, 4), np.uint8)
+        e = g.BASE * g.CHAR_SCALE
+        Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(p['sx'], p['sy'], PIV) @ S(e, e, PIV)
+        Mh = Mg @ T(p['hdx'], p['hdy']) @ R(p['hrot'], NECK)
+        L = Lienzo(g, cv, coords(g.body_M(Mg)), coords(Mh), coords(cola_M(Mg, 1)), p)
+        L.Mh = Mh
+        if with_fx:
+            for fx in p['fx']:
+                if fx[0] == 'confetti':
+                    g.draw_fx(cv, fx, None)
+
+        ns['detras'](L)
+        ns['piernas'](L)
+        ns['cuerpo'](L)
+
+        def brazos():
+            y = esq['hombro']
+            ns['brazo'](L, (21.5, y), p['lh'], 0)
+            ns['brazo'](L, (42.5, y), p['rh'], 1)
+
+        if not p['front']:
+            brazos()
+        A = cara(L)
 
         if p['front']:
             brazos()
@@ -349,10 +369,6 @@ def montar(g, ns, nombre, zonas, burbuja, glifos):
             ns['comida'](cv, L.Qg, (ax + bx) / 2, (ay + by) / 2)
 
         if with_fx:
-            oy = esq['ojo_y']
-            A = {'Mh': Mh, 'eL': fwd(Mh, (32 - esq['ojo_x'], oy)), 'eR': fwd(Mh, (32 + esq['ojo_x'], oy)),
-                 'm': fwd(Mh, boca), 'top': fwd(Mh, (32, esq['craneo'])),
-                 'hl': fwd(Mh, (11.0, 20)), 'hr': fwd(Mh, (53.0, 20)), 'hrt': fwd(Mh, (53, 6.5))}
             for fx in p['fx']:
                 if fx[0] != 'confetti':
                     g.draw_fx(cv, fx, A)
@@ -364,6 +380,7 @@ def montar(g, ns, nombre, zonas, burbuja, glifos):
         Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(e, e, PIV)
         Mh = Mg @ T(0, p['hdy']) @ R(p['hrot'], NECK)
         L = Lienzo(g, cv, coords(g.body_M(Mg)), coords(Mh), coords(cola_M(Mg, -1)), p)
+        L.Mh = Mh
         (nfx, nfl), (ffx, ffl) = p['nf'], p['ff']
 
         ns['lado_detras'](L)
@@ -371,13 +388,7 @@ def montar(g, ns, nombre, zonas, burbuja, glifos):
         ns['lado_pierna'](L, 33, (33 + ffx, 58.4 - ffl), True)
         ns['lado_cuerpo'](L)
         ns['lado_pierna'](L, 29, (29 + nfx, 58.4 - nfl), False)
-        ns['lado_cabeza'](L)
-        ax, ay = fwd(Mh, esq['lado_ojo'])
-        glyph(cv, g.EYES[p['eyes']][0], ax, ay)
-        cx, cy = fwd(Mh, (esq['lado_ojo'][0] + 0.8, esq['ceja_y']))
-        glyph(cv, CEJA, cx, cy, mirror=True)
-        ax, ay = fwd(Mh, esq['lado_boca'])
-        glyph(cv, g.SIDE_MOUTHS[p['mouth']], ax, ay, valign='t')
+        perfil(L)
         ns['lado_brazo'](L, (33, 42.5), p['nh'], False)
         velocidad(g, cv, p, 3)
         return cv[:, ::-1].copy() if p['flip'] else cv
@@ -399,6 +410,9 @@ def montar(g, ns, nombre, zonas, burbuja, glifos):
         return f
 
     g.render, g.render_side = encajada(render), encajada(render_side)
+    g.CARA, g.PERFIL = cara, perfil
+    import posturas  # aquí, que posturas usa este módulo
+    posturas.montar(g, ns)
     ns['ZONAS_COLOR'] = zonas
 
 
@@ -410,5 +424,5 @@ def principal(g, ns, nombre, titulo, argv):
         shutil.copy(os.path.join(AQUI, 'panda', 'preview.html'), plantilla)
         html = open(plantilla, encoding='utf-8').read().replace('Panda — animaciones', f'{titulo} — animaciones')
         open(plantilla, 'w', encoding='utf-8').write(html)
-    g.preparar_zonas(sys.modules[ns['__name__']], ns['ZONAS_COLOR'], ['comida'])
+    g.preparar_zonas(sys.modules[ns['__name__']], ns['ZONAS_COLOR'], [n for n in ('comida', 'cama') if n in ns])
     g.main(argv)

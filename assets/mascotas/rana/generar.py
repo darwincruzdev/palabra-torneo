@@ -8,10 +8,14 @@ Uso:  python generar.py
 import importlib.util
 import os
 import shutil
+import sys
 
 import numpy as np
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(AQUI))
+import posturas  # noqa: E402
+
 PANDA = os.path.join(AQUI, '..', 'panda', 'generar.py')
 _spec = importlib.util.spec_from_file_location('panda_generar', PANDA)
 g = importlib.util.module_from_spec(_spec)
@@ -86,11 +90,37 @@ def draw_fly(cv, Q, cx, cy):
 
 
 # ---------------------------------------------------------------- de frente
+def cara(cv, Mh, p):
+    """La cabeza de frente, con su cara. Devuelve dónde cae cada cosa."""
+    Qh = coords(Mh)
+    head = union(ell(32, 26.5, 21, 14.5), ell(21.5, 12.5, 8, 7.5), ell(42.5, 12.5, 8, 7.5))
+    hm = part(cv, Qh, head, SKIN, shade=SKIN_SH)
+    inside(cv, Qh, hm, ell(32, 16.5, 2.8, 1.9), SPOT)
+    if p['blush']:
+        col, rx, ry = g.BLUSHES[p['blush']]
+        for cx in (16.5, 47.5):
+            part(cv, Qh, ell(cx, 28.5, rx + 0.4, ry + 0.2), col, outline=False)
+
+    k = round((p['rot'] + p['hrot']) / 90)
+    rows, mir = g.EYES[p['eyes']]
+    for side, bx in ((0, 21.5), (1, 42.5)):
+        ax, ay = fwd(Mh, (bx, 12.5))
+        glyph(cv, rows, ax + p['look'], ay, k, mirror=(side == 1 and mir))
+        if p['brows']:
+            ax, ay = fwd(Mh, (bx + 3 if side == 0 else bx - 3, 21.0))  # bajo los ojos, como en la referencia
+            glyph(cv, g.BROWS[p['brows']], ax, ay, k, mirror=(side == 1))
+    ax, ay = fwd(Mh, (32, 24.5))
+    glyph(cv, g.MOUTHS[p['mouth']], ax, ay, k, valign='t')
+    return {'Mh': Mh, 'eL': fwd(Mh, (21.5, 12.5)), 'eR': fwd(Mh, (42.5, 12.5)),
+         'm': fwd(Mh, (32, 24.5)), 'top': fwd(Mh, (32, 6.5)),
+         'hl': fwd(Mh, (11.5, 22)), 'hr': fwd(Mh, (52.5, 22)), 'hrt': fwd(Mh, (53, 6))}
+
+
 def render(p, with_fx=True):
     cv = np.zeros((G, G, 4), np.uint8)
     Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(p['sx'], p['sy'], PIV) @ S(BASE * g.CHAR_SCALE, BASE * g.CHAR_SCALE, PIV)
     Mh = Mg @ T(p['hdx'], p['hdy']) @ R(p['hrot'], NECK)
-    Qg, Qh = coords(g.body_M(Mg)), coords(Mh)
+    Qg = coords(g.body_M(Mg))
     if with_fx:
         for fx in p['fx']:
             if fx[0] == 'confetti':
@@ -111,24 +141,7 @@ def render(p, with_fx=True):
     if not p['front']:
         arms()
 
-    head = union(ell(32, 26.5, 21, 14.5), ell(21.5, 12.5, 8, 7.5), ell(42.5, 12.5, 8, 7.5))
-    hm = part(cv, Qh, head, SKIN, shade=SKIN_SH)
-    inside(cv, Qh, hm, ell(32, 16.5, 2.8, 1.9), SPOT)
-    if p['blush']:
-        col, rx, ry = g.BLUSHES[p['blush']]
-        for cx in (16.5, 47.5):
-            part(cv, Qh, ell(cx, 28.5, rx + 0.4, ry + 0.2), col, outline=False)
-
-    k = round((p['rot'] + p['hrot']) / 90)
-    rows, mir = g.EYES[p['eyes']]
-    for side, bx in ((0, 21.5), (1, 42.5)):
-        ax, ay = fwd(Mh, (bx, 12.5))
-        glyph(cv, rows, ax + p['look'], ay, k, mirror=(side == 1 and mir))
-        if p['brows']:
-            ax, ay = fwd(Mh, (bx + 3 if side == 0 else bx - 3, 21.0))  # bajo los ojos, como en la referencia
-            glyph(cv, g.BROWS[p['brows']], ax, ay, k, mirror=(side == 1))
-    ax, ay = fwd(Mh, (32, 24.5))
-    glyph(cv, g.MOUTHS[p['mouth']], ax, ay, k, valign='t')
+    A = cara(cv, Mh, p)
 
     if p['front']:
         arms()
@@ -137,9 +150,6 @@ def render(p, with_fx=True):
         draw_fly(cv, Qg, (ax + bx) / 2, (ay + by) / 2)
 
     if with_fx:
-        A = {'Mh': Mh, 'eL': fwd(Mh, (21.5, 12.5)), 'eR': fwd(Mh, (42.5, 12.5)),
-             'm': fwd(Mh, (32, 24.5)), 'top': fwd(Mh, (32, 6.5)),
-             'hl': fwd(Mh, (11.5, 22)), 'hr': fwd(Mh, (52.5, 22)), 'hrt': fwd(Mh, (53, 6))}
         for fx in p['fx']:
             if fx[0] != 'confetti':
                 g.draw_fx(cv, fx, A)
@@ -153,19 +163,9 @@ g.SIDE_MOUTHS = {
 }
 
 
-def render_side(p):
-    cv = np.zeros((G, G, 4), np.uint8)
-    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(BASE * g.CHAR_SCALE, BASE * g.CHAR_SCALE, PIV)
-    Mh = Mg @ T(0, p['hdy']) @ R(p['hrot'], NECK)
-    Qg, Qh = coords(g.body_M(Mg)), coords(Mh)
-    (nfx, nfl), (ffx, ffl) = p['nf'], p['ff']
-
-    part(cv, Qg, cap(29, 42.5, *p['fh'], 3.3), SKIN_FAR)
-    part(cv, Qg, cap(32, 55.5, 34 + ffx, 58.6 - ffl, 3.5), SKIN_FAR)
-    body = part(cv, Qg, ell(31, 47.5, 12.5, 10.5), SKIN, shade=SKIN_SH)
-    inside(cv, Qg, body, ell(38, 50, 6.5, 7.5), CREAM)
-    part(cv, Qg, cap(28, 55.5, 30 + nfx, 58.6 - nfl, 3.5), SKIN, hi=SKIN_HI)
-
+def cara_de_lado(cv, Mh, p):
+    """La cabeza de perfil."""
+    Qh = coords(Mh)
     part(cv, Qh, ell(30, 12, 6.5, 6.2), SKIN_FAR)                                   # ojo lejano
     hm = part(cv, Qh, union(ell(33, 27, 18.5, 13.5), ell(38.5, 13, 7.8, 7.3)), SKIN, shade=SKIN_SH)
     inside(cv, Qh, hm, ell(46, 34, 6, 3.5), CREAM)
@@ -174,6 +174,22 @@ def render_side(p):
     glyph(cv, g.EYES[p['eyes']][0], ax, ay)
     ax, ay = fwd(Mh, (46.5, 26.0))
     glyph(cv, g.SIDE_MOUTHS[p['mouth']], ax, ay, valign='t')
+
+
+def render_side(p):
+    cv = np.zeros((G, G, 4), np.uint8)
+    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(BASE * g.CHAR_SCALE, BASE * g.CHAR_SCALE, PIV)
+    Mh = Mg @ T(0, p['hdy']) @ R(p['hrot'], NECK)
+    Qg = coords(g.body_M(Mg))
+    (nfx, nfl), (ffx, ffl) = p['nf'], p['ff']
+
+    part(cv, Qg, cap(29, 42.5, *p['fh'], 3.3), SKIN_FAR)
+    part(cv, Qg, cap(32, 55.5, 34 + ffx, 58.6 - ffl, 3.5), SKIN_FAR)
+    body = part(cv, Qg, ell(31, 47.5, 12.5, 10.5), SKIN, shade=SKIN_SH)
+    inside(cv, Qg, body, ell(38, 50, 6.5, 7.5), CREAM)
+    part(cv, Qg, cap(28, 55.5, 30 + nfx, 58.6 - nfl, 3.5), SKIN, hi=SKIN_HI)
+
+    cara_de_lado(cv, Mh, p)
     part(cv, Qg, cap(33, 42.5, *p['nh'], 3.3), SKIN, hi=SKIN_HI)
 
     for fx in p['fx']:
@@ -193,9 +209,64 @@ for pose in g.ANIMS['eat']:
     ax, ay, bx, by = pose['bamboo']
     pose['lh'], pose['rh'] = (28.5, ay + 2.5), (35.5, by + 2.5)
 
+# ---------------------------------------------------------------- dormir y correr
+HOJA = C(96, 172, 104)
+HOJA_SH = C(66, 138, 84)
+HOJA_HI = C(136, 202, 128)
+HOJA_OUT = C(38, 88, 62)
+
+
+def cama(cv, Q):
+    """El nenúfar, con su muesca."""
+    f = ell(32, 59.2, 31.5, 3.8)
+    m = f(*Q) & ~posturas.pol((44, 60), (51, 66), (58, 60.5))(*Q)
+    cv[g.dil(m) & ~m] = HOJA_OUT
+    cv[m] = HOJA
+    cv[m & ~f(Q[0], Q[1] + 2.0)] = HOJA_SH
+    cv[m & ~f(Q[0], Q[1] - 1.4)] = HOJA_HI
+
+
+def dormir(L):
+    """Aplastada en su nenúfar; al respirar se le hincha la garganta."""
+    Q, b = L.Qb, L.b
+    cama(L.cv, L.Q)
+    part(L.cv, Q, posturas.sup(32, 49, 21, 9.5, 2.2), SKIN, shade=SKIN_SH)
+    for s in (-1, 1):
+        part(L.cv, Q, ell(32 + s * 19.5, 52.5, 7.4, 6.0, s * 18), SKIN, hi=SKIN_HI)
+        part(L.cv, L.Q, ell(32 + s * 22, 57.8, 6.4, 2.2), SKIN, hi=SKIN_HI)
+    L.cara(0, 16.5, 0, 0.92)
+    part(L.cv, L.Q, ell(32, 53.0 - 5 * L.alza + b, 7.5 + 2.4 * b, 3.6 + 2.0 * b), CREAM, shade=CREAM_SH)
+    for s in (-1, 1):
+        part(L.cv, L.Q, ell(32 + s * 11.5, 57.6, 4.6, 2.3), SKIN, hi=SKIN_HI)
+
+
+SALTO = (  # agachada, despega, vuela estirada y cae
+    (0.0, -4, 0.86, (1, 0), (3, 0), (5, 0), (7, 0)),
+    (3.0, -20, 1.06, (5, 6), (7, 6), (-8, 0), (-6, 0)),
+    (9.0, -14, 1.16, (7, 5), (9, 5), (-13, 1), (-11, 2)),
+    (10.5, 0, 1.10, (9, 4), (11, 4), (-12, 4), (-10, 5)),
+    (5.0, 14, 0.98, (7, 1), (9, 1), (-3, 5), (-1, 5)),
+    (0.5, 6, 0.86, (2, 0), (4, 0), (4, 1), (6, 1)),
+)
+
+
+def correr(L):
+    """A saltos largos, con las ancas estiradas por detrás."""
+    posturas.cuadrupedo(L, SALTO, pelo=SKIN, sombra=SKIN_SH, brillo=SKIN_HI, lejos=SKIN_FAR, barriga=CREAM,
+                        rx=15.5, ry=9.0, r=3.2, cabeza=(10, 6), giro=0.25)
+
+
+def correr_frente(L):
+    posturas.cuadrupedo_frente(L, pelo=SKIN, sombra=SKIN_SH, brillo=SKIN_HI, lejos=SKIN_FAR, ancho=19, r=4.4,
+                               juntas=True, salto=9)
+
+
 g.render = render
 g.render_side = render_side
+g.CARA = lambda L: cara(L.cv, L.Mh, L.p)
+g.PERFIL = lambda L: cara_de_lado(L.cv, L.Mh, L.p)
 g.OUTDIR = AQUI
+posturas.montar(g, globals())
 
 # Las zonas que se pueden pintar desde la app (ver `preparar_zonas`): la
 # primera de cada una es su base. Las lee también ../zonas.py.
@@ -211,6 +282,5 @@ if __name__ == '__main__':
         shutil.copy(os.path.join(AQUI, '..', 'panda', 'preview.html'), plantilla)
         html = open(plantilla, encoding='utf-8').read().replace('Panda — animaciones', 'Rana — animaciones')
         open(plantilla, 'w', encoding='utf-8').write(html)
-    import sys
-    g.preparar_zonas(sys.modules[__name__], ZONAS_COLOR, ['draw_fly'])
+    g.preparar_zonas(sys.modules[__name__], ZONAS_COLOR, ['draw_fly', 'cama'])
     g.main(sys.argv[1:])

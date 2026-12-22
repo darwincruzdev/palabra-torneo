@@ -90,11 +90,18 @@ function colocar(e, v, pose, id) {
     : d.ranura === 'espalda' ? [Math.max(m.cabeza, m.espalda[0]), m.espalda[1]] : [m.cabeza, m.cabeza];
   const ux = 2 * ex, uy = 2 * ey;
   const ax = (espejo ? dib.tam[0] - dib.ancla[0] : dib.ancla[0]) * ux, ay = dib.ancla[1] * uy;
+  // Corriendo de lado, lo de la espalda va al lomo y la capa ondea.
+  const lomo = d.ranura === 'espalda' && (pose === 'run_right' || pose === 'run_left');
+  const dir = hoja.vista === 'izq' ? -1 : 1, giro = lomo && id === 'capa_roja' ? dir * 90 : 0;
+  const [atras, abajo] = !lomo ? [0, 0] : ({ capa_roja: [20, -6], aura_dorada: [24, -4] })[id] || [26, -6];
+  const w = dib.tam[0] * ux, h = dib.tam[1] * uy, cx = ax - w / 2, cy = ay - h / 2;
+  const [gx, gy] = !giro ? [cx, cy] : giro > 0 ? [-cy, cx] : [cy, -cx];
+  const anclaX = w / 2 + gx + dir * atras * m.cabeza, anclaY = h / 2 + gy - abajo * m.cabeza;
   return hoja.f.map(f => {
     if (!f) return null;
     const p = d.ranura === 'ojos' ? (f[2] === null ? null : [f[2], f[3]])
       : d.ranura === 'cabeza' ? [f[0], f[1]] : [f[4], f[5]];
-    return p && { x: p[0] - ax, y: p[1] - ay, w: dib.tam[0] * ux, h: dib.tam[1] * uy, png: dib.png, espejo, punto: p,
+    return p && { x: p[0] - anclaX, y: p[1] - anclaY, w, h, giro, png: dib.png, espejo, punto: p,
                   detras: d.ranura === 'espalda' };
   });
 }
@@ -133,8 +140,10 @@ function pintar(t) {
       const im = img(s.png);
       if (!im.complete) return;
       g.save();
-      if (s.espejo) { g.translate(s.x + s.w, s.y); g.scale(-1, 1); g.drawImage(im, 0, 0, s.w, s.h); }
-      else g.drawImage(im, s.x, s.y, s.w, s.h);
+      g.translate(s.x + s.w / 2, s.y + s.h / 2);
+      g.rotate(s.giro * Math.PI / 180);
+      if (s.espejo) g.scale(-1, 1);
+      g.drawImage(im, -s.w / 2, -s.h / 2, s.w, s.h);
       g.restore();
       if (guias.checked) { g.fillStyle = '#28C8E0'; g.fillRect(s.punto[0] - 1, s.punto[1] - 1, 2, 2); }
     };

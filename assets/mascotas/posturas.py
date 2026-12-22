@@ -1,0 +1,297 @@
+"""Dormir y correr: lo que cada animal hace a su manera.
+
+Las otras poses son el mismo muñeco de pie moviendo brazos y cara. Estas no:
+un gato duerme hecho un ovillo y una tortuga, dentro del caparazón; un conejo
+corre a brincos y una ninfa echa a volar. Así que cada especie dibuja las
+suyas en su generar.py, con lo que hay aquí:
+
+  dormir(L)          una sola postura; `L.b` es la respiración, de 0 a 1, y
+                     `L.alza` lo que le falta a la cabeza para bajar del todo
+  correr(L)          de perfil, mirando a la derecha; `L.i` es el fotograma
+  correr_frente(L)   lo mismo, viniendo hacia nosotros
+
+`L` es el Lienzo de comun.py con las cosas de colocar la cabeza donde haga
+falta: `L.cara(...)` la pinta de frente y `L.perfil(...)`, de lado.
+
+El peso no estira el dibujo entero, que saldrían patas de goma: `L.Qb` son
+las coordenadas del cuerpo echado, ya más plano o más abombado, y `L.gordura`
+lo que engorda la barriga de los que corren.
+"""
+import math
+
+import numpy as np
+
+import comun as c
+
+gota, union, corte, suave, pol, girar, sup = c.gota, c.union, c.corte, c.suave, c.pol, c.girar, c.sup
+
+
+def ell(cx, cy, rx, ry, ang=0):
+    return girar(lambda qx, qy: ((qx - cx) / rx) ** 2 + ((qy - cy) / ry) ** 2 <= 1, ang, (cx, cy))
+
+
+def cap(ax, ay, bx, by, r):
+    return gota(ax, ay, bx, by, r, r)
+
+
+SUELO = 61.0
+RESPIRA = (0, 0.45, 0.85, 1, 0.85, 0.45)
+
+
+# ---------------------------------------------------------------- las poses
+def zetas(i):
+    camino = [(46, 25), (48, 21), (50, 17), (52, 13), (54, 9), (56, 5)]
+    return [(*camino[j], int(j >= 3)) for j in (i % 6, (i + 3) % 6)]
+
+
+def poner_poses(A):
+    """Cambia en ANIMS lo de dormir y lo de correr. Lo de ponerse y quitarse
+    de pie (bostezar, frotarse los ojos) se queda como estaba."""
+    D = dict(postura='dormir', eyes='sleep', mouth='w')
+    # El tercero, de pie y ya con los ojos cerrados, es también el de la
+    # mascota muerta (`VistaMascota.tsx` lo tumba): sin nido ni nube debajo.
+    A['sleep'] = A['sleep'] + [dict(D, eyes='blink', alza=1), dict(D, alza=0.4), dict(D)]
+    A['sleeping'] = [dict(D, b=RESPIRA[i], i=i, fx=[('zzz', zetas(i)), ('nosebubble', (0, 1, 2, 3, 2, 1)[i])])
+                     for i in range(6)]
+    A['wake'] = [dict(D), dict(D, eyes='half', alza=0.3), dict(D, eyes='half', alza=1)] + A['wake']
+    for nombre, extra in (('run_right', dict(postura='correr')), ('run_left', dict(postura='correr', flip=True)),
+                          ('run', dict(postura='correr_frente'))):
+        A[nombre] = [dict(extra, i=i, eyes='open', mouth='pant', fx=[('speed', i)]) for i in range(6)]
+
+
+BASE_POSE = dict(ox=0, oy=0, rot=0, i=0, b=0, alza=0, flip=False, eyes='open', mouth='w', brows=None,
+                 blush=None, look=0, hrot=0, ll=(0, 0), rl=(0, 0), orejas=0, fx=(), mover=1.0, meneo=0.0, encoge=1.0)
+
+
+def variante(q, v):
+    """La misma postura con la energía y la cara de cada peso."""
+    q = dict(q, mover=v['move'] * 0.6 + 0.4 * (v['move'] > 0.5))
+    if q['postura'] != 'dormir':
+        if v['side_eyes'] and q['eyes'] == 'open':
+            q['eyes'] = v['side_eyes']
+    q['fx'] = [f for f in q.get('fx', ()) if f[0] not in v['drop']]
+    return q
+
+
+def montar(g, ns):
+    """Engancha las posturas de la especie (`ns` es su globals())."""
+    T, R, S, PIV = g.T, g.R, g.S, g.PIV
+
+    def pintar(p):
+        p = {**BASE_POSE, 'blush': g.DEF['blush'], **p}
+        cv = np.zeros((g.G, g.G, 4), np.uint8)
+        e = ns.get('BASE', g.BASE) * g.CHAR_SCALE * p['encoge']
+        i, dormida = p['i'], p['postura'] == 'dormir'
+        Mg = T(p['ox'], p['oy']) @ S(e, e, PIV)
+        k = g.BODY_KX - 1
+        ax, ay = (1 + k * 0.16, 1 + k * 0.55) if k < 0 else (1 + k * 0.25, 1 + k * 0.6)
+        ay *= 1 + 0.05 * p['b']
+        Q = g.coords(Mg)
+        p['meneo'] = p['meneo'] or (0 if dormida else 12 * math.sin(2 * math.pi * i / 6))
+        L = c.Lienzo(g, cv, Q, Q, Q, p)
+        L.Mg, L.Q, L.Qb = Mg, Q, g.coords(Mg @ S(ax, ay, (32, 61.5)))
+        L.i, L.b, L.alza, L.mover, L.e = i, p['b'], p['alza'], p['mover'], e
+        L.gordura = 1 + k * (0.55 if k < 0 else 0.95)
+        L.A = None
+
+        def colocar(dx, dy, rot, escala):
+            L.Mh = Mg @ T(dx, dy) @ R(rot, (32, 24)) @ S(escala, escala, (32, 40))
+            L.Qh = g.coords(L.Mh)
+            p['hrot'] = rot
+
+        def cara(dx=0, dy=0, rot=0, escala=1.0, antes=None):
+            colocar(dx, dy - 5 * p['alza'], rot, escala)
+            if antes:
+                antes(L)
+            L.A = g.CARA(L)
+
+        def perfil(dx=0, dy=0, rot=0, escala=1.0, antes=None):
+            colocar(dx, dy, rot, escala)
+            if antes:
+                antes(L)
+            g.PERFIL(L)
+
+        def de_pie(rot=0, sx=1.0, sy=1.0, dy=0):
+            """El cuerpo de siempre, para las que no se echan."""
+            L.Qg = L.Qc = g.coords(g.body_M(Mg @ T(0, dy) @ R(rot, (32, 61.5)) @ S(sx, sy, (32, 61.5))))
+        L.cara, L.perfil, L.colocar, L.de_pie = cara, perfil, colocar, de_pie
+
+        def costillas(m, x, y, col, n=3, paso=3.6, alto=3.2):
+            if g.RIBS:
+                for j in range(n):
+                    L.dentro(L.Q, m, cap(x + j * paso, y - alto, x + j * paso - 1, y + alto, 0.55), col)
+        L.costillas = costillas
+
+        ns[p['postura']](L)
+        rayas(g, cv, p)
+        if L.A:
+            mx, my = L.A['m']
+            L.A['m'] = (mx, min(my, 50))  # que la burbuja no se salga por abajo
+            for fx in p['fx']:
+                if fx[0] != 'speed':
+                    g.draw_fx(cv, fx, L.A)
+        return cv[:, ::-1].copy() if p['flip'] else cv
+
+    cabe = {}  # lo que encoge cada postura en cada peso, si no entra entera
+
+    def bulto(q):
+        ys, xs = np.nonzero(pintar({**q, 'fx': ()})[..., 3])
+        return xs.min(), g.G - 1 - xs.max(), ys.min(), g.G - 1 - ys.max()
+
+    def apartar(q):
+        """Mueve la postura los píxeles que haga falta. ¿Cabe?"""
+        for _ in range(12):
+            izq, der, arriba, abajo = bulto(q)
+            dx, dy = int(izq < 1) - int(der < 1), int(arriba < 1) - int(abajo < 1)
+            if not dx and not dy:
+                return min(izq, der, arriba, abajo) >= 1
+            q['ox'] += -dx if q['flip'] else dx
+            q['oy'] += dy
+        return False
+
+    def encajada(p):
+        """Que no roce el marco. Encoge la postura entera, no el fotograma,
+        para que no palpite; y luego aparta el píxel que haga falta."""
+        q = {**BASE_POSE, **p}
+        clave = (q['postura'], g.BODY_KX, g.CHAR_SCALE)
+        if clave not in cabe:
+            fotos = ([dict(b=b, alza=a) for b, a in ((0, 0), (1, 0), (0, 1))] if q['postura'] == 'dormir'
+                     else [dict(i=i) for i in range(6)])
+            e = 1.0
+            while e > 0.8 and not all(apartar({**q, **f, 'encoge': e}) for f in fotos):
+                e -= 0.02
+            cabe[clave] = e
+        q['encoge'] = cabe[clave]
+        apartar(q)
+        return pintar(q)
+
+    g.POSTURA = encajada
+
+
+def rayas(g, cv, p):
+    """Las rayas de velocidad: detrás si va de lado, a los dos si viene."""
+    for fx in p['fx']:
+        if fx[0] != 'speed':
+            continue
+        ph = fx[1]
+        de_lado = p['postura'] == 'correr'
+        for n, y in enumerate((24, 33, 42) if de_lado else (30, 38, 46)):
+            y += ph % 2
+            for k in range(3 + (n + ph) % 3):
+                xs = [1 + k + ph % 3] if de_lado else [2 + k, 61 - k]
+                for x in xs:
+                    if not cv[y, x, 3]:
+                        cv[y, x] = g.PUFF_OUT
+
+
+# ---------------------------------------------------------------- a cuatro patas
+# Por fotograma: lo que sube, lo que cabecea, lo que se estira y, para cada
+# pata (delantera cercana y lejana, trasera cercana y lejana), cuánto se
+# adelanta y cuánto se levanta del suelo.
+GALOPE = (
+    (3.0, 0, 1.12, (9, 2.5), (6, 3.5), (-9, 2.5), (-6, 3.5)),    # estirado en el aire
+    (1.0, 4, 1.04, (6, 0), (9, 1.5), (-5, 5), (-8, 4.5)),        # caen las de delante
+    (0.0, 5, 0.92, (-3, 0), (2, 0), (3, 4), (0, 5)),
+    (2.5, 0, 0.84, (-7, 3), (-4, 4), (7, 2.5), (4, 3.5)),        # recogido en el aire
+    (1.0, -4, 0.94, (-1, 6), (2, 6), (6, 0), (9, 0)),            # caen las de atrás
+    (0.0, -6, 1.06, (6, 6), (4, 7), (-3, 0), (0, 0)),            # empuja
+)
+TROTE = tuple(  # en diagonal, sin despegar mucho
+    (1.2 * abs(math.sin(a)), 2 * math.sin(a), 1.0,
+     (6 * math.cos(a), max(0, -4 * math.sin(a))), (-6 * math.cos(a), max(0, 4 * math.sin(a))),
+     (-6 * math.cos(a), max(0, 4 * math.sin(a))), (6 * math.cos(a), max(0, -4 * math.sin(a))))
+    for a in (2 * math.pi * i / 6 for i in range(6)))
+CORRETEO = tuple(  # dos pasos por vuelta: las patitas casi no se ven
+    (0.8 * (i % 2), 0, 1 + 0.04 * (i % 2),
+     *(((4.5, -4.5, 0)[(i + d) % 3], (0, 0, 3)[(i + d) % 3]) for d in (0, 1, 1, 2)))
+    for i in range(6))
+BRINCOS = (  # las de atrás van juntas
+    (0.0, 0, 0.90, (2, 0), (4, 0), (3, 0), (5, 0)),
+    (2.5, -14, 1.06, (5, 5), (7, 5), (-5, 0), (-3, 0)),
+    (7.5, -8, 1.14, (8, 3), (10, 3), (-9, 2.5), (-7, 3)),
+    (8.5, 2, 1.04, (7, 3.5), (9, 3.5), (-6, 4), (-4, 4.5)),
+    (4.0, 12, 0.98, (4, 1.5), (6, 1.5), (0, 5), (2, 5)),
+    (0.5, 8, 0.90, (0, 0), (2, 0), (5, 2.5), (7, 2.5)),
+)
+
+
+def cuadrupedo(L, ciclo, *, pelo, sombra, lejos, brillo=None, mano=None, mano_lejos=None, barriga=None,
+               cx=23, cy=47, rx=17, ry=9.2, r=3.5, cabeza=(12, 6), cola=None, encima=None, muslo=True,
+               patas=None, giro=0.35, zancada=1.0, antes=None):
+    """Un cuerpo echado hacia delante sobre cuatro patas, con la cabeza de
+    perfil. `patas` es el color de las patas si no es el del pelo."""
+    g, m = L.g, L.mover
+    sube, inclina, estira, dc, dl, tc, tl = ciclo[L.i % 6]
+    sube, inclina, estira = sube * m, inclina * m, 1 + (estira - 1) * m
+    largo = rx * estira
+    alto = ry * L.gordura
+    cy = cy - sube - (alto - ry) * 0.25
+    pata, pata_lejos = (patas or (pelo, lejos))
+    eje = (cx, cy)
+    Q = L.Q
+    delante, detras = cx + largo * 0.60, cx - largo * 0.60
+
+    def pierna(x, paso, cerca, trasera):
+        dx, lift = paso[0] * m * zancada, paso[1] * m
+        pie = (x + dx, SUELO - r - lift)
+        rod = (x + dx * 0.35 + (-2.2 if trasera else 1.0), (cy + 3 + pie[1]) / 2)
+        col = pata if cerca else pata_lejos
+        f = union(gota(x, cy + 3, *rod, r + 0.7, r), gota(*rod, *pie, r, r - 0.3), ell(pie[0] + 1, pie[1] + 0.6, r + 0.7, r - 0.6))
+        if muslo and trasera and cerca:
+            f = union(f, ell(detras, cy + 2.5, r + 2.0, r + 2.2))
+        b = L.pieza(Q, f, col, hi=brillo if cerca and patas is None else None)
+        punta = mano if cerca else mano_lejos
+        if punta is not None:
+            L.dentro(Q, b, ell(pie[0] + 0.8, pie[1] + 0.8, r + 1.6, r), punta)
+
+    L.sube, L.cuerpo = sube, (cx, cy, largo, alto)
+    pierna(delante + 2, dl, False, False)
+    pierna(detras + 2.5, tl, False, True)
+    if cola:
+        cola(L, cx - largo + 1.5, cy - alto * 0.35)
+    f = girar(sup(cx, cy, largo, alto, 2.2), inclina, eje)
+    cuerpo = L.pieza(Q, f, pelo, shade=sombra)
+    if barriga is not None:
+        L.dentro(Q, cuerpo, girar(ell(cx + 3, cy + alto * 0.95, largo * 0.8, alto * 0.42), inclina, eje), barriga)
+    L.costillas(cuerpo, cx - 6, cy + 1, sombra)
+    if encima:
+        encima(L, cuerpo, cx, cy, largo, alto)
+    pierna(detras, tc, True, True)
+    pierna(delante, dc, True, False)
+    L.perfil(cabeza[0] + (estira - 1) * 14, cabeza[1] - sube + inclina * giro, inclina * 0.3, antes=antes)
+
+
+def cuadrupedo_frente(L, *, pelo, sombra, brillo=None, mano=None, lejos=None, patas=None, cola=None, salto=2.5,
+                      ancho=15, r=4.0, paso=5.0, juntas=False, encima=None, antes=None):
+    """Viene de cara: la cabeza baja y adelantada, el lomo asomando detrás y
+    las patas pisando por turnos."""
+    a = 2 * math.pi * L.i / 6
+    m = L.mover
+    sube = salto * m * abs(math.sin(a))
+    Q = L.Q
+    ancho *= (1 + (L.gordura - 1) * 1.1)
+    pata, detras = patas or (pelo, lejos)
+    if cola:
+        cola(L, 32 + 8 * math.sin(a) * m, 34 - sube)
+    for s in (-1, 1):
+        lift = paso * m * max(0, math.sin(a) * (1 if juntas else -s))
+        L.pieza(Q, ell(32 + s * (ancho - 1), 57.4 - lift, r + 0.6, r - 0.6), detras)
+    lomo = L.pieza(Q, sup(32, 46 - sube, ancho, 12, 2.2), pelo, shade=sombra)
+    if encima:
+        encima(L, lomo, sube)
+    for s in (-1, 1):
+        lift = paso * m * max(0, -math.sin(a) if juntas else s * math.sin(a))
+        x = 32 + s * 7.0
+        b = L.pieza(Q, union(cap(x, 47 - sube, x, 57 - lift, r - 0.4), ell(x, 57.4 - lift, r + 0.6, r - 0.4)), pata,
+                    hi=brillo if patas is None else None)
+        if mano is not None:
+            L.dentro(Q, b, ell(x, 58 - lift, r + 1.6, r), mano)
+    L.cara(0, 8 - sube, 3 * m * math.sin(a), antes=antes)
+
+
+def polvo(L, *puntos):
+    """Nubecitas a ras de suelo, si le queda energía para levantarlas."""
+    if L.mover > 0.5:
+        for x, y in puntos:
+            px, py = L.g.fwd(L.Mg, (x, y))
+            L.g.glyph(L.cv, L.g.PUFF_S, px, py, outline=L.g.PUFF_OUT)
