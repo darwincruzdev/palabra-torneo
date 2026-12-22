@@ -217,6 +217,28 @@ def correr_frente(L):
     L.meneo = 20
     L.cara(0, 2 + y, 0)
 
+def cadaver(L):
+    """Caída del palo, con las alas abiertas y las plumas aún bajando."""
+    Q = L.Q
+    alto = 9.0 * L.gordura
+    y = 61 - alto
+    t = 3 * L.tic
+    f = suave((52, y + 1), (60, y + 3), (67, 58), (66, 61), (57, 61.4), (50, 60), veces=1)
+    L.pieza(Q, f, ALA_SH, shade=ALA_FAR)
+    for x, dx in ((50, 0), (45, t)):
+        L.pieza(Q, union(gota(x, y - alto + 3, x + 1 + dx * 0.6, y - alto - 6, 1.7, 1.4), ell(x - 0.8 + dx, y - alto - 7.4, 1.5, 2.2, -25),
+                         ell(x + 3 + dx, y - alto - 7.4, 1.5, 2.2, 25)), PATA)
+    m = L.pieza(Q, sup(41, y, 16, alto, 2.2), ALA_SH, shade=ALA_FAR)
+    L.dentro(Q, m, ell(41, y - alto * 0.5, 14, alto * 0.95), CREMA)
+    L.costillas(m, 38, y - alto * 0.4, CREMA_SH)
+    L.meneo = 26
+    L.cara(-11, 15.5, -74)
+    pluma(L, Q, (37, y - 1), -92 + t, 15, ALA, ALA_SH, ALA_HI, CREMA)
+    for k, (x, alto0) in enumerate(((42, 0), (57, 3))):
+        fase = (L.i + alto0) % 6
+        L.pieza(Q, ell(x + 2.5 * c.math.sin(fase * 1.9), 9 + fase * 3.6, 2.8, 1.2, 30 if fase % 2 else -30), ALA_HI if k else CREMA)
+
+
 
 ZONAS_COLOR = {
     'principal': ['AMARILLO', 'AMARILLO_SH', 'AMARILLO_HI', 'OUT'],

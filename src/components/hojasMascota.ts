@@ -12,10 +12,11 @@
  */
 import type { Especie, Hechura } from '../game/mascotas';
 
-/** Las veinte poses que sabe poner cada bicho. */
+/** Las veintiuna poses que sabe poner cada bicho: veinte vivo y una muerto. */
 export type EstadoSprite =
   | 'angry'
   | 'celebrate'
+  | 'dead'
   | 'eat'
   | 'happy'
   | 'hungry'
@@ -56,6 +57,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     normal: {
       angry: require('../../assets/mascotas/conejo/angry.png'),
       celebrate: require('../../assets/mascotas/conejo/celebrate.png'),
+      dead: require('../../assets/mascotas/conejo/dead.png'),
       eat: require('../../assets/mascotas/conejo/eat.png'),
       happy: require('../../assets/mascotas/conejo/happy.png'),
       hungry: require('../../assets/mascotas/conejo/hungry.png'),
@@ -78,6 +80,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     flaco: {
       angry: require('../../assets/mascotas/conejo/flaco/angry.png'),
       celebrate: require('../../assets/mascotas/conejo/flaco/celebrate.png'),
+      dead: require('../../assets/mascotas/conejo/flaco/dead.png'),
       eat: require('../../assets/mascotas/conejo/flaco/eat.png'),
       happy: require('../../assets/mascotas/conejo/flaco/happy.png'),
       hungry: require('../../assets/mascotas/conejo/flaco/hungry.png'),
@@ -100,6 +103,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     enclenque: {
       angry: require('../../assets/mascotas/conejo/enclenque/angry.png'),
       celebrate: require('../../assets/mascotas/conejo/enclenque/celebrate.png'),
+      dead: require('../../assets/mascotas/conejo/enclenque/dead.png'),
       eat: require('../../assets/mascotas/conejo/enclenque/eat.png'),
       happy: require('../../assets/mascotas/conejo/enclenque/happy.png'),
       hungry: require('../../assets/mascotas/conejo/enclenque/hungry.png'),
@@ -122,6 +126,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     obeso: {
       angry: require('../../assets/mascotas/conejo/obeso/angry.png'),
       celebrate: require('../../assets/mascotas/conejo/obeso/celebrate.png'),
+      dead: require('../../assets/mascotas/conejo/obeso/dead.png'),
       eat: require('../../assets/mascotas/conejo/obeso/eat.png'),
       happy: require('../../assets/mascotas/conejo/obeso/happy.png'),
       hungry: require('../../assets/mascotas/conejo/obeso/hungry.png'),
@@ -146,6 +151,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     normal: {
       angry: require('../../assets/mascotas/gatito/angry.png'),
       celebrate: require('../../assets/mascotas/gatito/celebrate.png'),
+      dead: require('../../assets/mascotas/gatito/dead.png'),
       eat: require('../../assets/mascotas/gatito/eat.png'),
       happy: require('../../assets/mascotas/gatito/happy.png'),
       hungry: require('../../assets/mascotas/gatito/hungry.png'),
@@ -168,6 +174,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     flaco: {
       angry: require('../../assets/mascotas/gatito/flaco/angry.png'),
       celebrate: require('../../assets/mascotas/gatito/flaco/celebrate.png'),
+      dead: require('../../assets/mascotas/gatito/flaco/dead.png'),
       eat: require('../../assets/mascotas/gatito/flaco/eat.png'),
       happy: require('../../assets/mascotas/gatito/flaco/happy.png'),
       hungry: require('../../assets/mascotas/gatito/flaco/hungry.png'),
@@ -190,6 +197,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     enclenque: {
       angry: require('../../assets/mascotas/gatito/enclenque/angry.png'),
       celebrate: require('../../assets/mascotas/gatito/enclenque/celebrate.png'),
+      dead: require('../../assets/mascotas/gatito/enclenque/dead.png'),
       eat: require('../../assets/mascotas/gatito/enclenque/eat.png'),
       happy: require('../../assets/mascotas/gatito/enclenque/happy.png'),
       hungry: require('../../assets/mascotas/gatito/enclenque/hungry.png'),
@@ -212,6 +220,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     obeso: {
       angry: require('../../assets/mascotas/gatito/obeso/angry.png'),
       celebrate: require('../../assets/mascotas/gatito/obeso/celebrate.png'),
+      dead: require('../../assets/mascotas/gatito/obeso/dead.png'),
       eat: require('../../assets/mascotas/gatito/obeso/eat.png'),
       happy: require('../../assets/mascotas/gatito/obeso/happy.png'),
       hungry: require('../../assets/mascotas/gatito/obeso/hungry.png'),
@@ -236,6 +245,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     normal: {
       angry: require('../../assets/mascotas/hamster/angry.png'),
       celebrate: require('../../assets/mascotas/hamster/celebrate.png'),
+      dead: require('../../assets/mascotas/hamster/dead.png'),
       eat: require('../../assets/mascotas/hamster/eat.png'),
       happy: require('../../assets/mascotas/hamster/happy.png'),
       hungry: require('../../assets/mascotas/hamster/hungry.png'),
@@ -258,6 +268,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     flaco: {
       angry: require('../../assets/mascotas/hamster/flaco/angry.png'),
       celebrate: require('../../assets/mascotas/hamster/flaco/celebrate.png'),
+      dead: require('../../assets/mascotas/hamster/flaco/dead.png'),
       eat: require('../../assets/mascotas/hamster/flaco/eat.png'),
       happy: require('../../assets/mascotas/hamster/flaco/happy.png'),
       hungry: require('../../assets/mascotas/hamster/flaco/hungry.png'),
@@ -280,6 +291,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     enclenque: {
       angry: require('../../assets/mascotas/hamster/enclenque/angry.png'),
       celebrate: require('../../assets/mascotas/hamster/enclenque/celebrate.png'),
+      dead: require('../../assets/mascotas/hamster/enclenque/dead.png'),
       eat: require('../../assets/mascotas/hamster/enclenque/eat.png'),
       happy: require('../../assets/mascotas/hamster/enclenque/happy.png'),
       hungry: require('../../assets/mascotas/hamster/enclenque/hungry.png'),
@@ -302,6 +314,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     obeso: {
       angry: require('../../assets/mascotas/hamster/obeso/angry.png'),
       celebrate: require('../../assets/mascotas/hamster/obeso/celebrate.png'),
+      dead: require('../../assets/mascotas/hamster/obeso/dead.png'),
       eat: require('../../assets/mascotas/hamster/obeso/eat.png'),
       happy: require('../../assets/mascotas/hamster/obeso/happy.png'),
       hungry: require('../../assets/mascotas/hamster/obeso/hungry.png'),
@@ -326,6 +339,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     normal: {
       angry: require('../../assets/mascotas/panda/angry.png'),
       celebrate: require('../../assets/mascotas/panda/celebrate.png'),
+      dead: require('../../assets/mascotas/panda/dead.png'),
       eat: require('../../assets/mascotas/panda/eat.png'),
       happy: require('../../assets/mascotas/panda/happy.png'),
       hungry: require('../../assets/mascotas/panda/hungry.png'),
@@ -348,6 +362,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     flaco: {
       angry: require('../../assets/mascotas/panda/flaco/angry.png'),
       celebrate: require('../../assets/mascotas/panda/flaco/celebrate.png'),
+      dead: require('../../assets/mascotas/panda/flaco/dead.png'),
       eat: require('../../assets/mascotas/panda/flaco/eat.png'),
       happy: require('../../assets/mascotas/panda/flaco/happy.png'),
       hungry: require('../../assets/mascotas/panda/flaco/hungry.png'),
@@ -370,6 +385,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     enclenque: {
       angry: require('../../assets/mascotas/panda/enclenque/angry.png'),
       celebrate: require('../../assets/mascotas/panda/enclenque/celebrate.png'),
+      dead: require('../../assets/mascotas/panda/enclenque/dead.png'),
       eat: require('../../assets/mascotas/panda/enclenque/eat.png'),
       happy: require('../../assets/mascotas/panda/enclenque/happy.png'),
       hungry: require('../../assets/mascotas/panda/enclenque/hungry.png'),
@@ -392,6 +408,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     obeso: {
       angry: require('../../assets/mascotas/panda/obeso/angry.png'),
       celebrate: require('../../assets/mascotas/panda/obeso/celebrate.png'),
+      dead: require('../../assets/mascotas/panda/obeso/dead.png'),
       eat: require('../../assets/mascotas/panda/obeso/eat.png'),
       happy: require('../../assets/mascotas/panda/obeso/happy.png'),
       hungry: require('../../assets/mascotas/panda/obeso/hungry.png'),
@@ -416,6 +433,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     normal: {
       angry: require('../../assets/mascotas/rana/angry.png'),
       celebrate: require('../../assets/mascotas/rana/celebrate.png'),
+      dead: require('../../assets/mascotas/rana/dead.png'),
       eat: require('../../assets/mascotas/rana/eat.png'),
       happy: require('../../assets/mascotas/rana/happy.png'),
       hungry: require('../../assets/mascotas/rana/hungry.png'),
@@ -438,6 +456,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     flaco: {
       angry: require('../../assets/mascotas/rana/flaco/angry.png'),
       celebrate: require('../../assets/mascotas/rana/flaco/celebrate.png'),
+      dead: require('../../assets/mascotas/rana/flaco/dead.png'),
       eat: require('../../assets/mascotas/rana/flaco/eat.png'),
       happy: require('../../assets/mascotas/rana/flaco/happy.png'),
       hungry: require('../../assets/mascotas/rana/flaco/hungry.png'),
@@ -460,6 +479,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     enclenque: {
       angry: require('../../assets/mascotas/rana/enclenque/angry.png'),
       celebrate: require('../../assets/mascotas/rana/enclenque/celebrate.png'),
+      dead: require('../../assets/mascotas/rana/enclenque/dead.png'),
       eat: require('../../assets/mascotas/rana/enclenque/eat.png'),
       happy: require('../../assets/mascotas/rana/enclenque/happy.png'),
       hungry: require('../../assets/mascotas/rana/enclenque/hungry.png'),
@@ -482,6 +502,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     obeso: {
       angry: require('../../assets/mascotas/rana/obeso/angry.png'),
       celebrate: require('../../assets/mascotas/rana/obeso/celebrate.png'),
+      dead: require('../../assets/mascotas/rana/obeso/dead.png'),
       eat: require('../../assets/mascotas/rana/obeso/eat.png'),
       happy: require('../../assets/mascotas/rana/obeso/happy.png'),
       hungry: require('../../assets/mascotas/rana/obeso/hungry.png'),
@@ -506,6 +527,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     normal: {
       angry: require('../../assets/mascotas/perro/angry.png'),
       celebrate: require('../../assets/mascotas/perro/celebrate.png'),
+      dead: require('../../assets/mascotas/perro/dead.png'),
       eat: require('../../assets/mascotas/perro/eat.png'),
       happy: require('../../assets/mascotas/perro/happy.png'),
       hungry: require('../../assets/mascotas/perro/hungry.png'),
@@ -528,6 +550,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     flaco: {
       angry: require('../../assets/mascotas/perro/flaco/angry.png'),
       celebrate: require('../../assets/mascotas/perro/flaco/celebrate.png'),
+      dead: require('../../assets/mascotas/perro/flaco/dead.png'),
       eat: require('../../assets/mascotas/perro/flaco/eat.png'),
       happy: require('../../assets/mascotas/perro/flaco/happy.png'),
       hungry: require('../../assets/mascotas/perro/flaco/hungry.png'),
@@ -550,6 +573,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     enclenque: {
       angry: require('../../assets/mascotas/perro/enclenque/angry.png'),
       celebrate: require('../../assets/mascotas/perro/enclenque/celebrate.png'),
+      dead: require('../../assets/mascotas/perro/enclenque/dead.png'),
       eat: require('../../assets/mascotas/perro/enclenque/eat.png'),
       happy: require('../../assets/mascotas/perro/enclenque/happy.png'),
       hungry: require('../../assets/mascotas/perro/enclenque/hungry.png'),
@@ -572,6 +596,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     obeso: {
       angry: require('../../assets/mascotas/perro/obeso/angry.png'),
       celebrate: require('../../assets/mascotas/perro/obeso/celebrate.png'),
+      dead: require('../../assets/mascotas/perro/obeso/dead.png'),
       eat: require('../../assets/mascotas/perro/obeso/eat.png'),
       happy: require('../../assets/mascotas/perro/obeso/happy.png'),
       hungry: require('../../assets/mascotas/perro/obeso/hungry.png'),
@@ -596,6 +621,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     normal: {
       angry: require('../../assets/mascotas/pinguino/angry.png'),
       celebrate: require('../../assets/mascotas/pinguino/celebrate.png'),
+      dead: require('../../assets/mascotas/pinguino/dead.png'),
       eat: require('../../assets/mascotas/pinguino/eat.png'),
       happy: require('../../assets/mascotas/pinguino/happy.png'),
       hungry: require('../../assets/mascotas/pinguino/hungry.png'),
@@ -618,6 +644,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     flaco: {
       angry: require('../../assets/mascotas/pinguino/flaco/angry.png'),
       celebrate: require('../../assets/mascotas/pinguino/flaco/celebrate.png'),
+      dead: require('../../assets/mascotas/pinguino/flaco/dead.png'),
       eat: require('../../assets/mascotas/pinguino/flaco/eat.png'),
       happy: require('../../assets/mascotas/pinguino/flaco/happy.png'),
       hungry: require('../../assets/mascotas/pinguino/flaco/hungry.png'),
@@ -640,6 +667,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     enclenque: {
       angry: require('../../assets/mascotas/pinguino/enclenque/angry.png'),
       celebrate: require('../../assets/mascotas/pinguino/enclenque/celebrate.png'),
+      dead: require('../../assets/mascotas/pinguino/enclenque/dead.png'),
       eat: require('../../assets/mascotas/pinguino/enclenque/eat.png'),
       happy: require('../../assets/mascotas/pinguino/enclenque/happy.png'),
       hungry: require('../../assets/mascotas/pinguino/enclenque/hungry.png'),
@@ -662,6 +690,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     obeso: {
       angry: require('../../assets/mascotas/pinguino/obeso/angry.png'),
       celebrate: require('../../assets/mascotas/pinguino/obeso/celebrate.png'),
+      dead: require('../../assets/mascotas/pinguino/obeso/dead.png'),
       eat: require('../../assets/mascotas/pinguino/obeso/eat.png'),
       happy: require('../../assets/mascotas/pinguino/obeso/happy.png'),
       hungry: require('../../assets/mascotas/pinguino/obeso/hungry.png'),
@@ -686,6 +715,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     normal: {
       angry: require('../../assets/mascotas/unicornio/angry.png'),
       celebrate: require('../../assets/mascotas/unicornio/celebrate.png'),
+      dead: require('../../assets/mascotas/unicornio/dead.png'),
       eat: require('../../assets/mascotas/unicornio/eat.png'),
       happy: require('../../assets/mascotas/unicornio/happy.png'),
       hungry: require('../../assets/mascotas/unicornio/hungry.png'),
@@ -708,6 +738,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     flaco: {
       angry: require('../../assets/mascotas/unicornio/flaco/angry.png'),
       celebrate: require('../../assets/mascotas/unicornio/flaco/celebrate.png'),
+      dead: require('../../assets/mascotas/unicornio/flaco/dead.png'),
       eat: require('../../assets/mascotas/unicornio/flaco/eat.png'),
       happy: require('../../assets/mascotas/unicornio/flaco/happy.png'),
       hungry: require('../../assets/mascotas/unicornio/flaco/hungry.png'),
@@ -730,6 +761,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     enclenque: {
       angry: require('../../assets/mascotas/unicornio/enclenque/angry.png'),
       celebrate: require('../../assets/mascotas/unicornio/enclenque/celebrate.png'),
+      dead: require('../../assets/mascotas/unicornio/enclenque/dead.png'),
       eat: require('../../assets/mascotas/unicornio/enclenque/eat.png'),
       happy: require('../../assets/mascotas/unicornio/enclenque/happy.png'),
       hungry: require('../../assets/mascotas/unicornio/enclenque/hungry.png'),
@@ -752,6 +784,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     obeso: {
       angry: require('../../assets/mascotas/unicornio/obeso/angry.png'),
       celebrate: require('../../assets/mascotas/unicornio/obeso/celebrate.png'),
+      dead: require('../../assets/mascotas/unicornio/obeso/dead.png'),
       eat: require('../../assets/mascotas/unicornio/obeso/eat.png'),
       happy: require('../../assets/mascotas/unicornio/obeso/happy.png'),
       hungry: require('../../assets/mascotas/unicornio/obeso/hungry.png'),
@@ -776,6 +809,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     normal: {
       angry: require('../../assets/mascotas/dinosaurio/angry.png'),
       celebrate: require('../../assets/mascotas/dinosaurio/celebrate.png'),
+      dead: require('../../assets/mascotas/dinosaurio/dead.png'),
       eat: require('../../assets/mascotas/dinosaurio/eat.png'),
       happy: require('../../assets/mascotas/dinosaurio/happy.png'),
       hungry: require('../../assets/mascotas/dinosaurio/hungry.png'),
@@ -798,6 +832,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     flaco: {
       angry: require('../../assets/mascotas/dinosaurio/flaco/angry.png'),
       celebrate: require('../../assets/mascotas/dinosaurio/flaco/celebrate.png'),
+      dead: require('../../assets/mascotas/dinosaurio/flaco/dead.png'),
       eat: require('../../assets/mascotas/dinosaurio/flaco/eat.png'),
       happy: require('../../assets/mascotas/dinosaurio/flaco/happy.png'),
       hungry: require('../../assets/mascotas/dinosaurio/flaco/hungry.png'),
@@ -820,6 +855,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     enclenque: {
       angry: require('../../assets/mascotas/dinosaurio/enclenque/angry.png'),
       celebrate: require('../../assets/mascotas/dinosaurio/enclenque/celebrate.png'),
+      dead: require('../../assets/mascotas/dinosaurio/enclenque/dead.png'),
       eat: require('../../assets/mascotas/dinosaurio/enclenque/eat.png'),
       happy: require('../../assets/mascotas/dinosaurio/enclenque/happy.png'),
       hungry: require('../../assets/mascotas/dinosaurio/enclenque/hungry.png'),
@@ -842,6 +878,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     obeso: {
       angry: require('../../assets/mascotas/dinosaurio/obeso/angry.png'),
       celebrate: require('../../assets/mascotas/dinosaurio/obeso/celebrate.png'),
+      dead: require('../../assets/mascotas/dinosaurio/obeso/dead.png'),
       eat: require('../../assets/mascotas/dinosaurio/obeso/eat.png'),
       happy: require('../../assets/mascotas/dinosaurio/obeso/happy.png'),
       hungry: require('../../assets/mascotas/dinosaurio/obeso/hungry.png'),
@@ -866,6 +903,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     normal: {
       angry: require('../../assets/mascotas/zorro/angry.png'),
       celebrate: require('../../assets/mascotas/zorro/celebrate.png'),
+      dead: require('../../assets/mascotas/zorro/dead.png'),
       eat: require('../../assets/mascotas/zorro/eat.png'),
       happy: require('../../assets/mascotas/zorro/happy.png'),
       hungry: require('../../assets/mascotas/zorro/hungry.png'),
@@ -888,6 +926,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     flaco: {
       angry: require('../../assets/mascotas/zorro/flaco/angry.png'),
       celebrate: require('../../assets/mascotas/zorro/flaco/celebrate.png'),
+      dead: require('../../assets/mascotas/zorro/flaco/dead.png'),
       eat: require('../../assets/mascotas/zorro/flaco/eat.png'),
       happy: require('../../assets/mascotas/zorro/flaco/happy.png'),
       hungry: require('../../assets/mascotas/zorro/flaco/hungry.png'),
@@ -910,6 +949,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     enclenque: {
       angry: require('../../assets/mascotas/zorro/enclenque/angry.png'),
       celebrate: require('../../assets/mascotas/zorro/enclenque/celebrate.png'),
+      dead: require('../../assets/mascotas/zorro/enclenque/dead.png'),
       eat: require('../../assets/mascotas/zorro/enclenque/eat.png'),
       happy: require('../../assets/mascotas/zorro/enclenque/happy.png'),
       hungry: require('../../assets/mascotas/zorro/enclenque/hungry.png'),
@@ -932,6 +972,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     obeso: {
       angry: require('../../assets/mascotas/zorro/obeso/angry.png'),
       celebrate: require('../../assets/mascotas/zorro/obeso/celebrate.png'),
+      dead: require('../../assets/mascotas/zorro/obeso/dead.png'),
       eat: require('../../assets/mascotas/zorro/obeso/eat.png'),
       happy: require('../../assets/mascotas/zorro/obeso/happy.png'),
       hungry: require('../../assets/mascotas/zorro/obeso/hungry.png'),
@@ -956,6 +997,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     normal: {
       angry: require('../../assets/mascotas/tortuga/angry.png'),
       celebrate: require('../../assets/mascotas/tortuga/celebrate.png'),
+      dead: require('../../assets/mascotas/tortuga/dead.png'),
       eat: require('../../assets/mascotas/tortuga/eat.png'),
       happy: require('../../assets/mascotas/tortuga/happy.png'),
       hungry: require('../../assets/mascotas/tortuga/hungry.png'),
@@ -978,6 +1020,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     flaco: {
       angry: require('../../assets/mascotas/tortuga/flaco/angry.png'),
       celebrate: require('../../assets/mascotas/tortuga/flaco/celebrate.png'),
+      dead: require('../../assets/mascotas/tortuga/flaco/dead.png'),
       eat: require('../../assets/mascotas/tortuga/flaco/eat.png'),
       happy: require('../../assets/mascotas/tortuga/flaco/happy.png'),
       hungry: require('../../assets/mascotas/tortuga/flaco/hungry.png'),
@@ -1000,6 +1043,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     enclenque: {
       angry: require('../../assets/mascotas/tortuga/enclenque/angry.png'),
       celebrate: require('../../assets/mascotas/tortuga/enclenque/celebrate.png'),
+      dead: require('../../assets/mascotas/tortuga/enclenque/dead.png'),
       eat: require('../../assets/mascotas/tortuga/enclenque/eat.png'),
       happy: require('../../assets/mascotas/tortuga/enclenque/happy.png'),
       hungry: require('../../assets/mascotas/tortuga/enclenque/hungry.png'),
@@ -1022,6 +1066,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     obeso: {
       angry: require('../../assets/mascotas/tortuga/obeso/angry.png'),
       celebrate: require('../../assets/mascotas/tortuga/obeso/celebrate.png'),
+      dead: require('../../assets/mascotas/tortuga/obeso/dead.png'),
       eat: require('../../assets/mascotas/tortuga/obeso/eat.png'),
       happy: require('../../assets/mascotas/tortuga/obeso/happy.png'),
       hungry: require('../../assets/mascotas/tortuga/obeso/hungry.png'),
@@ -1046,6 +1091,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     normal: {
       angry: require('../../assets/mascotas/ninfa/angry.png'),
       celebrate: require('../../assets/mascotas/ninfa/celebrate.png'),
+      dead: require('../../assets/mascotas/ninfa/dead.png'),
       eat: require('../../assets/mascotas/ninfa/eat.png'),
       happy: require('../../assets/mascotas/ninfa/happy.png'),
       hungry: require('../../assets/mascotas/ninfa/hungry.png'),
@@ -1068,6 +1114,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     flaco: {
       angry: require('../../assets/mascotas/ninfa/flaco/angry.png'),
       celebrate: require('../../assets/mascotas/ninfa/flaco/celebrate.png'),
+      dead: require('../../assets/mascotas/ninfa/flaco/dead.png'),
       eat: require('../../assets/mascotas/ninfa/flaco/eat.png'),
       happy: require('../../assets/mascotas/ninfa/flaco/happy.png'),
       hungry: require('../../assets/mascotas/ninfa/flaco/hungry.png'),
@@ -1090,6 +1137,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     enclenque: {
       angry: require('../../assets/mascotas/ninfa/enclenque/angry.png'),
       celebrate: require('../../assets/mascotas/ninfa/enclenque/celebrate.png'),
+      dead: require('../../assets/mascotas/ninfa/enclenque/dead.png'),
       eat: require('../../assets/mascotas/ninfa/enclenque/eat.png'),
       happy: require('../../assets/mascotas/ninfa/enclenque/happy.png'),
       hungry: require('../../assets/mascotas/ninfa/enclenque/hungry.png'),
@@ -1112,6 +1160,7 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     obeso: {
       angry: require('../../assets/mascotas/ninfa/obeso/angry.png'),
       celebrate: require('../../assets/mascotas/ninfa/obeso/celebrate.png'),
+      dead: require('../../assets/mascotas/ninfa/obeso/dead.png'),
       eat: require('../../assets/mascotas/ninfa/obeso/eat.png'),
       happy: require('../../assets/mascotas/ninfa/obeso/happy.png'),
       hungry: require('../../assets/mascotas/ninfa/obeso/hungry.png'),
@@ -1133,3 +1182,12 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     },
   },
 };
+
+/**
+ * Las que puede necesitar estando viva, para pedirlas de antemano: todas menos
+ * la de cadáver, que casi ninguna va a usar.
+ */
+export function hojasDeViva(especie: Especie, variante: Variante): number[] {
+  const { dead: _, ...vivas } = HOJAS[especie][variante];
+  return Object.values(vivas);
+}

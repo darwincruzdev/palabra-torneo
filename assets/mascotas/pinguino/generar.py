@@ -165,6 +165,21 @@ def correr_frente(L):
         L.pieza(Q, gota(32 + k * 16, 48, 32 + k * 29, 53 + 5 * s, 4.4, 2.8), PLUMA, shade=PLUMA_SH, hi=PLUMA_HI)
     L.cara(0, 19 - 1.4 * abs(s), 2 * s, antes=detras)
 
+def cadaver(L):
+    """De espaldas en el hielo: la barriga blanca al cielo y las patas tiesas."""
+    Q = L.Q
+    alto = 9.6 * L.gordura
+    y = 61 - alto
+    t = 3 * L.tic
+    for x, dx, col in ((56, 0, PATA_SH), (53, t, PATA)):
+        L.pieza(Q, union(gota(x - 3, y - 2, x + 2 + dx * 0.5, y - 8, 2.2, 2.0), ell(x + 2.4 + dx, y - 11, 2.6, 4.4, 14)), col)
+    m = L.pieza(Q, sup(41, y, 18, alto, 2.2), PLUMA, shade=PLUMA_SH)
+    L.dentro(Q, m, ell(42, y - alto * 0.55, 15.5, alto * 0.95), BLANCO)
+    L.costillas(m, 38, y - alto * 0.4, BLANCO_SH)
+    L.cara(-11, 15, -78, antes=detras)
+    L.pieza(Q, gota(34, y + 1, 44, 59, 4.2, 2.6), PLUMA, shade=PLUMA_SH, hi=PLUMA_HI)
+
+
 
 ZONAS_COLOR = {
     'principal': ['PLUMA', 'PLUMA_SH', 'PLUMA_HI', 'PLUMA_FAR', 'OUT'],

@@ -17,8 +17,8 @@ td.n{text-align:right;font-size:14px;color:#4a4058}
 <table><thead><tr><th></th><th>Panda</th><th>Gatito</th><th>Conejo</th><th>Hámster</th><th>Rana</th><th>Perro</th><th>Pingüino</th><th>Unicornio</th><th>Dinosaurio</th><th>Zorro</th><th>Tortuga</th><th>Ninfa</th></tr></thead><tbody id="tb"></tbody></table>
 <script>
 const STATES = {"normal": ["", 1.0], "flaco": ["flaco/", 1.5], "enclenque": ["enclenque/", 2.0], "obeso": ["obeso/", 1.4]};
-const DUR = {"idle": 1.2, "walk_left": 0.9, "walk_right": 0.9, "run": 0.5, "run_left": 0.5, "run_right": 0.5, "happy": 0.7, "hungry": 0.9, "eat": 0.9, "sleep": 2.4, "sleeping": 1.8, "wake": 2.4, "sad": 1.1, "jump": 0.8, "play": 1.2, "angry": 0.7, "surprised": 1.2, "sick": 1.4, "celebrate": 1.2, "pet": 1.2};
-const ORDER = ["idle", "walk_left", "walk_right", "run", "run_left", "run_right", "happy", "hungry", "eat", "sleep", "sleeping", "wake", "sad", "jump", "play", "angry", "surprised", "sick", "celebrate", "pet"];
+const DUR = {"dead": 1.8, "idle": 1.2, "walk_left": 0.9, "walk_right": 0.9, "run": 0.5, "run_left": 0.5, "run_right": 0.5, "happy": 0.7, "hungry": 0.9, "eat": 0.9, "sleep": 2.4, "sleeping": 1.8, "wake": 2.4, "sad": 1.1, "jump": 0.8, "play": 1.2, "angry": 0.7, "surprised": 1.2, "sick": 1.4, "celebrate": 1.2, "pet": 1.2};
+const ORDER = ["idle", "walk_left", "walk_right", "run", "run_left", "run_right", "happy", "hungry", "eat", "sleep", "sleeping", "wake", "sad", "jump", "play", "angry", "surprised", "sick", "celebrate", "pet", "dead"];
 const CHARS = ["panda", "gatito", "conejo", "hamster", "rana", "perro", "pinguino", "unicornio", "dinosaurio", "zorro", "tortuga", "ninfa"];
 const tb = document.getElementById('tb'), nav = document.getElementById('nav');
 for (const a of ORDER) {

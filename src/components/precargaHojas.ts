@@ -1,6 +1,6 @@
 import { Image } from 'react-native';
 import type { Especie, Hechura } from '../game/mascotas';
-import { HOJAS, VARIANTE } from './hojasMascota';
+import { hojasDeViva, VARIANTE } from './hojasMascota';
 import { IMAGENES_ACCESORIOS } from './imagenesAccesorios';
 
 /**
@@ -23,7 +23,7 @@ export function precargarHojas(especie: Especie, hechura: Hechura) {
   hechas.add(clave);
   // Con los dibujos de los accesorios: son pocos y los comparten todas.
   const accesorios = Object.values(IMAGENES_ACCESORIOS).flatMap((a) => Object.values(a));
-  for (const fuente of [...Object.values(HOJAS[especie][variante]), ...accesorios]) {
+  for (const fuente of [...hojasDeViva(especie, variante), ...accesorios]) {
     const uri = Image.resolveAssetSource(fuente)?.uri;
     if (uri && /^https?:/.test(uri)) Image.prefetch(uri).catch(() => {});
   }

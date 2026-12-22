@@ -225,11 +225,10 @@ const HEDOR = [
 /**
  * El tufo verde de la muerte.
  *
- * Es lo que hace que un cadáver se lea como cadáver y no como una mascota
- * dormida, que es lo único que sabe dibujar el juego: las hojas de sprites no
- * traen pose de muerta y no se van a redibujar cuatrocientas por esto. Sube,
- * se abre y se deshace, con el mismo reloj compartido que las moscas, así que
- * un parque lleno de muertos no cuesta ni una animación más.
+ * Acompaña a la hoja `dead`: en pequeño, en el parque, se ve antes la peste
+ * que las equis de los ojos. Sube, se abre y se deshace, con el mismo reloj
+ * compartido que las moscas, así que un parque lleno de muertos no cuesta ni
+ * una animación más.
  */
 function Hedor({ lado }: { lado: number }) {
   arrancarReloj();
@@ -442,12 +441,10 @@ export function VistaMascota({
   const escala = conEtapa ? tamanoDe(mascota) : 1;
 
   /*
-    El último fotograma de `sleep` en que sigue de pie, ya con los ojos
-    cerrados; `tirada` lo tumba de lado. Más allá no vale: cada una duerme a
-    su manera, hecha un ovillo, en su nido o en una nube, y parecería que está
-    echando una siesta.
+    Su propia hoja: patas arriba, con las equis en los ojos y el alma que se
+    le va. Cada especie se muere a su manera.
   */
-  const pose: EstadoSprite = muerta ? 'sleep' : sprite ?? (animo(estado) as EstadoSprite);
+  const pose: EstadoSprite = muerta ? 'dead' : sprite ?? (animo(estado) as EstadoSprite);
   /*
     Cuántas manchas se ven, y cuánto queda de cada una. Sin baño en marcha son
     todas enteras y salen tantas como mugre lleve; durante el baño manda lo que
@@ -478,13 +475,12 @@ export function VistaMascota({
             especie={mascota.especie}
             estado={pose}
             lado={lado}
-            ritmo={ritmo}
+            ritmo={muerta ? 'lento' : ritmo}
             desfase={desfase}
             espejo={espejo}
             hechura={hechuraDe(estado.peso)}
             escala={escala}
-            quieta={quieta || muerta}
-            fotograma={muerta ? DE_PIE_Y_DORMIDA : 0}
+            quieta={quieta}
             accesorios={
               /* Lo que llevaba puesto se lo lleva la muerte: no se le pintan
                  las gafas a un cadáver, y además al resucitar las pierde. */
@@ -527,20 +523,13 @@ export function VistaMascota({
   );
 }
 
-/** El de `sleep` en que está de pie con los ojos cerrados: el de la muerta. */
-const DE_PIE_Y_DORMIDA = 2;
-
 const estilos = StyleSheet.create({
   halo: { position: 'absolute' },
   destello: { position: 'absolute', backgroundColor: '#FFF4C2', borderRadius: 1 },
   encima: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   mancha: { position: 'absolute', backgroundColor: '#6B5536' },
   mosca: { position: 'absolute', backgroundColor: '#9A9280' },
-  /*
-    Caída de lado y apagada. La opacidad baja es lo que la vuelve grisácea
-    contra el fondo oscuro sin tener que teñir el sprite: un rectángulo de
-    color encima se vería como un rectángulo, porque el bicho no lo es.
-  */
-  tirada: { opacity: 0.42, transform: [{ rotate: '78deg' }, { translateY: 6 }] },
+  // Algo apagada, que se note que ya no está. El dibujo hace lo demás.
+  tirada: { opacity: 0.8 },
   vaho: { position: 'absolute', backgroundColor: '#5E7A3A' },
 });

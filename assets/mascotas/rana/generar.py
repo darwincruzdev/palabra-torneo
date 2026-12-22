@@ -56,12 +56,14 @@ g.EYES = {  # ojos grandes (8 de ancho), como en la imagen de referencia
     'wide':    (["..KKKK..", ".KWWWWK.", "KWWWWWWK", "KWWKKWWK", "KWWKKWWK", "KWWWWWWK", ".KWWWWK.", "..KKKK.."], False),
     'angry':   (["KK......", "KKKK....", "KKKKKK..", "KWWKKKKK", "KKKKKKKK", ".KKKKKK.", "..KKKK.."], True),
     'sick':    ([".LLLLLL.", "KKKKKKKK", "KKKKKKKK", ".KKKKKK."], False),
+    'dead':    (["LL....LL", ".LL..LL.", "..LLLL..", "..LLLL..", ".LL..LL.", "LL....LL"], False),
 }
 g.BLUSHES['green'] = (C(214, 222, 186), 3.4, 2.0)  # mareada: mofletes pálidos
 
 # la rana no tiene nariz y sonríe con una boca ancha
 g.MOUTHS = {k: ["." * len(v[0])] + v[1:] for k, v in g.MOUTHS.items()}
 g.MOUTHS['w'] = ["........", "K......K", ".KKKKKK."]
+g.MOUTHS['dead'] = ["........", ".KKKKKK.", "K......K"]
 g.MOUTHS['chew'] = ["......", ".KKKK.", ".KRRK.", "..KK.."]
 
 # burbuja de hambre con una mosca
@@ -259,6 +261,27 @@ def correr(L):
 def correr_frente(L):
     posturas.cuadrupedo_frente(L, pelo=SKIN, sombra=SKIN_SH, brillo=SKIN_HI, lejos=SKIN_FAR, ancho=19, r=4.4,
                                juntas=True, salto=9)
+
+
+def cadaver(L):
+    """Espatarrada boca arriba, con toda la lengua fuera."""
+    Q = L.Q
+    ancho = 16 * (1 + (L.gordura - 1) * 0.8)
+    for s in (-1, 1):
+        t = 3 * L.tic if s > 0 else 0
+        x = 32 + s * (ancho - 3)
+        part(L.cv, Q, posturas.union(posturas.gota(x, 34, x + s * 9, 28 - t, 4.6, 3.4), posturas.gota(x + s * 9, 28 - t, x + s * 7, 19 - t, 3.4, 2.4)),
+             SKIN, hi=SKIN_HI)
+        for d in (-2.6, 0, 2.6):
+            part(L.cv, Q, ell(x + s * 7 + d, 17 - t - (d == 0), 1.5, 1.8), SKIN)
+        part(L.cv, Q, posturas.gota(32 + s * 12, 44, 32 + s * 24, 55, 3.4, 2.6), SKIN, hi=SKIN_HI)
+        part(L.cv, Q, ell(32 + s * 25, 57.6, 3.8, 2.4), SKIN)
+    m = part(L.cv, Q, posturas.sup(32, 37, ancho, 15, 2.2), SKIN, shade=SKIN_SH)
+    L.dentro(Q, m, ell(32, 35, ancho - 3.4, 12), CREAM)
+    L.costillas(m, 28, 30, CREAM_SH, paso=4)
+    L.cara(0, 23.5, 180, 0.72)
+    lengua = part(L.cv, L.Qh, posturas.union(posturas.gota(34, 25.5, 43, 30, 2.2, 2.0), posturas.gota(43, 30, 52, 22, 2.0, 2.4)), g.TONGUE)
+    L.dentro(L.Qh, lengua, posturas.union(cap(35, 26, 43, 30, 0.6), cap(43, 30, 48, 26, 0.6)), g.HEART_OUT)
 
 
 g.render = render

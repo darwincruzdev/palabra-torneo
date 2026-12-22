@@ -59,6 +59,7 @@ g.EYES = {
     'wide':    ([".KKKK.", "KWWWWK", "KWKKWK", "KWKKWK", "KWWWWK", ".KKKK."], False),
     'angry':   (["KK....", "KKKK..", "KWWKKK", "KKKKKK", ".KKKK."], True),
     'sick':    (["LLLLLL", "KKKKKK", ".KKKK."], False),
+    'dead':    (["LL..LL", ".LLLL.", "..LL..", ".LLLL.", "LL..LL"], False),
 }
 
 # burbuja de hambre con un pescado
@@ -297,6 +298,15 @@ def correr_frente(L):
     def cola(L, x, y):
         tail(L.cv, L.Q, [(36, 44), (46, 36), (x + 12, y - 8), (x + 9, y - 14)])
     posturas.cuadrupedo_frente(L, pelo=FUR, sombra=FUR_SH, brillo=FUR_HI, lejos=FUR_FAR, cola=cola)
+
+
+def cadaver(L):
+    """Se le acabó la séptima. La cola, tirada."""
+    def cola(L, x, y):
+        tail(L.cv, L.Q, [(x - 2, y), (x + 3, y + 0.4), (x + 6, y - 2.5), (x + 6.5, y - 7)],
+             stripes=((x + 3, y, 80), (x + 6.4, y - 4.5, 10)))
+    posturas.panza_arriba(L, pelo=FUR, sombra=FUR_SH, brillo=FUR_HI, lejos=FUR_FAR, barriga=CREAM, cx=41, rx=15.5,
+                          largo=10.5, r=3.1, cola=cola, cabeza=(-12, 15, -62))
 
 
 g.render = render

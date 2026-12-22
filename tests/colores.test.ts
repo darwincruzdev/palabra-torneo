@@ -208,7 +208,7 @@ describe('las hojas son PNG indexados y cada color de zona sólo está en el bic
         }
       }
     }
-    assert.equal(n, ESPECIES.length * 4 * 20);
+    assert.equal(n, ESPECIES.length * 4 * 21);
   });
 
   it('cada color de zona está una sola vez en la paleta', () => {

@@ -2,7 +2,7 @@
 // @ts-expect-error: módulo interno de react-native-web, sin tipos.
 import { getAssetByID } from 'react-native-web/dist/modules/AssetRegistry';
 import type { Especie, Hechura } from '../game/mascotas';
-import { HOJAS, VARIANTE } from './hojasMascota';
+import { hojasDeViva, VARIANTE } from './hojasMascota';
 import { IMAGENES_ACCESORIOS } from './imagenesAccesorios';
 
 /**
@@ -42,7 +42,7 @@ export function precargarHojas(especie: Especie, hechura: Hechura) {
   hechas.add(clave);
   // Con los dibujos de los accesorios: son pocos y los comparten todas.
   const accesorios = Object.values(IMAGENES_ACCESORIOS).flatMap((a) => Object.values(a));
-  for (const fuente of [...Object.values(HOJAS[especie][variante]), ...accesorios]) {
+  for (const fuente of [...hojasDeViva(especie, variante), ...accesorios]) {
     const uri = uriDe(fuente);
     if (!uri || vivas.has(uri)) continue;
     const imagen = new window.Image();

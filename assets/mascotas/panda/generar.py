@@ -81,6 +81,7 @@ EYES = {  # (filas, espejar en el ojo derecho)
     'wide':    ([".WWW.", "WWWWW", "WWKWW", "WWWWW", ".WWW."], False),
     'angry':   (["K....", "KKK..", "KWKKK", "KKKKK", ".KKK."], True),
     'sick':    ([".....", "LLLLL", "KKKKK", ".KKK.", "....."], False),
+    'dead':    (["L...L", ".L.L.", "..L..", ".L.L.", "L...L"], False),
 }
 BROWS = {  # ceja izquierda; la derecha se espeja
     'sad':   ["...OO", "OOO.."],
@@ -101,6 +102,7 @@ MOUTHS = {  # la primera fila es la nariz
     'shout':   ["..KK..", "......", "KKKKKK", "KWWWWK", "KRRRRK", ".KKKK."],
     'grr':     ["..KK..", "......", ".KKKK.", "K....K"],
     'meh':     ["..KK..", "......", "..KK..", ".K..K."],
+    'dead':    ["..KK..", "......", "KKKKKK", "..KRRK", "...RR.", "...RR."],
 }
 DROP = [".B.", "BBB", "BBB", ".B."]
 TEARDROP = [".B.", "BBB", ".B."]
@@ -667,6 +669,16 @@ def correr(L):
 def correr_frente(L):
     posturas.cuadrupedo_frente(L, pelo=CREAM, sombra=CREAM_SH, patas=(DARK, DARK_FAR), ancho=17, r=4.8, salto=1.6)
 
+
+
+def cadaver(L):
+    """Patas arriba, con el último bambú sin terminar."""
+    def bambu(L, x, y):
+        m = L.pieza(L.Q, cap(x - 5, y + 1, x + 5, y + 0.4, 1.7), GREEN, shade=GREEN_SH)
+        L.dentro(L.Q, m, cap(x + 0.5, y - 2, x + 0.5, y + 4, 0.6), GREEN_NODE)
+        part(L.cv, L.Q, ell(x + 3, y - 3, 2.6, 1.3, -30), LEAF)
+    posturas.panza_arriba(L, pelo=CREAM, sombra=CREAM_SH, lejos=DARK_FAR, barriga=CREAM, patas=(DARK, DARK_FAR),
+                          ry=9.6, r=4.2, largo=7.5, cola=bambu, cabeza=(-11, 14, -40))
 
 
 # ---------------------------------------------------------------- variantes de peso

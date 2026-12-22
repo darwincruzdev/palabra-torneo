@@ -225,6 +225,17 @@ def correr_frente(L):
     posturas.cuadrupedo_frente(L, pelo=PELO, sombra=PELO_SH, lejos=PELO_FAR, mano=DEDO, cola=cola_atras,
                                antes=al_viento, salto=4)
 
+def cadaver(L):
+    """Hasta los de cuento se mueren. La crin, desparramada."""
+    def rabo(L, x, y):
+        f = suave((x - 3, y - 5), (x + 4, y - 5), (x + 10, y - 2), (x + 11, y + 2.6), (x + 3, y + 2.8), (x - 4, y + 2.5))
+        m = L.pieza(L.Q, f, ROSA)
+        arcoiris(L, L.Q, m, lambda qx, qy: (qx - x + 3) / 14)
+    posturas.panza_arriba(L, pelo=PELO, sombra=PELO_SH, lejos=PELO_FAR, barriga=PELO, mano=DEDO, mano_lejos=DEDO,
+                          cx=40, rx=15, r=3.0, largo=11, cola=rabo, cabeza=(-9, 9.5, -58),
+                          antes=lambda L: crin(L, L.Qh, 0))
+
+
 
 ZONAS_COLOR = {
     'principal': ['PELO', 'PELO_SH', 'PELO_FAR', 'DEDO', 'OUT'],

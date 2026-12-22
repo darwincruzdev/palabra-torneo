@@ -1,4 +1,4 @@
-"""Dormir y correr: lo que cada animal hace a su manera.
+"""Dormir, correr y morirse: lo que cada animal hace a su manera.
 
 Las otras poses son el mismo muñeco de pie moviendo brazos y cara. Estas no:
 un gato duerme hecho un ovillo y una tortuga, dentro del caparazón; un conejo
@@ -9,6 +9,7 @@ suyas en su generar.py, con lo que hay aquí:
                      `L.alza` lo que le falta a la cabeza para bajar del todo
   correr(L)          de perfil, mirando a la derecha; `L.i` es el fotograma
   correr_frente(L)   lo mismo, viniendo hacia nosotros
+  cadaver(L)         tieso; `L.tic` es el espasmo que le queda, de 0 a 1
 
 `L` es el Lienzo de comun.py con las cosas de colocar la cabeza donde haga
 falta: `L.cara(...)` la pinta de frente y `L.perfil(...)`, de lado.
@@ -36,6 +37,7 @@ def cap(ax, ay, bx, by, r):
 
 SUELO = 61.0
 RESPIRA = (0, 0.45, 0.85, 1, 0.85, 0.45)
+ESPASMO = (0, 0, 1, 0.3, 0.8, 0)
 
 
 # ---------------------------------------------------------------- las poses
@@ -48,8 +50,6 @@ def poner_poses(A):
     """Cambia en ANIMS lo de dormir y lo de correr. Lo de ponerse y quitarse
     de pie (bostezar, frotarse los ojos) se queda como estaba."""
     D = dict(postura='dormir', eyes='sleep', mouth='w')
-    # El tercero, de pie y ya con los ojos cerrados, es también el de la
-    # mascota muerta (`VistaMascota.tsx` lo tumba): sin nido ni nube debajo.
     A['sleep'] = A['sleep'] + [dict(D, eyes='blink', alza=1), dict(D, alza=0.4), dict(D)]
     A['sleeping'] = [dict(D, b=RESPIRA[i], i=i, fx=[('zzz', zetas(i)), ('nosebubble', (0, 1, 2, 3, 2, 1)[i])])
                      for i in range(6)]
@@ -57,6 +57,7 @@ def poner_poses(A):
     for nombre, extra in (('run_right', dict(postura='correr')), ('run_left', dict(postura='correr', flip=True)),
                           ('run', dict(postura='correr_frente'))):
         A[nombre] = [dict(extra, i=i, eyes='open', mouth='pant', fx=[('speed', i)]) for i in range(6)]
+    A['dead'] = [dict(postura='cadaver', i=i, eyes='dead', mouth='dead') for i in range(6)]
 
 
 BASE_POSE = dict(ox=0, oy=0, rot=0, i=0, b=0, alza=0, flip=False, eyes='open', mouth='w', brows=None,
@@ -87,10 +88,11 @@ def montar(g, ns):
         ax, ay = (1 + k * 0.16, 1 + k * 0.55) if k < 0 else (1 + k * 0.25, 1 + k * 0.6)
         ay *= 1 + 0.05 * p['b']
         Q = g.coords(Mg)
-        p['meneo'] = p['meneo'] or (0 if dormida else 12 * math.sin(2 * math.pi * i / 6))
+        p['meneo'] = p['meneo'] or (0 if p['postura'] in ('dormir', 'cadaver') else 12 * math.sin(2 * math.pi * i / 6))
         L = c.Lienzo(g, cv, Q, Q, Q, p)
         L.Mg, L.Q, L.Qb = Mg, Q, g.coords(Mg @ S(ax, ay, (32, 61.5)))
         L.i, L.b, L.alza, L.mover, L.e = i, p['b'], p['alza'], p['mover'], e
+        L.tic = ESPASMO[i]
         L.gordura = 1 + k * (0.55 if k < 0 else 0.95)
         L.A = None
 
@@ -124,6 +126,8 @@ def montar(g, ns):
 
         ns[p['postura']](L)
         rayas(g, cv, p)
+        if p['postura'] == 'cadaver':
+            alma(cv, i)
         if L.A:
             mx, my = L.A['m']
             L.A['m'] = (mx, min(my, 50))  # que la burbuja no se salga por abajo
@@ -287,6 +291,62 @@ def cuadrupedo_frente(L, *, pelo, sombra, brillo=None, mano=None, lejos=None, pa
         if mano is not None:
             L.dentro(Q, b, ell(x, 58 - lift, r + 1.6, r), mano)
     L.cara(0, 8 - sube, 3 * m * math.sin(a), antes=antes)
+
+
+# ---------------------------------------------------------------- cadáveres
+ALMA = {'A': (236, 246, 255, 255), 'a': (188, 212, 240, 255), 'o': (104, 128, 176, 255), 'h': (255, 226, 120, 255)}
+FANTASMA = (  # nace como una voluta, sube con su aureola y se deshace
+    ["..o..", ".oAo.", ".ooo."],
+    ["..ooo..", ".oAAAo.", "oAoAoAo", "oAAAAAo", ".oAaao.", "..ooo.."],
+    ["..hhh..", ".......", "..ooo..", ".oAAAo.", "oAoAoAo", "oAAAAAo", "oAAAAao", ".oAao..", "..oo..."],
+    ["..hhh..", ".......", "..ooo..", ".oAAAo.", "oAoAoAo", "oAAAAAo", "oAAAAao", "..oAao.", "...oo.."],
+    ["..hhh..", ".......", "..ooo..", ".oAAAo.", "oAoAoAo", "oAAAAAo", "oaAaAao", ".o.o.o."],
+    [".a...a.", "...A...", ".......", "a..a..a"],
+)
+SUBE = ((49, 27), (50, 22), (52, 17), (50, 13), (52, 9), (51, 5))
+
+
+def alma(cv, i):
+    """El alma, que se va. En su sitio del fotograma, no con el cuerpo."""
+    filas, (cx, cy) = FANTASMA[i], SUBE[i]
+    x0, y0 = cx - len(filas[0]) // 2, max(1, cy - len(filas) // 2)
+    for y, fila in enumerate(filas):
+        for x, letra in enumerate(fila):
+            if letra != '.':
+                cv[y0 + y, x0 + x] = ALMA[letra]
+
+
+def panza_arriba(L, *, pelo, sombra, lejos, barriga, brillo=None, mano=None, mano_lejos=None, patas=None,
+                 cx=42, rx=16.5, ry=8.8, r=3.3, largo=9.0, cabeza=(-11, 15, -72), escala=1.0, cola=None,
+                 antes=None, encima=None, abre=1.0):
+    """Tieso, boca arriba y con las patas al aire. En el espasmo, una de
+    atrás da una sacudida. `cabeza` es cuánto se mueve y cuánto se gira."""
+    g, Q = L.g, L.Q
+    alto = ry * L.gordura
+    cy = SUELO - alto
+    alza = cy - alto  # el lomo está en el suelo; esto es la barriga
+    pata, pata_lejos = patas or (pelo, lejos)
+
+    def tiesa(x, dx, cerca, giro=0.0):
+        base = (x, alza + 5)
+        punta = (x + dx * abre + giro, alza + 2 - largo + abs(giro) * 0.3)
+        b = L.pieza(Q, union(gota(*base, *punta, r + 0.5, r - 0.3), ell(*punta, r + 0.4, r)), pata if cerca else pata_lejos,
+                    hi=brillo if cerca and patas is None else None)
+        m = mano if cerca else mano_lejos
+        if m is not None:
+            L.dentro(Q, b, lambda x, y: y < punta[1] + 0.6, m)
+    if cola:
+        cola(L, cx + rx - 1, SUELO - 2.5)
+    tiesa(cx + rx * 0.16, -0.6, False)
+    tiesa(cx + rx * 0.80, 3.6, False)
+    m = L.pieza(Q, sup(cx, cy, rx, alto, 2.3), pelo, shade=sombra)
+    L.dentro(Q, m, ell(cx, cy - alto * 0.75, rx * 0.82, alto * 0.8), barriga)
+    L.costillas(m, cx - 4, cy - alto * 0.35, sombra)
+    if encima:
+        encima(L, m, cx, cy, rx, alto)
+    tiesa(cx - rx * 0.06, -2.4, True)
+    tiesa(cx + rx * 0.60, 1.8, True, 3.5 * L.tic)
+    L.cara(*cabeza, escala, antes=antes)
 
 
 def polvo(L, *puntos):

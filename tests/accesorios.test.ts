@@ -117,11 +117,11 @@ describe('los dibujos', () => {
 });
 
 describe('los anclajes medidos', () => {
-  it('hay seis fotogramas de las veinte poses de todas', () => {
+  it('hay seis fotogramas de las veintiuna poses de todas', () => {
     for (const e of ESPECIES) {
       for (const v of VARIANTES) {
         const poses = MEDIDAS[e][v].poses;
-        assert.equal(Object.keys(poses).length, 20, `${e} ${v}`);
+        assert.equal(Object.keys(poses).length, 21, `${e} ${v}`);
         for (const [pose, hoja] of Object.entries(poses)) assert.equal(hoja.f.length, 6, `${e} ${v} ${pose}`);
       }
     }
@@ -160,6 +160,7 @@ describe('los anclajes medidos', () => {
       for (const v of VARIANTES) {
         const p = MEDIDAS[e][v].poses;
         assert.ok(p.sleeping.f.every((f) => f === null), `${e} ${v} sleeping`);
+        assert.ok(p.dead.f.every((f) => f === null), `${e} ${v} dead`);
         assert.deepEqual(p.sleep.f.map((f) => f !== null), [true, true, true, false, false, false], `${e} ${v} sleep`);
         assert.equal(p.wake.f[5] !== null, true, `${e} ${v} wake`);
       }

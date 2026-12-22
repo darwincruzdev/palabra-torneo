@@ -17,7 +17,7 @@ salte o se incline.
 - Un fotograma sin ojos a la vista (se tapa la cara con las manos) esconde
   las gafas y deja el gorro, lo del cuello y lo de la espalda donde estaban
   en el fotograma más cercano.
-- Dormida (`ECHADA`), o con la cabeza inclinada más de `INCLINACION_MAX`
+- Dormida o muerta (`ECHADA`), o con la cabeza inclinada más de `INCLINACION_MAX`
   grados, se esconde todo: rotar pixel art queda sucio.
 - Las que salen de `comun.py` llevan crestas, cuernos, crines y pinchos
   pegados a la cabeza, y la barbilla sin contorno: ahí las medidas de la
@@ -44,7 +44,7 @@ SALIDA = os.path.join(RAIZ, 'src', 'components', 'anclajesMascota.ts')
 ESPECIES = ['conejo', 'gatito', 'hamster', 'panda', 'rana',
             'perro', 'pinguino', 'unicornio', 'dinosaurio', 'zorro', 'tortuga', 'ninfa']
 VARIANTES = {'normal': '', 'flaco': 'flaco', 'enclenque': 'enclenque', 'obeso': 'obeso'}
-POSES = ['angry', 'celebrate', 'eat', 'happy', 'hungry', 'idle', 'jump', 'pet', 'play', 'run',
+POSES = ['angry', 'celebrate', 'dead', 'eat', 'happy', 'hungry', 'idle', 'jump', 'pet', 'play', 'run',
          'run_left', 'run_right', 'sad', 'sick', 'sleep', 'sleeping', 'surprised', 'wake',
          'walk_left', 'walk_right']
 LADO = {'walk_left': 'izq', 'run_left': 'izq', 'walk_right': 'der', 'run_right': 'der'}
@@ -131,7 +131,7 @@ def centro(trozo):
 SE_TUMBA = {'sleep', 'sleeping', 'wake'}
 # Y los fotogramas en que ya está echada. Duerma como duerma (hecha un ovillo,
 # en su caparazón o de pie), se quita los accesorios.
-ECHADA = {'sleep': (3, 4, 5), 'sleeping': range(6), 'wake': (0, 1, 2)}
+ECHADA = {'sleep': (3, 4, 5), 'sleeping': range(6), 'wake': (0, 1, 2), 'dead': range(6)}
 
 
 def ojos_de(rgba, especie, vista, puede_tumbarse=False, separacion=(6, 30)):

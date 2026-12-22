@@ -166,6 +166,26 @@ def correr_frente(L):
     posturas.cuadrupedo_frente(L, pelo=CAPARAZON, sombra=CAPARAZON_SH, patas=(PIEL, PIEL_FAR), ancho=23, r=4.4,
                                salto=1, paso=3.6, encima=concha)
 
+def cadaver(L):
+    """Volcada, que es lo peor que le puede pasar. El caparazón aún se mece."""
+    vaiven = (-5, -2, 3, 5, 2, -3)[L.i]
+    qx, qy = L.Q
+    a = c.math.radians(vaiven)
+    dx, dy = qx - 32, qy - 61
+    Q = (32 + c.math.cos(a) * dx + c.math.sin(a) * dy - vaiven * 0.25, 61 - c.math.sin(a) * dx + c.math.cos(a) * dy)
+    k = L.gordura
+    alto = 13.5 * (1 + (k - 1) * 0.6)
+    y = 61 - alto
+    for s in (-1, 1):
+        t = 3 * L.tic if s > 0 else 0
+        L.pieza(Q, union(gota(32 + s * 13, y - 6, 32 + s * 18 + t, y - 16, 4.2, 3.8), ell(32 + s * 18.4 + t, y - 17, 4.4, 3.8)), PIEL, hi=PIEL_HI)
+    casa = L.pieza(Q, corte(sup(32, y - 2, 27, alto + 2, 2.3), lambda x, yy: yy > y - 7), CAPARAZON, shade=CAPARAZON_SH)
+    placas(L, (Q[0], 2 * y - Q[1]), casa, 32, y - 3, 27, alto)
+    peto = L.pieza(Q, sup(32, y - 7, 25.5, 4.6, 2.4), PETO, shade=PETO_SH, sh=(0, 1.4))
+    L.costillas(peto, 28, y - 7, PETO_SH, paso=4)
+    L.cara(vaiven * 0.5, 21.5, 180 + vaiven, 0.72)
+
+
 
 ZONAS_COLOR = {
     'principal': ['PIEL', 'PIEL_SH', 'PIEL_HI', 'PIEL_FAR', 'LUNAR', 'OUT'],

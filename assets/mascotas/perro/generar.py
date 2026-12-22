@@ -162,6 +162,19 @@ def correr_frente(L):
     posturas.cuadrupedo_frente(L, pelo=PELO, sombra=PELO_SH, brillo=PELO_HI, lejos=PELO_FAR, mano=CREMA, cola=cola,
                                antes=al_viento)
 
+def cadaver(L):
+    """Haciéndose el muerto, pero de verdad."""
+    def cola(L, x, y):
+        f = union(gota(x - 2, y, x + 3, y + 0.5, 3.4, 2.8), gota(x + 3, y + 0.5, x + 8, y - 0.5, 2.8, 1.8))
+        m = L.pieza(L.Q, f, PELO, shade=PELO_SH)
+        L.dentro(L.Q, m, ell(x + 9, y, 4.4, 4), CREMA)
+
+    def caidas(L):
+        L.meneo = -14
+    posturas.panza_arriba(L, pelo=PELO, sombra=PELO_SH, brillo=PELO_HI, lejos=PELO_FAR, barriga=CREMA, mano=CREMA,
+                          mano_lejos=CREMA_SH, cx=41, rx=15.5, r=3.4, largo=10, cola=cola, cabeza=(-10, 14.5, -55), antes=caidas)
+
+
 
 ZONAS_COLOR = {
     'principal': ['PELO', 'PELO_SH', 'PELO_HI', 'PELO_FAR', 'OREJA', 'OUT'],

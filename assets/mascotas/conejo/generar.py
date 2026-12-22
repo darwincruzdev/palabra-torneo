@@ -63,6 +63,7 @@ g.EYES = {
     'wide':    ([".KKKK.", "KWWWWK", "KWKKWK", "KWKKWK", "KWWWWK", ".KKKK."], False),
     'angry':   (["KK....", "KKKK..", "KWWKKK", "KKKKKK", ".KKKK."], True),
     'sick':    (["LLLLLL", "KKKKKK", ".KKKK."], False),
+    'dead':    (["LL..LL", ".LLLL.", "..LL..", ".LLLL.", "LL..LL"], False),
 }
 
 # burbuja de hambre con una zanahoria
@@ -260,6 +261,15 @@ def correr(L):
 def correr_frente(L):
     L.p['orejas'] = 14 + 14 * abs(math.sin(2 * math.pi * L.i / 6))
     posturas.cuadrupedo_frente(L, pelo=FUR, sombra=FUR_SH, brillo=FUR_HI, lejos=FUR_FAR, juntas=True, salto=8)
+
+
+def cadaver(L):
+    """Patas arriba, con las orejas desmayadas."""
+    def cola(L, x, y):
+        part(L.cv, L.Q, ell(x + 2, y - 2, 4.2, 4.2), TAIL_COL, shade=FUR_HI, sh=(0.6, 0.9))
+    L.p['orejas'] = 40
+    posturas.panza_arriba(L, pelo=FUR, sombra=FUR_SH, brillo=FUR_HI, lejos=FUR_FAR, barriga=BELLY, r=3.5, largo=10,
+                          cola=cola, cabeza=(-8, 14, -70))
 
 
 g.render = render

@@ -165,6 +165,17 @@ def correr_frente(L):
         L.dentro((qx, qy), m, girar(pol((46, 15), (68, 15), (68, 36), (60, 34), (56, 37), (53, 32), (49, 33)), a, eje), CREMA)
     posturas.cuadrupedo_frente(L, pelo=PELO, sombra=PELO_SH, brillo=PELO_HI, lejos=PELO_FAR, mano=CALCETIN, cola=cola)
 
+def cadaver(L):
+    """Ni con toda su astucia. La cola, extendida por el suelo."""
+    def cola(L, x, y):
+        f = suave((x - 5, y - 6), (x + 2, y - 8), (x + 9, y - 6.5), (x + 13, y - 1), (x + 9, y + 2.8), (x, y + 2.8), (x - 6, y + 1))
+        m = L.pieza(L.Q, f, PELO, shade=PELO_SH, sh=(0.6, 2.0))
+        L.dentro(L.Q, m, pol((x + 5, y - 14), (x + 6, y - 5), (x + 4, y - 3), (x + 6.5, y - 1), (x + 4.5, y + 6), (x + 20, y + 6),
+                             (x + 20, y - 14)), CREMA)
+    posturas.panza_arriba(L, pelo=PELO, sombra=PELO_SH, brillo=PELO_HI, lejos=PELO_FAR, barriga=CREMA, mano=CALCETIN,
+                          mano_lejos=CALCETIN, cx=38, rx=14.5, r=3.0, largo=10.5, cola=cola, cabeza=(-11, 15, -60))
+
+
 
 ZONAS_COLOR = {
     'principal': ['PELO', 'PELO_SH', 'PELO_HI', 'PELO_FAR', 'CALCETIN', 'OUT'],

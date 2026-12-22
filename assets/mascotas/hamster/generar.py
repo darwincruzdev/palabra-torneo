@@ -57,6 +57,7 @@ g.EYES = {
     'wide':    ([".KKKK.", "KWWWWK", "KWKKWK", "KWKKWK", "KWWWWK", ".KKKK."], False),
     'angry':   (["KK....", "KKKK..", "KWWKKK", "KKKKKK", ".KKKK."], True),
     'sick':    (["LLLLLL", "KKKKKK", ".KKKK."], False),
+    'dead':    (["LL..LL", ".LLLL.", "..LL..", ".LLLL.", "LL..LL"], False),
 }
 
 # burbuja de hambre con una pipa
@@ -261,6 +262,23 @@ def correr(L):
 def correr_frente(L):
     posturas.cuadrupedo_frente(L, pelo=FUR, sombra=FUR_SH, brillo=FUR_HI, lejos=FUR_FAR, ancho=18, r=3.4,
                                salto=1.2, paso=3.4)
+
+
+def cadaver(L):
+    """La bola, del revés: la cara abajo y las patitas arriba."""
+    Q = L.Q
+    alto = 19.5 * (1 + (L.gordura - 1) * 0.25)
+    ancho = 23 * (1 + (L.gordura - 1) * 0.6)
+    y = 60.5 - alto
+    for s in (-1, 1):
+        t = 2.4 * L.tic if s > 0 else 0
+        part(L.cv, Q, ell(32 + s * 9 + t, y - alto - 1.5, 4.0, 4.2, s * 20), FUR, hi=FUR_HI)
+    bola = part(L.cv, Q, posturas.sup(32, y, ancho, alto, 2.1), FUR, shade=FUR_SH)
+    L.dentro(Q, bola, ell(32, y - alto * 0.40, ancho * 0.72, alto * 0.56), CREAM)
+    L.costillas(bola, 28, y - alto * 0.5, FUR_SH, paso=4)
+    for s in (-1, 1):
+        part(L.cv, Q, ell(32 + s * (ancho - 5), y - alto * 0.62, 3.4, 4.6, s * 35), FUR, hi=FUR_HI)
+    L.cara(0, 23.5, 180, 0.74)
 
 
 g.render = render

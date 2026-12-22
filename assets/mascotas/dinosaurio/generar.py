@@ -161,6 +161,36 @@ def correr(L):
         posturas.polvo(L, (12, 60.5))
 
 
+ROCA = C(112, 96, 98)
+ROCA_SH = C(78, 64, 70)
+ROCA_OUT = C(40, 30, 38)
+BRASA = C(255, 150, 60)
+HUMO = C(150, 146, 156)
+
+
+def meteorito(cv, Q, i):
+    """El culpable, todavía humeando."""
+    f = ell(55, 56.5, 6.4, 5.0)
+    m = f(*Q)
+    cv[g.dil(m) & ~m] = ROCA_OUT
+    cv[m] = ROCA
+    cv[m & ~f(Q[0] + 1.6, Q[1] + 1.8)] = ROCA_SH
+    for x, y in ((52, 55), (57, 54), (55.5, 58.5)):
+        cv[m & ell(x, y, 1.3, 1.0)(*Q)] = BRASA
+    for k, x in enumerate((52, 57)):
+        y = 49 - (i + 3 * k) % 6
+        cv[ell(x + (i + k) % 2, y, 1.2, 1.2)(*Q)] = HUMO
+
+
+def cadaver(L):
+    """Lo del meteorito."""
+    def cola(L, x, y):
+        L.pieza(L.Q, union(gota(x - 5, y - 2, x + 3, y, 5.4, 3.4), gota(x + 3, y, x + 11, y + 0.6, 3.4, 1.2)), PIEL, shade=PIEL_SH)
+    posturas.panza_arriba(L, pelo=PIEL, sombra=PIEL_SH, brillo=PIEL_HI, lejos=PIEL_FAR, barriga=CREMA, cx=37, rx=14,
+                          r=3.7, largo=7.5, cola=cola, cabeza=(-11, 14.5, -66), antes=pinchos_frente)
+    meteorito(L.cv, L.Q, L.i)
+
+
 # De frente, a dos patas, como iba.
 g.ANIMS['run'] = g.CORRER_DE_PIE
 

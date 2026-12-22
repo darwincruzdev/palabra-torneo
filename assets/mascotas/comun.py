@@ -127,6 +127,7 @@ OJOS = {
     'wide':    (["..KKKK..", ".KWWWWK.", "KWWWWWWK", "KWWKKWWK", "KWWKKWWK", "KWWWWWWK", ".KWWWWK.", "..KKKK.."], False),
     'angry':   (["KK......", "KKKKK...", "KKXXWWK.", "KKXXWWKK", "KKUUKKKK", ".KUUUKK.", "..KKKK.."], True),
     'sick':    (["LLLLLLLL", "KKXXXXKK", "KKUUKKKK", ".KUUKKK.", "..KKKK.."], True),
+    'dead':    (["LL....LL", ".LL..LL.", "..LLLL..", "...LL...", "..LLLL..", ".LL..LL.", "LL....LL"], False),
 }
 CEJA = [".OO", "O.."]  # la de siempre, pequeña; la derecha se espeja
 CEJAS = {
@@ -150,6 +151,7 @@ BOCAS_HOCICO = {
     'shout':   [".XXXX.", "..XX..", "XXXXXX", "XWWWWX", "XRRRRX", ".XXXX."],
     'grr':     [".XXXX.", "..XX..", ".XXXX.", "X....X"],
     'meh':     [".XXXX.", "..XX..", "..XX..", ".X..X."],
+    'dead':    [".XXXX.", "..XX..", "XXXXXX", "..XRRX", "...RRR", "...RR."],
 }
 LADO_HOCICO = {
     'w':    ["XXX", "XX.", "X..", ".XX"],
@@ -181,7 +183,7 @@ PICO_CURVO = {  # ninfa
 def bocas_de_pico(pico):
     c, a, y = pico['cerrado'], pico['abierto'], pico['grito']
     return {'w': c, 'smile': a, 'pant': a, 'o': y, 'o_small': a, 'frown': c, 'sob': a, 'sick': c,
-            'chew': a, 'bite': y, 'yawn': y, 'shout': y, 'grr': c, 'meh': c}
+            'chew': a, 'bite': y, 'yawn': y, 'shout': y, 'grr': c, 'meh': c, 'dead': a}
 
 
 # ---------------------------------------------------------------- medidas
@@ -317,8 +319,9 @@ def montar(g, ns, nombre, zonas, burbuja, glifos):
             ax, ay = fwd(Mh, (32 + s * esq['ojo_x'], esq['ojo_y']))
             glyph(cv, filas, ax + p['look'], ay, k, mirror=(lado == 1 and espejar))
             ceja = g.BROWS[p['brows']] if p['brows'] else CEJA
-            ax, ay = fwd(Mh, (32 + s * (esq['ojo_x'] - 0.6), esq['ceja_y']))
-            glyph(cv, ceja, ax, ay, k, mirror=(lado == 1))
+            if p['eyes'] != 'dead':
+                ax, ay = fwd(Mh, (32 + s * (esq['ojo_x'] - 0.6), esq['ceja_y']))
+                glyph(cv, ceja, ax, ay, k, mirror=(lado == 1))
         boca = (32, esq['boca_y'])
         ax, ay = fwd(Mh, boca)
         glyph(cv, g.MOUTHS[p['mouth']], ax, ay, k, valign='t')

@@ -9,7 +9,7 @@ import {
 } from '../game/colores';
 import type { Especie } from '../game/mascotas';
 import { aBase64, repintarPaleta } from '../game/png';
-import { HOJAS, type Variante } from './hojasMascota';
+import { hojasDeViva, type Variante } from './hojasMascota';
 import { leerHoja } from './leerHoja';
 
 /**
@@ -85,7 +85,7 @@ export function pintarHoja(fuente: Fuente, especie: Especie, colores: ColoresMas
 
 /** Las veinte poses de una mascota, de antemano: para que cambiar de pose no espere. */
 export function precargarPintadas(especie: Especie, variante: Variante, colores: ColoresMascota) {
-  for (const fuente of Object.values(HOJAS[especie][variante])) {
+  for (const fuente of hojasDeViva(especie, variante)) {
     void pintarHoja(fuente, especie, colores);
   }
 }
