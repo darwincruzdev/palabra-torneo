@@ -185,13 +185,13 @@ describe('las visitas, con las dos mascotas vestidas del todo', () => {
   // Con la hora de verdad: la regla de visitas no deja adelantar el reloj.
   const hoy = new Date().toISOString().slice(0, 10);
   const hace2h = Date.now() - 2 * 3600_000;
-  const vestida = (especie: 'panda' | 'gatito', nombre: string, accesorios: Mascota['accesorios']) => ({
+  const vestida = (especie: Mascota['especie'], nombre: string, accesorios: Mascota['accesorios']) => ({
     ...adoptar(especie, nombre, hace2h, hoy),
     hambre: 50, limpieza: 50, felicidad: 50, salud: 80, medida: hace2h,
     gastado: 500, desbloqueados: [...IDS], accesorios,
   });
-  const SUYA = vestida('panda', 'Nube', { cabeza: 'corona', ojos: 'monoculo', cuello: 'cadena_oro', espalda: 'aura_dorada' });
-  const MIA = vestida('gatito', 'Mia', { cabeza: 'casco_vikingo', ojos: 'gafas_3d', cuello: 'pajarita', espalda: 'alas_angel' });
+  const SUYA = vestida('zorro', 'Nube', { cabeza: 'corona', ojos: 'monoculo', cuello: 'cadena_oro', espalda: 'aura_dorada' });
+  const MIA = vestida('ninfa', 'Mia', { cabeza: 'casco_vikingo', ojos: 'gafas_3d', cuello: 'pajarita', espalda: 'alas_angel' });
 
   beforeEach(async () => {
     await sembrar(SUYA);

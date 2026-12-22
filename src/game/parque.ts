@@ -213,6 +213,13 @@ const POR_ESPECIE: Record<Especie, Partial<Record<Accion, number>>> = {
   hamster: { correr: 2.4, quieta: 0.6, olisquear: 1.5 },
   panda: { correr: 0.3, quieta: 1.7, deambular: 0.9, saltar: 0.4 },
   gatito: { quieta: 1.7, correr: 1.7, jugar: 1.4 },
+  perro: { jugar: 1.8, olisquear: 1.8, correr: 1.4, quieta: 0.7 },
+  pinguino: { deambular: 1.4, saltar: 0.7, correr: 0.6 },
+  unicornio: { correr: 1.4, saltar: 1.4, celebrar: 1.3 },
+  dinosaurio: { deambular: 1.3, jugar: 1.2, saltar: 0.7 },
+  zorro: { olisquear: 1.7, correr: 1.6, quieta: 1.2 },
+  tortuga: { quieta: 1.8, deambular: 1.2, correr: 0.2, saltar: 0.3 },
+  ninfa: { saltar: 2, celebrar: 1.4, correr: 0.7 },
 };
 
 type Circunstancias = {
@@ -312,6 +319,13 @@ export const ESTILO: Record<Especie, Estilo> = {
   hamster: 'tirones',
   panda: 'torpe',
   gatito: 'acecho',
+  perro: 'normal',
+  pinguino: 'torpe',
+  unicornio: 'normal',
+  dinosaurio: 'torpe',
+  zorro: 'acecho',
+  tortuga: 'torpe',
+  ninfa: 'brincos',
 };
 
 /** Puntos por segundo andando. Correr multiplica. */
@@ -321,6 +335,13 @@ export const VELOCIDAD: Record<Especie, number> = {
   gatito: 26,
   hamster: 34,
   rana: 22,
+  perro: 29,
+  pinguino: 18,
+  unicornio: 30,
+  dinosaurio: 20,
+  zorro: 28,
+  tortuga: 14,
+  ninfa: 23,
 };
 
 export const CORRIENDO = 2.8;

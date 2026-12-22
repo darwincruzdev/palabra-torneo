@@ -73,6 +73,13 @@ const NOMBRE_ESPECIE: Record<Especie, string> = {
   hamster: 'Hámster',
   panda: 'Panda',
   rana: 'Rana',
+  perro: 'Perro',
+  pinguino: 'Pingüino',
+  unicornio: 'Unicornio',
+  dinosaurio: 'Dinosaurio',
+  zorro: 'Zorro',
+  tortuga: 'Tortuga',
+  ninfa: 'Ninfa',
 };
 
 const SIN_DESPENSA =

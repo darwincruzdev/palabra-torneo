@@ -19,13 +19,12 @@ import {
   comidoEl,
   compradoEl,
   despensaDe,
+  ESPECIES,
   type Mascota,
 } from '../src/game/mascotas';
 import { MEDIDAS } from '../src/components/anclajesMascota';
 import type { EstadoSprite, Variante } from '../src/components/hojasMascota';
-import type { Especie } from '../src/game/mascotas';
 
-const ESPECIES: Especie[] = ['conejo', 'gatito', 'hamster', 'panda', 'rana'];
 const VARIANTES: Variante[] = ['normal', 'flaco', 'enclenque', 'obeso'];
 const IDS = Object.keys(ACCESORIOS) as IdAccesorio[];
 /** Con todo comprado, para probar sólo las ranuras. */

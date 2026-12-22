@@ -8,7 +8,7 @@ import {
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
-import { alDia, hacer, type Mascota } from '../../src/game/mascotas';
+import { adoptar, alDia, ESPECIES, hacer, type Mascota } from '../../src/game/mascotas';
 import { sumarDias } from '../../src/game/fecha';
 
 /**
@@ -201,5 +201,28 @@ describe('una vez migrada, los cerrojos vuelven a echarse', () => {
     await assertFails(
       setDoc(suMascota(), { ...MIGRADA, gastado: 0, medida: AHORA + 1000 })
     );
+  });
+});
+
+describe('adoptar, por especie', () => {
+  const hoy = new Date().toISOString().slice(0, 10);
+
+  /** Ana adopta sin tener ninguna antes. */
+  async function adopta(mascota: unknown) {
+    await entorno.clearFirestore();
+    await entorno.withSecurityRulesDisabled(async (libre) => {
+      await setDoc(doc(libre.firestore(), 'torneos', TORNEO), TORNEO_BASE);
+    });
+    return setDoc(suMascota(), mascota as object);
+  }
+
+  for (const especie of ESPECIES) {
+    it(`se puede adoptar: ${especie}`, async () => {
+      await assertSucceeds(adopta(adoptar(especie, 'Nueva', Date.now(), hoy)));
+    });
+  }
+
+  it('una especie inventada, no', async () => {
+    await assertFails(adopta({ ...adoptar('perro', 'Nueva', Date.now(), hoy), especie: 'dragon' }));
   });
 });

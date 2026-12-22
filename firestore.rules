@@ -460,7 +460,9 @@ service cloud.firestore {
                  'ayunosTotales',
                  'regalado', 'donado', 'visita', 'curadaEl', 'accesorios',
                  'desbloqueados', 'comprado', 'colores', 'coloresV'])
-            && d.especie in ['conejo', 'gatito', 'hamster', 'panda', 'rana']
+            && d.especie in ['conejo', 'gatito', 'hamster', 'panda', 'rana',
+                 'perro', 'pinguino', 'unicornio', 'dinosaurio', 'zorro',
+                 'tortuga', 'ninfa']
             && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 12
             && barra('hambre') && barra('limpieza')
             && barra('felicidad') && barra('salud')

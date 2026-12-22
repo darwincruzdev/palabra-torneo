@@ -21,7 +21,19 @@ import { sumarDias } from './fecha';
  * mirar cuesta la racha, no la mascota.
  */
 
-export type Especie = 'conejo' | 'gatito' | 'hamster' | 'panda' | 'rana';
+export type Especie =
+  | 'conejo'
+  | 'gatito'
+  | 'hamster'
+  | 'panda'
+  | 'rana'
+  | 'perro'
+  | 'pinguino'
+  | 'unicornio'
+  | 'dinosaurio'
+  | 'zorro'
+  | 'tortuga'
+  | 'ninfa';
 
 export const ESPECIES: readonly Especie[] = [
   'conejo',
@@ -29,6 +41,13 @@ export const ESPECIES: readonly Especie[] = [
   'hamster',
   'panda',
   'rana',
+  'perro',
+  'pinguino',
+  'unicornio',
+  'dinosaurio',
+  'zorro',
+  'tortuga',
+  'ninfa',
 ];
 
 export const LARGO_NOMBRE = 12;

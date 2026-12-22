@@ -22,14 +22,13 @@ import {
 } from '../src/components/accesoriosMascota';
 import { MEDIDAS } from '../src/components/anclajesMascota';
 import type { EstadoSprite, Variante } from '../src/components/hojasMascota';
-import { adoptar, type Especie, type Mascota } from '../src/game/mascotas';
+import { adoptar, ESPECIES, type Mascota } from '../src/game/mascotas';
 
 /**
  * La tienda ampliada: dieciocho cosméticos en cuatro ranuras, con la espalda
  * pintada detrás del bicho.
  */
 
-const ESPECIES: Especie[] = ['conejo', 'gatito', 'hamster', 'panda', 'rana'];
 const VARIANTES: Variante[] = ['normal', 'flaco', 'enclenque', 'obeso'];
 const IDS = Object.keys(ACCESORIOS) as IdAccesorio[];
 const RAIZ = join(__dirname, '..');
