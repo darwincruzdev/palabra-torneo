@@ -15,7 +15,7 @@ import { normalizarAccesorios, type AccesoriosMascota } from '../game/accesorios
 import { normalizarColores } from '../game/colores';
 import { arrancarReloj, reloj } from './reloj';
 import { SpriteMascota, type Ritmo } from './SpriteMascota';
-import { FOTOGRAMAS, type EstadoSprite } from './hojasMascota';
+import type { EstadoSprite } from './hojasMascota';
 
 /**
  * La mascota tal y como la ha dejado su dueño.
@@ -442,9 +442,10 @@ export function VistaMascota({
   const escala = conEtapa ? tamanoDe(mascota) : 1;
 
   /*
-    Tumbada del todo y sin zetas: el último fotograma de `sleep`, que es el
-    final de echarse a dormir. `sleeping` no vale, que lleva las zetas
-    dibujadas y parece que está echando una siesta.
+    El último fotograma de `sleep` en que sigue de pie, ya con los ojos
+    cerrados; `tirada` lo tumba de lado. Más allá no vale: cada una duerme a
+    su manera, hecha un ovillo, en su nido o en una nube, y parecería que está
+    echando una siesta.
   */
   const pose: EstadoSprite = muerta ? 'sleep' : sprite ?? (animo(estado) as EstadoSprite);
   /*
@@ -483,7 +484,7 @@ export function VistaMascota({
             hechura={hechuraDe(estado.peso)}
             escala={escala}
             quieta={quieta || muerta}
-            fotograma={muerta ? FOTOGRAMAS - 1 : 0}
+            fotograma={muerta ? DE_PIE_Y_DORMIDA : 0}
             accesorios={
               /* Lo que llevaba puesto se lo lleva la muerte: no se le pintan
                  las gafas a un cadáver, y además al resucitar las pierde. */
@@ -525,6 +526,9 @@ export function VistaMascota({
     </View>
   );
 }
+
+/** El de `sleep` en que está de pie con los ojos cerrados: el de la muerta. */
+const DE_PIE_Y_DORMIDA = 2;
 
 const estilos = StyleSheet.create({
   halo: { position: 'absolute' },

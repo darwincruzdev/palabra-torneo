@@ -142,14 +142,16 @@ describe('los anclajes medidos', () => {
 
   it('de perfil, mirando a cada lado es lo mismo espejado', () => {
     for (const e of ESPECIES) {
-      const der = MEDIDAS[e].normal.poses.walk_right;
-      const izq = MEDIDAS[e].normal.poses.walk_left;
-      assert.equal(der.vista, 'der');
-      assert.equal(izq.vista, 'izq');
-      der.f.forEach((f, i) => {
-        assert.equal(izq.f[i]![2], 128 - f![2]!, `${e} ${i}`);
-        assert.equal(izq.f[i]![3], f![3]);
-      });
+      for (const paso of ['walk', 'run'] as const) {
+        const der = MEDIDAS[e].normal.poses[`${paso}_right`];
+        const izq = MEDIDAS[e].normal.poses[`${paso}_left`];
+        assert.equal(der.vista, 'der');
+        assert.equal(izq.vista, 'izq');
+        der.f.forEach((f, i) => {
+          assert.equal(izq.f[i]![2], 128 - f![2]!, `${e} ${paso} ${i}`);
+          assert.equal(izq.f[i]![3], f![3], `${e} ${paso} ${i}`);
+        });
+      }
     }
   });
 
@@ -208,6 +210,26 @@ describe('colocar un accesorio', () => {
     assert.equal(izq.espejo, true);
     // Espejado, la caja sale simétrica respecto del centro del fotograma.
     assert.equal(izq.x[0], 128 - der.x[0] - der.ancho);
+  });
+
+  it('corriendo de lado la capa ondea hacia atrás, y a la izquierda es lo mismo espejado', () => {
+    for (const e of ESPECIES) {
+      const der = colocar(e, 'normal', 'run_right', 'capa_roja')!;
+      const izq = colocar(e, 'normal', 'run_left', 'capa_roja')!;
+      assert.equal(der.giro, 90);
+      assert.equal(izq.giro, -90);
+      const cuello = MEDIDAS[e].normal.poses.run_right.f;
+      der.x.forEach((x, i) => {
+        const centro = x + der.ancho / 2;
+        // Por detrás del cuello, y por encima: no arrastra por el suelo.
+        assert.ok(centro < cuello[i]![4] - 20, `${e} ${i}`);
+        assert.ok(der.y[i] + der.alto / 2 < cuello[i]![5], `${e} ${i}`);
+        assert.ok(Math.abs(izq.x[i] + izq.ancho / 2 - (128 - centro)) <= 0.5, `${e} ${i}`);
+      });
+      // Andando cuelga como siempre.
+      assert.equal(colocar(e, 'normal', 'walk_right', 'capa_roja')!.giro, 0);
+      assert.equal(colocar(e, 'normal', 'run_right', 'alas_angel')!.giro, 0);
+    }
   });
 
   it('la punta del gorro cae hacia atrás al andar', () => {

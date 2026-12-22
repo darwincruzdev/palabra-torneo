@@ -12,6 +12,7 @@ import numpy as np
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(AQUI))
 import comun as c  # noqa: E402
+import posturas  # noqa: E402
 
 g = c.cargar_panda()
 C, ell, cap = g.C, g.ell, g.cap
@@ -135,6 +136,87 @@ def lado_cabeza(L):
     m = L.pieza(Q, sup(32.5, 24.2, 18.8, 16.2), AMARILLO, hi=AMARILLO_HI)
     L.dentro(Q, m, union(ell(41, 34, 12, 7.6), ell(47, 28, 5.6, 7)), CREMA)
     L.pieza(Q, corte(f, lambda x, y: y < 11), AMARILLO, outline=False)
+
+# ---------------------------------------------------------------- dormir y correr
+PALO = C(168, 116, 76)
+PALO_SH = C(130, 84, 54)
+PALO_OUT = C(78, 46, 32)
+
+
+def cama(cv, Q):
+    """El palo en el que se posa."""
+    f = cap(3, 60, 61, 60, 2.2)
+    m = f(*Q)
+    cv[g.dil(m) & ~m] = PALO_OUT
+    cv[m] = PALO
+    cv[m & (Q[1] > 60.6)] = PALO_SH
+    for x in (10, 21, 45, 55):
+        cv[m & cap(x, 59.4, x + 3, 59.4, 0.5)(*Q)] = PALO_SH
+
+
+def dormir(L):
+    """Posada a una pata, ahuecada, con el pico entre las plumas."""
+    b = L.b
+    L.de_pie(0, 1.08 + 0.03 * b, 0.97 + 0.02 * b, -3)
+    detras(L)
+    cama(L.cv, L.Q)
+    L.pieza(L.Q, union(cap(33, 52, 33, 57, 1.6), ell(29, 58.6, 2.2, 1.9), ell(33, 59.2, 2.1, 1.9), ell(37, 58.6, 2.2, 1.9)),
+            PATA, shade=PATA_SH, sh=(0.0, 1.1))
+    cuerpo(L)
+    ala(L, (43.5, 42), (46, 49), ALA, ALA_SH, ALA_HI)
+    L.meneo = 34 - 24 * L.alza  # la cresta, agachada
+    L.cara(-2, 4.5 - b, -9)
+    ala(L, (19.5, 44), (17.5, 50) if L.alza >= 1 else (27.5, 37.6 - b), ALA, ALA_SH, ALA_HI)
+
+
+ALETEO = (-62, -30, 14, 48, 26, -22)
+
+
+def pluma(L, Q, eje, a, largo, col, sombra, hi, punta):
+    """Un ala abierta, con las plumas de la punta en blanco."""
+    x, y = eje
+    f = suave((x + 5, y - 3), (x + 4, y + 5), (x - 4, y + largo * 0.62), (x - 12, y + largo), (x - 13, y + largo * 0.72),
+              (x - 10, y + largo * 0.3), (x - 4, y - 3), veces=2)
+    m = L.pieza(Q, girar(f, a, eje), col, shade=sombra, hi=hi, sh=(0.7, 1.1), ho=(0.8, 1.1))
+    L.dentro(Q, m, girar(lambda qx, qy: qy > y + largo * 0.62, a, eje), punta)
+    return m
+
+
+def correr(L):
+    """Para ir deprisa, vuela."""
+    Q = L.Q
+    a = ALETEO[L.i] * (0.6 + 0.4 * L.mover)
+    alto = 8.8 * L.gordura
+    y = 42 + (2.4, 1.2, -1.2, -2.4, -1.2, 1.2)[L.i] - 4 * (L.mover - 0.6)
+    pluma(L, Q, (29, y - 4), a + 100 if a < 0 else a + 40, 19, ALA_FAR, None, None, CREMA_SH)
+    f = suave((12, y - 5), (2, y - 3), (-7, y + 1), (-6, y + 4), (3, y + 4), (12, y + 5), veces=1)
+    m = L.pieza(Q, f, ALA_SH)
+    L.dentro(Q, m, cap(-6, y + 2, 12, y, 0.6), ALA_FAR)
+    for x in (13, 18):
+        L.pieza(Q, union(gota(x + 3, y + alto - 3, x - 3, y + alto + 1.5, 1.8, 1.4), ell(x - 4.6, y + alto + 1.6, 2.6, 1.5)), PATA)
+    b = L.pieza(Q, girar(sup(23, y, 16, alto, 2.2), -8, (23, y)), ALA_SH, shade=ALA_FAR)
+    L.dentro(Q, b, ell(28, y + 4, 14, alto * 0.75, -8), CREMA)
+    L.costillas(b, 24, y + 2, CREMA_SH)
+    L.meneo = 40
+    L.perfil(11, y - 38, -2)
+    pluma(L, Q, (26, y - 3), a + 60, 21, ALA, ALA_SH, ALA_HI, CREMA)
+
+
+def correr_frente(L):
+    Q = L.Q
+    a = ALETEO[L.i]
+    y = (2.4, 1.2, -1.2, -2.4, -1.2, 1.2)[L.i] - 5
+    qx, qy = Q
+    for espejado in (False, True):
+        ej = ((64 - qx) if espejado else qx, qy)
+        pluma(L, ej, (22, 42 + y), 60 + a * 0.8, 20, ALA, ALA_SH, ALA_HI, CREMA)
+    L.de_pie(0, 1, 1, y)
+    L.p['ll'], L.p['rl'] = (3, -2), (-3, -2)
+    piernas(L)
+    cuerpo(L)
+    L.meneo = 20
+    L.cara(0, 2 + y, 0)
+
 
 ZONAS_COLOR = {
     'principal': ['AMARILLO', 'AMARILLO_SH', 'AMARILLO_HI', 'OUT'],

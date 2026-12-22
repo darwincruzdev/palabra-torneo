@@ -10,10 +10,14 @@ import importlib.util
 import math
 import os
 import shutil
+import sys
 
 import numpy as np
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(AQUI))
+import posturas  # noqa: E402
+
 PANDA = os.path.join(AQUI, '..', 'panda', 'generar.py')
 _spec = importlib.util.spec_from_file_location('panda_generar', PANDA)
 g = importlib.util.module_from_spec(_spec)
@@ -106,11 +110,39 @@ def draw_carrot(cv, Q, ax, ay, bx, by):
 
 
 # ---------------------------------------------------------------- de frente
+def cara(cv, Mh, p):
+    """La cabeza de frente, con su cara. Devuelve dónde cae cada cosa."""
+    Qh = coords(Mh)
+    # `orejas`: cuánto las echa hacia atrás (al dormir y al correr)
+    o = p.get('orejas', 0)
+    long_ear(cv, coords(Mh @ R(-o, (22.5, 13))), 22.5, 4.0, 5.4, 10.5, -9)
+    long_ear(cv, coords(Mh @ R(o, (41.5, 13))), 41.5, 4.0, 5.4, 10.5, 9)
+    part(cv, Qh, ell(32, 24, 19.5, 16.0), FUR, shade=FUR_SH)
+    if p['blush']:
+        col, rx, ry = g.BLUSHES[p['blush']]
+        for cx in (17.8, 46.2):
+            part(cv, Qh, ell(cx, 32.2, rx, ry), col, outline=False)
+
+    k = round((p['rot'] + p['hrot']) / 90)
+    rows, mir = g.EYES[p['eyes']]
+    for side, bx in ((0, 24), (1, 40)):
+        ax, ay = fwd(Mh, (bx, 26.0))
+        glyph(cv, rows, ax + p['look'], ay, k, mirror=(side == 1 and mir))
+        if p['brows']:
+            ax, ay = fwd(Mh, (bx - 0.5 if side == 0 else bx + 0.5, 17.8))
+            glyph(cv, g.BROWS[p['brows']], ax, ay, k, mirror=(side == 1))
+    ax, ay = fwd(Mh, (32, 31.4))
+    glyph(cv, g.MOUTHS[p['mouth']], ax, ay, k, valign='t')
+    return {'Mh': Mh, 'eL': fwd(Mh, (24, 26.0)), 'eR': fwd(Mh, (40, 26.0)),
+         'm': fwd(Mh, (32, 31.4)), 'top': fwd(Mh, (32, 7.0)),
+         'hl': fwd(Mh, (13, 20)), 'hr': fwd(Mh, (51, 20)), 'hrt': fwd(Mh, (54, 9))}
+
+
 def render(p, with_fx=True):
     cv = np.zeros((G, G, 4), np.uint8)
     Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(p['sx'], p['sy'], PIV) @ S(BASE * g.CHAR_SCALE, BASE * g.CHAR_SCALE, PIV)
     Mh = Mg @ T(p['hdx'], p['hdy']) @ R(p['hrot'], NECK)
-    Qg, Qh = coords(g.body_M(Mg)), coords(Mh)
+    Qg = coords(g.body_M(Mg))
     if with_fx:
         for fx in p['fx']:
             if fx[0] == 'confetti':
@@ -131,24 +163,7 @@ def render(p, with_fx=True):
     if not p['front']:
         arms()
 
-    long_ear(cv, Qh, 22.5, 4.0, 5.4, 10.5, -9)
-    long_ear(cv, Qh, 41.5, 4.0, 5.4, 10.5, 9)
-    part(cv, Qh, ell(32, 24, 19.5, 16.0), FUR, shade=FUR_SH)
-    if p['blush']:
-        col, rx, ry = g.BLUSHES[p['blush']]
-        for cx in (17.8, 46.2):
-            part(cv, Qh, ell(cx, 32.2, rx, ry), col, outline=False)
-
-    k = round((p['rot'] + p['hrot']) / 90)
-    rows, mir = g.EYES[p['eyes']]
-    for side, bx in ((0, 24), (1, 40)):
-        ax, ay = fwd(Mh, (bx, 26.0))
-        glyph(cv, rows, ax + p['look'], ay, k, mirror=(side == 1 and mir))
-        if p['brows']:
-            ax, ay = fwd(Mh, (bx - 0.5 if side == 0 else bx + 0.5, 17.8))
-            glyph(cv, g.BROWS[p['brows']], ax, ay, k, mirror=(side == 1))
-    ax, ay = fwd(Mh, (32, 31.4))
-    glyph(cv, g.MOUTHS[p['mouth']], ax, ay, k, valign='t')
+    A = cara(cv, Mh, p)
 
     if p['front']:
         arms()
@@ -156,9 +171,6 @@ def render(p, with_fx=True):
         draw_carrot(cv, Qg, *p['bamboo'])
 
     if with_fx:
-        A = {'Mh': Mh, 'eL': fwd(Mh, (24, 26.0)), 'eR': fwd(Mh, (40, 26.0)),
-             'm': fwd(Mh, (32, 31.4)), 'top': fwd(Mh, (32, 7.0)),
-             'hl': fwd(Mh, (13, 20)), 'hr': fwd(Mh, (51, 20)), 'hrt': fwd(Mh, (54, 9))}
         for fx in p['fx']:
             if fx[0] != 'confetti':
                 g.draw_fx(cv, fx, A)
@@ -172,11 +184,25 @@ g.SIDE_MOUTHS = {
 }
 
 
+def cara_de_lado(cv, Mh, p):
+    """La cabeza de perfil."""
+    Qh = coords(Mh)
+    Qo = coords(Mh @ R(-p.get('orejas', 0), (30, 12)))
+    long_ear(cv, Qo, 33, 2.5, 4.4, 10.5, -14, col=FUR_FAR, inner_col=None)
+    long_ear(cv, Qo, 25.5, 3.5, 5.0, 11.5, -24)
+    part(cv, Qh, union(ell(32, 24, 18.5, 16.0), ell(46, 29.8, 5.4, 4.5)), FUR, shade=FUR_SH)
+    part(cv, Qh, ell(40.5, 33.4, 2.8, 1.8), g.BLUSH, outline=False)
+    ax, ay = fwd(Mh, (40.6, 25.8))
+    glyph(cv, g.EYES[p['eyes']][0], ax, ay)
+    ax, ay = fwd(Mh, (51.0, 28.2))
+    glyph(cv, g.SIDE_MOUTHS[p['mouth']], ax, ay, valign='t')
+
+
 def render_side(p):
     cv = np.zeros((G, G, 4), np.uint8)
     Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(BASE * g.CHAR_SCALE, BASE * g.CHAR_SCALE, PIV)
     Mh = Mg @ T(0, p['hdy']) @ R(p['hrot'], NECK)
-    Qg, Qh = coords(g.body_M(Mg)), coords(Mh)
+    Qg = coords(g.body_M(Mg))
     (nfx, nfl), (ffx, ffl) = p['nf'], p['ff']
 
     part(cv, Qg, cap(29, 42.5, *p['fh'], 3.4), FUR_FAR)
@@ -186,14 +212,7 @@ def render_side(p):
     part(cv, Qg, ell(18.2, 48.5, 3.6, 3.6), TAIL_COL, shade=FUR_HI, sh=(0.6, 0.9))   # colita
     part(cv, Qg, cap(29, 55, 29 + nfx, 58.3 - nfl, 3.7), FUR, hi=FUR_HI)
 
-    long_ear(cv, Qh, 33, 2.5, 4.4, 10.5, -14, col=FUR_FAR, inner_col=None)
-    long_ear(cv, Qh, 25.5, 3.5, 5.0, 11.5, -24)
-    part(cv, Qh, union(ell(32, 24, 18.5, 16.0), ell(46, 29.8, 5.4, 4.5)), FUR, shade=FUR_SH)
-    part(cv, Qh, ell(40.5, 33.4, 2.8, 1.8), g.BLUSH, outline=False)
-    ax, ay = fwd(Mh, (40.6, 25.8))
-    glyph(cv, g.EYES[p['eyes']][0], ax, ay)
-    ax, ay = fwd(Mh, (51.0, 28.2))
-    glyph(cv, g.SIDE_MOUTHS[p['mouth']], ax, ay, valign='t')
+    cara_de_lado(cv, Mh, p)
     part(cv, Qg, cap(33, 42.5, *p['nh'], 3.5), FUR, hi=FUR_HI)
 
     for fx in p['fx']:
@@ -214,9 +233,41 @@ for pose in g.ANIMS['eat']:
     pose['bamboo'] = (ax + 1, ay + 1, bx - 1, by - 1)
     pose['lh'], pose['rh'] = (24, ay + 3), (40, by + 1.5)
 
+# ---------------------------------------------------------------- dormir y correr
+def dormir(L):
+    """Agazapado como un pan de molde, con las orejas echadas atrás."""
+    Q = L.Qb
+    part(L.cv, Q, ell(60, 51, 4.6, 4.6), TAIL_COL, shade=FUR_HI, sh=(0.6, 0.9))
+    lomo = part(L.cv, Q, posturas.sup(38.5, 48, 21.5, 13.4, 2.2), FUR, shade=FUR_SH)
+    L.costillas(lomo, 38, 46, FUR_SH)
+    part(L.cv, Q, ell(48.5, 52.5, 10.5, 8.6), FUR, hi=FUR_HI)
+    part(L.cv, L.Q, ell(48, 59.4, 8.2, 2.6), FUR, hi=FUR_HI)
+    L.p['orejas'] = 58 - 30 * L.alza - (5 if L.i == 4 else 0)
+    L.cara(-9, 17, 0)
+    for x in (17.5, 28.5):
+        part(L.cv, L.Q, ell(x, 59.4, 4.6, 2.6), FUR, hi=FUR_HI)
+
+
+def correr(L):
+    """A brincos: empujan las dos de atrás y las orejas van a rastras del aire."""
+    def cola(L, x, y):
+        part(L.cv, L.Q, ell(x - 0.5, y, 4.2, 4.2), TAIL_COL, shade=FUR_HI, sh=(0.6, 0.9))
+    L.p['orejas'] = (24, 44, 52, 40, 16, 8)[L.i] * L.mover
+    posturas.cuadrupedo(L, posturas.BRINCOS, pelo=FUR, sombra=FUR_SH, brillo=FUR_HI, lejos=FUR_FAR, barriga=BELLY,
+                        rx=16, ry=9.8, r=3.6, cola=cola, cabeza=(11, 5))
+
+
+def correr_frente(L):
+    L.p['orejas'] = 14 + 14 * abs(math.sin(2 * math.pi * L.i / 6))
+    posturas.cuadrupedo_frente(L, pelo=FUR, sombra=FUR_SH, brillo=FUR_HI, lejos=FUR_FAR, juntas=True, salto=8)
+
+
 g.render = render
 g.render_side = render_side
+g.CARA = lambda L: cara(L.cv, L.Mh, L.p)
+g.PERFIL = lambda L: cara_de_lado(L.cv, L.Mh, L.p)
 g.OUTDIR = AQUI
+posturas.montar(g, globals())
 
 # Las zonas que se pueden pintar desde la app (ver `preparar_zonas`): la
 # primera de cada una es su base. Las lee también ../zonas.py.
@@ -232,6 +283,5 @@ if __name__ == '__main__':
         shutil.copy(os.path.join(AQUI, '..', 'panda', 'preview.html'), plantilla)
         html = open(plantilla, encoding='utf-8').read().replace('Panda — animaciones', 'Conejo — animaciones')
         open(plantilla, 'w', encoding='utf-8').write(html)
-    import sys
     g.preparar_zonas(sys.modules[__name__], ZONAS_COLOR, ['draw_carrot'])
     g.main(sys.argv[1:])

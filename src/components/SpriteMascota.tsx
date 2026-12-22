@@ -177,9 +177,8 @@ type Props = {
   quieta?: boolean;
   /**
    * Congelada en este fotograma (0..5) en vez de en el primero. Sólo con
-   * `quieta`. Es para la mascota muerta, que se queda en el último de
-   * `sleep`, el único dibujo del juego en el que está tumbada del todo y sin
-   * las zetas de estar dormida.
+   * `quieta`. Es para la mascota muerta, que se queda en uno de `sleep` con
+   * los ojos cerrados y sin las zetas de estar dormida.
    */
   fotograma?: number;
   /** Opacidad del bicho, y de lo que lleve encima. */
@@ -400,6 +399,7 @@ function CapaAccesorio({
           transform: [
             { translateX: animado?.x ?? 0 },
             { translateY: animado?.y ?? 0 },
+            { rotate: `${sitio.giro}deg` },
             { scaleX: sitio.espejo ? -1 : 1 },
           ],
         },

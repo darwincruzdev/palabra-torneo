@@ -10,6 +10,7 @@ import sys
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(AQUI))
 import comun as c  # noqa: E402
+import posturas  # noqa: E402
 
 g = c.cargar_panda()
 C, ell, cap = g.C, g.ell, g.cap
@@ -47,14 +48,18 @@ def pinchos(L, Q, cuales, col, sombra):
 
 
 # ---------------------------------------------------------------- de frente
+def pinchos_frente(L):
+    pinchos(L, L.Qh, ((47, 36, 50.5, 38.5), (51, 30, 55, 32), (52, 22.5, 56.5, 22.5), (48.5, 14.5, 53, 11.5),
+                      (41, 9, 43.5, 4.8), (31.5, 8, 31.5, 3)), PINCHO, PINCHO_SH)
+
+
 def detras(L):
     eje = (42, 57)
     for bx, by, px, py in ((46, 51, 47, 47.5), (51.5, 50, 52.5, 46.5)):
         L.pieza(L.Qc, girar(gota(bx, by, px, py, 2.6, 1.2), L.meneo, eje), PINCHO)
     f = union(gota(41, 57, 49, 54.5, 4.8, 4.0), gota(49, 54.5, 57, 47.5, 4.0, 1.4))
     L.pieza(L.Qc, girar(f, L.meneo, eje), PIEL, shade=PIEL_SH)
-    pinchos(L, L.Qh, ((47, 36, 50.5, 38.5), (51, 30, 55, 32), (52, 22.5, 56.5, 22.5), (48.5, 14.5, 53, 11.5),
-                      (41, 9, 43.5, 4.8), (31.5, 8, 31.5, 3)), PINCHO, PINCHO_SH)
+    pinchos_frente(L)
 
 
 def piernas(L):
@@ -79,14 +84,18 @@ def comida(cv, Q, cx, cy):
 
 
 # ---------------------------------------------------------------- de perfil
+def pinchos_lado(L):
+    pinchos(L, L.Qh, ((18, 35, 14, 37), (14.5, 28, 9.5, 29), (14.5, 20, 9.5, 18.5), (19, 12.5, 15, 8.5),
+                      (26.5, 8.5, 24.8, 3.6), (35, 8, 35.5, 3.2)), PINCHO, PINCHO_SH)
+
+
 def lado_detras(L):
     eje = (22, 55)
     for bx, by, px, py in ((17, 49.5, 15.5, 46), (11.5, 48.5, 9.8, 45.2)):
         L.pieza(L.Qc, girar(gota(bx, by, px, py, 2.6, 1.2), L.meneo, eje), PINCHO)
     f = union(gota(22, 54, 14, 53, 4.8, 3.8), gota(14, 53, 6, 47, 3.8, 1.4))
     L.pieza(L.Qc, girar(f, L.meneo, eje), PIEL, shade=PIEL_SH)
-    pinchos(L, L.Qh, ((18, 35, 14, 37), (14.5, 28, 9.5, 29), (14.5, 20, 9.5, 18.5), (19, 12.5, 15, 8.5),
-                      (26.5, 8.5, 24.8, 3.6), (35, 8, 35.5, 3.2)), PINCHO, PINCHO_SH)
+    pinchos_lado(L)
 
 
 def lado_brazo(L, h, m, lejos):
@@ -104,6 +113,57 @@ def lado_cuerpo(L):
 
 def lado_cabeza(L):
     L.pieza(L.Qh, union(sup(32, 24, 18.8, 16.5), ell(46.5, 30, 7.2, 6.0)), PIEL, shade=PIEL_SH, hi=PIEL_HI)
+
+# ---------------------------------------------------------------- dormir y correr
+def dormir(L):
+    """Enroscado en su propia cola, como un dragón pequeño."""
+    Q = L.Qb
+    for x, y, a in ((29, 39, -8), (37, 37, 0), (45, 38, 12), (52.5, 42, 32)):
+        L.pieza(Q, girar(gota(x, y, x, y - 5.5, 4.2, 1.5), a, (x, y)), PINCHO, shade=PINCHO_SH)
+    lomo = L.pieza(Q, sup(38, 48.5, 21.5, 12.4, 2.2), PIEL, shade=PIEL_SH)
+    L.costillas(lomo, 38, 47, PIEL_SH)
+    L.pieza(Q, ell(49, 52.5, 9.6, 8.2), PIEL, hi=PIEL_HI)
+    L.cara(-9, 14.5, -4, antes=pinchos_frente)
+    for x, y in ((50, 54.6), (42.5, 55.4), (35, 56)):
+        L.pieza(L.Q, gota(x, y, x + 0.6, y - 3, 2.6, 1.2), PINCHO)
+    f = union(gota(59, 52, 54, 58, 4.6, 4.2), gota(54, 58, 38, 59, 4.2, 3.2), gota(38, 59, 19, 58.6, 3.2, 1.2))
+    L.pieza(L.Q, f, PIEL, shade=PIEL_SH, hi=PIEL_HI, sh=(0.6, 1.0), ho=(0.8, 1.1))
+
+
+def correr(L):
+    """A dos patas, echado hacia delante y con la cola tiesa de contrapeso."""
+    Q, m = L.Q, L.mover
+    a = 2 * c.math.pi * L.i / 6
+    co, se = c.math.cos(a), c.math.sin(a)
+    sube = 2.6 * m * abs(se)
+    y = 43.5 - sube
+    alto = 10 * L.gordura
+
+    def pata(fase, col, hi):
+        dx, lift = 10 * m * c.math.cos(a + fase), 6.5 * m * max(0, -c.math.sin(a + fase))
+        px, py = 25 + dx, 57.6 - lift
+        f = union(gota(24, y + 5, 26 + dx * 0.5, (y + 6 + py) / 2, 5.6, 4.2), gota(26 + dx * 0.5, (y + 6 + py) / 2, px, py, 4.2, 3.4),
+                  ell(px + 1.6, py + 0.8, 5.2, 3.0))
+        L.pieza(Q, f, col, hi=hi)
+    pata(c.math.pi, PIEL_FAR, None)
+    L.pieza(Q, cap(35, y + 3, 40, y + 6 + 1.5 * se, 2.4), PIEL_FAR)
+    v = 1.6 * se * m
+    for x, dy in ((11, -7.4), (5, -7.6), (-0.5, -7.4)):
+        L.pieza(Q, gota(x, y + dy + 2 + v * (12 - x) / 12, x - 1.4, y + dy - 2 + v * (12 - x) / 12, 2.8, 1.2), PINCHO)
+    L.pieza(Q, union(gota(17, y + 1, 6, y - 2 + v * 0.5, 7.0, 4.2), gota(6, y - 2 + v * 0.5, -5, y - 4 + v, 4.2, 1.3)), PIEL, shade=PIEL_SH)
+    b = L.pieza(Q, girar(sup(25, y + 1, 14.5, alto, 2.2), -18, (25, y + 1)), PIEL, shade=PIEL_SH)
+    L.dentro(Q, b, ell(35, y + 6, 8, alto * 0.8, -20), CREMA)
+    L.costillas(b, 19, y, PIEL_SH)
+    pata(0, PIEL, PIEL_HI)
+    L.perfil(11, 3 - sube, 3 * se, antes=pinchos_lado)
+    L.pieza(Q, cap(32, y + 4, 38.5, y + 6.5 - 1.5 * se, 2.5), PIEL, hi=PIEL_HI)
+    if L.i in (0, 3):
+        posturas.polvo(L, (12, 60.5))
+
+
+# De frente, a dos patas, como iba.
+g.ANIMS['run'] = g.CORRER_DE_PIE
+
 
 ZONAS_COLOR = {
     'principal': ['PIEL', 'PIEL_SH', 'PIEL_HI', 'PIEL_FAR', 'PINCHO', 'PINCHO_SH', 'OUT'],

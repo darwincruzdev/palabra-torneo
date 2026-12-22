@@ -51,6 +51,19 @@ export const LADO_HOJA = 128;
  */
 export const SIN_CUELLO: readonly EstadoSprite[] = ['eat'];
 
+/**
+ * Corriendo de lado el cuerpo va echado, a cuatro patas o volando, y lo de la
+ * espalda ya no cuelga de la barbilla: se apoya en el lomo. Es cuánto se va
+ * hacia atrás y hacia abajo desde el cuello, con la cabeza del panda.
+ */
+const LOMO: Partial<Record<IdAccesorio, [number, number]>> = {
+  capa_roja: [20, -6],
+  aura_dorada: [24, -4],
+};
+const LOMO_DE_SERIE: [number, number] = [26, -6];
+/** Lo que, además, ondea hacia atrás: su dibujo se tumba un cuarto de vuelta. */
+const ONDEA: readonly IdAccesorio[] = ['capa_roja'];
+
 /** Cómo se pinta un accesorio en una hoja: su caja y por dónde va. */
 export type Colocacion = {
   id: IdAccesorio;
@@ -61,6 +74,8 @@ export type Colocacion = {
   dibujo: 'frente' | 'perfil';
   /** Dado la vuelta en horizontal. */
   espejo: boolean;
+  /** Grados que se gira alrededor de su centro, después del espejo. */
+  giro: 0 | 90 | -90;
   ancho: number;
   alto: number;
   /** Esquina de arriba a la izquierda en cada fotograma. */
@@ -100,6 +115,17 @@ export function colocar(
   const ax = (espejo ? dibujo.tam[0] - dibujo.ancla[0] : dibujo.ancla[0]) * PIXEL * ex;
   const ay = dibujo.ancla[1] * PIXEL * ey;
 
+  const alLomo = ranura === 'espalda' && (estado === 'run_right' || estado === 'run_left');
+  const haciaDelante = hoja.vista === 'izq' ? -1 : 1;
+  const giro = alLomo && ONDEA.includes(id) ? (haciaDelante === 1 ? 90 : -90) : 0;
+  const [atras, abajo] = alLomo ? (LOMO[id] ?? LOMO_DE_SERIE) : [0, 0];
+  const lomoX = -haciaDelante * atras * medidas.cabeza;
+  const lomoY = abajo * medidas.cabeza;
+  // Al girar sobre su centro, el ancla cambia de sitio: se mide desde ahí.
+  const [cx, cy] = [ax - ancho / 2, ay - alto / 2];
+  const [gx, gy] = giro === 0 ? [cx, cy] : giro === 90 ? [-cy, cx] : [cy, -cx];
+  const [anclaX, anclaY] = [ancho / 2 + gx - lomoX, alto / 2 + gy - lomoY];
+
   const x: number[] = [];
   const y: number[] = [];
   const visible: boolean[] = [];
@@ -115,8 +141,8 @@ export function colocar(
           ? [f[0], f[1]]
           : [f[4], f[5]];
     visible.push(punto !== null);
-    x.push(punto ? punto[0] - ax : NaN);
-    y.push(punto ? punto[1] - ay : NaN);
+    x.push(punto ? punto[0] - anclaX : NaN);
+    y.push(punto ? punto[1] - anclaY : NaN);
   }
   if (!visible.some(Boolean)) return null;
   // Donde no se ve, quieta donde estaba: así no cruza la pantalla escondida.
@@ -132,6 +158,7 @@ export function colocar(
     detras: ranura === 'espalda',
     dibujo: conPerfil ? 'perfil' : 'frente',
     espejo,
+    giro,
     ancho,
     alto,
     x,

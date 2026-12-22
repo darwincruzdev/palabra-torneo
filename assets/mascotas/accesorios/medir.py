@@ -17,8 +17,8 @@ salte o se incline.
 - Un fotograma sin ojos a la vista (se tapa la cara con las manos) esconde
   las gafas y deja el gorro, lo del cuello y lo de la espalda donde estaban
   en el fotograma más cercano.
-- Con la cabeza inclinada más de `INCLINACION_MAX` grados (dormida, tumbada)
-  se esconde todo: rotar pixel art queda sucio.
+- Dormida (`ECHADA`), o con la cabeza inclinada más de `INCLINACION_MAX`
+  grados, se esconde todo: rotar pixel art queda sucio.
 - Las que salen de `comun.py` llevan crestas, cuernos, crines y pinchos
   pegados a la cabeza, y la barbilla sin contorno: ahí las medidas de la
   cabeza no se buscan en el PNG, se leen de su `ESQ`. Los ojos sí se siguen
@@ -129,6 +129,9 @@ def centro(trozo):
 # Las únicas poses en las que se tumba. En las demás una pareja de ojos
 # torcida es siempre otra cosa: un ojo que asoma entre las manos y la boca.
 SE_TUMBA = {'sleep', 'sleeping', 'wake'}
+# Y los fotogramas en que ya está echada. Duerma como duerma (hecha un ovillo,
+# en su caparazón o de pie), se quita los accesorios.
+ECHADA = {'sleep': (3, 4, 5), 'sleeping': range(6), 'wake': (0, 1, 2)}
 
 
 def ojos_de(rgba, especie, vista, puede_tumbarse=False, separacion=(6, 30)):
@@ -229,6 +232,9 @@ def medir_hoja(especie, variante, pose):
     fotos = []
     for i in range(6):
         rgba = hoja[:, i * G:(i + 1) * G]
+        if i in ECHADA.get(pose, ()):
+            fotos.append('tumbada')
+            continue
         ojos = ojos_de(rgba, especie, vista, pose in SE_TUMBA, separacion)
         if ojos is None:
             # Al tumbarse o levantarse, sin ojos a la vista es que está a

@@ -10,6 +10,7 @@ import sys
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(AQUI))
 import comun as c  # noqa: E402
+import posturas  # noqa: E402
 
 g = c.cargar_panda()
 C, ell, cap = g.C, g.ell, g.cap
@@ -90,10 +91,14 @@ def comida(cv, Q, cx, cy):
 
 
 # ---------------------------------------------------------------- de perfil
-def lado_detras(L):
-    L.pieza(L.Qc, girar(suave((22, 50), (13, 55), (12, 58), (24, 57)), L.meneo, (22, 53)), PLUMA, shade=PLUMA_SH)
+def copete_lado(L):
     f = suave((22, 12), (22, 3.5), (25, 1.5), (28, 4), (31, 2.5), (33, 5), (32, 11))
     L.pieza(L.Qh, girar(f, L.meneo, (28, 9)), PLUMA, shade=PLUMA_SH)
+
+
+def lado_detras(L):
+    L.pieza(L.Qc, girar(suave((22, 50), (13, 55), (12, 58), (24, 57)), L.meneo, (22, 53)), PLUMA, shade=PLUMA_SH)
+    copete_lado(L)
 
 
 def lado_brazo(L, h, m, lejos):
@@ -118,6 +123,48 @@ def lado_cabeza(L):
     cara = union(ell(42, 25, 9.8, 10.4), sup(44, 32, 13, 7.6))
     L.dentro(Q, m, cara, BLANCO)
     L.dentro(Q, m, lambda x, y: cara(x, y) & ~cara(x, y + 1.6), BLANCO_SH)
+
+# ---------------------------------------------------------------- dormir y correr
+def dormir(L):
+    """De pie, como duermen ellos: ahuecado, cabeceando y con el pico bajo el ala."""
+    vaiven = 2.5 * c.math.sin(2 * c.math.pi * L.i / 6)
+    L.de_pie(vaiven * 0.6, 1.05, 0.98 + 0.02 * L.b)
+    piernas(L)
+    cuerpo(L)
+    brazo(L, (21.5, 41.5), (17, 50), 0)
+    L.cara(3 + vaiven * 0.3, 6 - 1.2 * L.b, 10 + vaiven, antes=detras)
+    if not L.alza:
+        brazo(L, (45, 45), (34.5, 39.5 - L.b), 1)
+    else:
+        brazo(L, (42.5, 41.5), (45, 50), 1)
+
+
+def correr(L):
+    """Se tira de barriga y va resbalando, remando con las aletas."""
+    Q = L.Q
+    s = c.math.sin(2 * c.math.pi * L.i / 6)
+    bote = 1.4 * L.mover * abs(s)
+    alto = 9.4 * L.gordura
+    y = 60 - alto - bote
+    for dy, col in ((-2.5 - 2.5 * s, PATA_SH), (2.5 * s, PATA)):
+        L.pieza(Q, union(gota(6, y + 1, 0, y + dy, 2.2, 2.0), ell(-1.5, y + dy, 2.4, 3.6)), col)
+    L.pieza(Q, gota(27, y - 2, 17 - 5 * s, y - 13 + 3 * s, 3.8, 2.4), PLUMA_FAR)
+    m = L.pieza(Q, sup(22, y, 21, alto, 2.2), PLUMA, shade=PLUMA_SH, hi=PLUMA_HI)
+    L.dentro(Q, m, ell(26, y + alto * 0.75, 20, alto * 0.62), BLANCO)
+    L.costillas(m, 14, y, PLUMA_SH)
+    L.perfil(12, 13.5 - bote + s * 0.6, -4, antes=copete_lado)
+    L.pieza(Q, gota(26, y + 1, 13 + 6 * s, y + 5 - 5 * max(0, s), 4.2, 2.6), PLUMA, shade=PLUMA_SH, hi=PLUMA_HI)
+    posturas.polvo(L, (4 - 3 * (L.i % 2), 59.5), (14 + 2 * (L.i % 3), 61))
+
+
+def correr_frente(L):
+    s = c.math.sin(2 * c.math.pi * L.i / 6)
+    Q = L.Q
+    L.pieza(Q, sup(32, 45, 19 * (1 + (L.gordura - 1) * 1.1), 15, 2.2), PLUMA, shade=PLUMA_SH, hi=PLUMA_HI)
+    for k in (-1, 1):
+        L.pieza(Q, gota(32 + k * 16, 48, 32 + k * 29, 53 + 5 * s, 4.4, 2.8), PLUMA, shade=PLUMA_SH, hi=PLUMA_HI)
+    L.cara(0, 19 - 1.4 * abs(s), 2 * s, antes=detras)
+
 
 ZONAS_COLOR = {
     'principal': ['PLUMA', 'PLUMA_SH', 'PLUMA_HI', 'PLUMA_FAR', 'OUT'],

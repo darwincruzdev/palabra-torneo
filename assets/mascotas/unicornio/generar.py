@@ -10,6 +10,7 @@ import sys
 AQUI = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.dirname(AQUI))
 import comun as c  # noqa: E402
+import posturas  # noqa: E402
 
 g = c.cargar_panda()
 C, ell, cap = g.C, g.ell, g.cap
@@ -119,13 +120,17 @@ def comida(cv, Q, cx, cy):
 
 
 # ---------------------------------------------------------------- de perfil
-def lado_detras(L):
-    cola(L, L.Qc, True)
+def crin_lado(L):
     Q = L.Qh
     L.pieza(Q, ell(35, 7.6, 4.0, 6.0, 8), PELO_FAR)
     f = suave((27, 6), (17, 7), (10, 14), (9, 21), (5.5, 27), (8, 32), (6, 38), (11, 43), (18, 42), (22, 34), (24, 20))
     m = L.pieza(Q, girar(f, L.meneo * 0.6, (22, 12)), ROSA)
     arcoiris(L, Q, m, lambda x, y: (y + 0.35 * x - 12) / 34)
+
+
+def lado_detras(L):
+    cola(L, L.Qc, True)
+    crin_lado(L)
 
 
 def lado_brazo(L, h, m, lejos):
@@ -150,6 +155,76 @@ def lado_cabeza(L):
     L.pieza(Q, ell(25.5, 9.2, 4.8, 7.0, -8), PELO, shade=PELO_SH)
     L.pieza(Q, ell(26, 10.6, 2.3, 4.2, -8), OREJA, outline=False)
     cuerno(L, Q, (41, 10.5), (45.5, 1.2), 3.0)
+
+# ---------------------------------------------------------------- dormir y correr
+NUBE = C(214, 232, 250)
+NUBE_HI = C(238, 247, 255)
+NUBE_SH = C(180, 206, 236)
+NUBE_OUT = C(112, 142, 190)
+
+
+def cama(cv, Q, delante, dy=0):
+    """La nube: un banco detrás y unos bultos por delante que le tapan los pies."""
+    if delante:
+        f = union(ell(8, 58.6 + dy, 6.6, 4.4), ell(19, 58 + dy, 8.5, 5.4), ell(32, 58.8 + dy, 9, 4.6), ell(44, 58 + dy, 8.5, 5.4),
+                  ell(56, 58.6 + dy, 6.6, 4.4))
+    else:
+        f = union(ell(8, 54 + dy, 6.6, 6), ell(20, 52 + dy, 11, 9), ell(45, 53 + dy, 12, 9), ell(57, 54 + dy, 6, 6))
+    m = f(*Q) & (Q[1] < 62.5)
+    cv[g.dil(m) & ~m] = NUBE_OUT
+    cv[m] = NUBE
+    cv[m & ~f(Q[0], Q[1] + 1.8)] = NUBE_SH
+    cv[m & ~f(Q[0], Q[1] - 1.6)] = NUBE_HI
+
+
+def dormir(L):
+    """Echado en una nube, con las patas recogidas."""
+    dy = -L.b * 1.2
+    cama(L.cv, L.Q, False, dy)
+    qx, qy = L.Q
+    sube = (qx, qy - dy)
+    bx, by = L.Qb
+    cola(L, (qx - 5, qy + 5 - dy))
+    lomo = L.pieza((bx, by - dy), sup(39, 48, 19, 10.6, 2.2), PELO, shade=PELO_SH)
+    L.costillas(lomo, 38, 47, PELO_SH)
+    L.pieza((bx, by - dy), ell(48.5, 51, 9, 7.6), PELO, shade=PELO_SH)
+    L.pieza(sube, gota(30, 53, 38, 56, 3.6, 3.2), PELO, shade=PELO_SH)
+    L.cara(-8, 12 + dy, -5, antes=lambda L: crin(L, L.Qh, 0))
+    cama(L.cv, L.Q, True, dy)
+
+
+def correr(L):
+    """Galope con la crin y la cola al viento, dejando chispas."""
+    a = 2 * c.math.pi * L.i / 6
+
+    def cola_al_viento(L, x, y):
+        v = 2.2 * c.math.sin(a)
+        f = suave((x + 4, y - 2), (x - 2, y - 7), (x - 7, y - 8 + v), (x - 10, y - 4 + v), (x - 8, y - 1 + v),
+                  (x - 10.5, y + 4 + v), (x - 7, y + 6 + v), (x + 1, y + 5), (x + 5, y + 3))
+        m = L.pieza(L.Q, f, ROSA)
+        arcoiris(L, L.Q, m, lambda qx, qy: (qy - y + 8 - v * 0.7) / 14)
+
+    def al_viento(L):
+        L.meneo = 38 + 16 * c.math.sin(a + 1)
+        crin_lado(L)
+    posturas.cuadrupedo(L, posturas.GALOPE, pelo=PELO, sombra=PELO_SH, lejos=PELO_FAR, mano=DEDO, mano_lejos=DEDO,
+                        cy=44.5, ry=8.8, r=3.1, cola=cola_al_viento, cabeza=(12, 2), antes=al_viento, zancada=1.1)
+    if L.mover > 0.8:
+        for x, y in ((3, 20 + 5 * (L.i % 3)), (9, 58 - 4 * (L.i % 2))):
+            px, py = g.fwd(L.Mg, (x, y))
+            g.glyph(L.cv, g.SPARK_S, px, py, outline=g.STAR_OUT)
+
+
+def correr_frente(L):
+    def cola_atras(L, x, y):
+        qx, qy = L.Q
+        cola(L, (qx - 2, qy + 14))
+
+    def al_viento(L):
+        crin(L, L.Qh, 14 + 10 * c.math.sin(2 * c.math.pi * L.i / 6))
+    posturas.cuadrupedo_frente(L, pelo=PELO, sombra=PELO_SH, lejos=PELO_FAR, mano=DEDO, cola=cola_atras,
+                               antes=al_viento, salto=4)
+
 
 ZONAS_COLOR = {
     'principal': ['PELO', 'PELO_SH', 'PELO_FAR', 'DEDO', 'OUT'],

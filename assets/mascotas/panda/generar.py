@@ -6,9 +6,13 @@ sin antialiasing. Uso:  python generar.py
 """
 import math
 import os
+import sys
 
 import numpy as np
 from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import posturas  # noqa: E402
 
 G = 64            # rejilla lógica
 UP = 2            # 64 * 2 = 128 px por frame
@@ -325,29 +329,9 @@ def draw_fx(cv, fx, A):
         glyph(cv, BUBBLE, 54, 8 - s, outline=OUT)
 
 
-def render(p, with_fx=True):
-    cv = np.zeros((G, G, 4), np.uint8)
-    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(p['sx'], p['sy'], PIV) @ S(BASE * CHAR_SCALE, BASE * CHAR_SCALE, PIV)
-    Mh = Mg @ T(p['hdx'], p['hdy']) @ R(p['hrot'], NECK)
-    Qg, Qh = coords(body_M(Mg)), coords(Mh)
-    if with_fx:  # el confeti va detrás del personaje
-        for fx in p['fx']:
-            if fx[0] == 'confetti':
-                draw_fx(cv, fx, None)
-
-    # piernas y cuerpo
-    for cx, (dx, dy) in ((25, p['ll']), (39, p['rl'])):
-        part(cv, Qg, ell(cx + dx, 57.6 + dy, 5.6, 4.2), DARK, hi=DARK_HI)
-    body = part(cv, Qg, ell(32, 47, 13.5, 11.5), CREAM, shade=CREAM_SH)
-    ribs(cv, Qg, body, CREAM_SH)
-
-    def arms():
-        for sh, hd in (((21.5, 41.5), p['lh']), ((42.5, 41.5), p['rh'])):
-            part(cv, Qg, cap(sh[0], sh[1], hd[0], hd[1], 3.8), DARK, hi=DARK_HI)
-
-    if not p['front']:
-        arms()
-
+def cara(cv, Mh, p):
+    """La cabeza de frente, con su cara. Devuelve dónde cae cada cosa."""
+    Qh = coords(Mh)
     # cabeza
     for cx in (14.5, 49.5):
         part(cv, Qh, ell(cx, 10.5, 6.6, 6.6), DARK, hi=DARK_HI)
@@ -370,6 +354,35 @@ def render(p, with_fx=True):
             glyph(cv, BROWS[p['brows']], ax, ay, k, mirror=(side == 1))
     ax, ay = fwd(Mh, (32, 30.3))
     glyph(cv, MOUTHS[p['mouth']], ax, ay, k, valign='t')
+    return {'Mh': Mh, 'eL': fwd(Mh, (24, 26.3)), 'eR': fwd(Mh, (40, 26.3)),
+         'm': fwd(Mh, (32, 30.3)), 'top': fwd(Mh, (32, 7.5)),
+         'hl': fwd(Mh, (12.5, 20)), 'hr': fwd(Mh, (51.5, 20)), 'hrt': fwd(Mh, (50, 5))}
+
+
+def render(p, with_fx=True):
+    cv = np.zeros((G, G, 4), np.uint8)
+    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(p['sx'], p['sy'], PIV) @ S(BASE * CHAR_SCALE, BASE * CHAR_SCALE, PIV)
+    Mh = Mg @ T(p['hdx'], p['hdy']) @ R(p['hrot'], NECK)
+    Qg = coords(body_M(Mg))
+    if with_fx:  # el confeti va detrás del personaje
+        for fx in p['fx']:
+            if fx[0] == 'confetti':
+                draw_fx(cv, fx, None)
+
+    # piernas y cuerpo
+    for cx, (dx, dy) in ((25, p['ll']), (39, p['rl'])):
+        part(cv, Qg, ell(cx + dx, 57.6 + dy, 5.6, 4.2), DARK, hi=DARK_HI)
+    body = part(cv, Qg, ell(32, 47, 13.5, 11.5), CREAM, shade=CREAM_SH)
+    ribs(cv, Qg, body, CREAM_SH)
+
+    def arms():
+        for sh, hd in (((21.5, 41.5), p['lh']), ((42.5, 41.5), p['rh'])):
+            part(cv, Qg, cap(sh[0], sh[1], hd[0], hd[1], 3.8), DARK, hi=DARK_HI)
+
+    if not p['front']:
+        arms()
+
+    A = cara(cv, Mh, p)
 
     if p['bamboo']:
         draw_bamboo(cv, Qg, *p['bamboo'])
@@ -377,9 +390,6 @@ def render(p, with_fx=True):
         arms()
 
     if with_fx:
-        A = {'Mh': Mh, 'eL': fwd(Mh, (24, 26.3)), 'eR': fwd(Mh, (40, 26.3)),
-             'm': fwd(Mh, (32, 30.3)), 'top': fwd(Mh, (32, 7.5)),
-             'hl': fwd(Mh, (12.5, 20)), 'hr': fwd(Mh, (51.5, 20)), 'hrt': fwd(Mh, (50, 5))}
         for fx in p['fx']:
             if fx[0] != 'confetti':
                 draw_fx(cv, fx, A)
@@ -387,6 +397,8 @@ def render(p, with_fx=True):
 
 
 def render_pose(pose):
+    if pose.get('postura'):
+        return POSTURA(pose)
     if pose.get('side'):
         return render_side(pose)
     p = {**DEF, **pose}
@@ -406,15 +418,6 @@ def seq(base, frames):
     return [{**base, **f} for f in frames]
 
 
-LYING = dict(eyes='sleep', rot=-90, hrot=62, lh=(23, 49), rh=(41, 49), ground=True, centerx=True)
-_ZP = [(46, 25), (48, 21), (50, 17), (52, 13), (54, 9), (56, 5)]
-
-
-def ZPATH(i):
-    """Dos zetas que suben en bucle, desfasadas medio ciclo."""
-    return [(*_ZP[j], int(j >= 3)) for j in (i % 6, (i + 3) % 6)]
-
-
 DARK_FAR = C(48, 40, 56)
 SIDE_MOUTHS = {  # nariz en la punta del hocico y boca hacia dentro
     'w':    ["KK", "KK", "K.", ".K"],
@@ -431,19 +434,9 @@ def union(*fs):
     return f
 
 
-def render_side(p):
-    """Panda de perfil mirando a la derecha (flip=True lo gira a la izquierda)."""
-    cv = np.zeros((G, G, 4), np.uint8)
-    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(BASE * CHAR_SCALE, BASE * CHAR_SCALE, PIV)
-    Mh = Mg @ T(0, p['hdy']) @ R(p['hrot'], NECK)
-    Qg, Qh = coords(body_M(Mg)), coords(Mh)
-    (nfx, nfl), (ffx, ffl) = p['nf'], p['ff']
-
-    part(cv, Qg, cap(29, 42.5, *p['fh'], 3.4), DARK_FAR)                       # brazo lejano
-    part(cv, Qg, cap(33, 55, 33 + ffx, 58.3 - ffl, 3.7), DARK_FAR)           # pata lejana
-    part(cv, Qg, ell(31, 47.5, 12.5, 10.5), CREAM, shade=CREAM_SH)             # cuerpo
-    part(cv, Qg, ell(18.6, 49.5, 2.6, 2.6), CREAM, shade=CREAM_SH, sh=(0.6, 0.9))  # colita
-    part(cv, Qg, cap(29, 55, 29 + nfx, 58.3 - nfl, 3.7), DARK, hi=DARK_HI)   # pata cercana
+def cara_de_lado(cv, Mh, p):
+    """La cabeza de perfil."""
+    Qh = coords(Mh)
     part(cv, Qh, ell(31.5, 7.8, 5.6, 5.6), DARK_FAR)                           # oreja lejana
     part(cv, Qh, ell(20.5, 11, 6.4, 6.4), DARK, hi=DARK_HI)                    # oreja cercana
     part(cv, Qh, union(ell(32, 24, 18.5, 16.5), ell(47, 29.6, 6.2, 4.9)), CREAM, shade=CREAM_SH)
@@ -453,6 +446,22 @@ def render_side(p):
     glyph(cv, EYES[p['eyes']][0], ax, ay)
     ax, ay = fwd(Mh, (52.2, 27.6))
     glyph(cv, SIDE_MOUTHS[p['mouth']], ax, ay, valign='t')
+
+
+def render_side(p):
+    """Panda de perfil mirando a la derecha (flip=True lo gira a la izquierda)."""
+    cv = np.zeros((G, G, 4), np.uint8)
+    Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(BASE * CHAR_SCALE, BASE * CHAR_SCALE, PIV)
+    Mh = Mg @ T(0, p['hdy']) @ R(p['hrot'], NECK)
+    Qg = coords(body_M(Mg))
+    (nfx, nfl), (ffx, ffl) = p['nf'], p['ff']
+
+    part(cv, Qg, cap(29, 42.5, *p['fh'], 3.4), DARK_FAR)                       # brazo lejano
+    part(cv, Qg, cap(33, 55, 33 + ffx, 58.3 - ffl, 3.7), DARK_FAR)           # pata lejana
+    part(cv, Qg, ell(31, 47.5, 12.5, 10.5), CREAM, shade=CREAM_SH)             # cuerpo
+    part(cv, Qg, ell(18.6, 49.5, 2.6, 2.6), CREAM, shade=CREAM_SH, sh=(0.6, 0.9))  # colita
+    part(cv, Qg, cap(29, 55, 29 + nfx, 58.3 - nfl, 3.7), DARK, hi=DARK_HI)   # pata cercana
+    cara_de_lado(cv, Mh, p)
     part(cv, Qg, cap(33, 42.5, *p['nh'], 3.5), DARK, hi=DARK_HI)             # brazo cercano
 
     for fx in p['fx']:
@@ -467,23 +476,18 @@ def render_side(p):
     return cv[:, ::-1].copy() if p['flip'] else cv
 
 
-def side_cycle(stride, lift, bob, arm, lean, hand_y, mouth='w', run=False, flip=False):
+def side_cycle(stride, lift, bob, arm, lean, hand_y, mouth='w', flip=False):
     """Ciclo de 6 frames: las patas se cruzan y la que avanza va levantada."""
     frames = []
     for i in range(FRAMES):
         a = 2 * math.pi * i / FRAMES
         c, sn = math.cos(a), math.sin(a)
-        fx = []
-        if run:
-            fx.append(('speed', i))
-            if i in (0, 3):
-                fx.append(('puff', 21 if i == 0 else 22, 60))
         frames.append(dict(
-            side=True, flip=flip, ox=0, oy=-round(bob * abs(sn)) - (1 if run else 0), rot=lean, hrot=-lean * 0.4,
-            hdy=px(1) if (run and i in (0, 3)) else 0,
+            side=True, flip=flip, ox=0, oy=-round(bob * abs(sn)), rot=lean, hrot=-lean * 0.4,
+            hdy=0,
             nf=(stride * c, lift * max(0.0, -sn)), ff=(-stride * c, lift * max(0.0, sn)),
             nh=(33 - arm * c, hand_y - abs(c)), fh=(29 + arm * c, hand_y - abs(c)),
-            eyes='open', mouth=mouth, fx=fx))
+            eyes='open', mouth=mouth, fx=[]))
     return frames
 
 
@@ -525,26 +529,15 @@ ANIMS = {
              fx=[('crumbs', 1)]),
         dict(bamboo=(20, 41, 44, 40), lh=(21, 42), rh=(43, 41), mouth='w', hdy=px(1)),
     ]),
-    'sleep': [  # de pie -> tumbado; el último frame enlaza con 'sleeping'
+    # Echarse, dormir y levantarse: aquí, sólo lo que se hace de pie. Lo de
+    # estar echada, y todo lo de correr, lo pone posturas.poner_poses.
+    'sleep': [
         dict(eyes='half'),
         dict(eyes='happy', mouth='yawn', lh=(10, 32), rh=(54, 32), sy=1.03),
-        dict(eyes='half', sx=1.06, sy=0.9, hdy=px(1), lh=(19, 52), rh=(45, 52)),
-        dict(eyes='blink', rot=-40, hrot=15, lh=(22, 50), rh=(42, 50), ground=True, centerx=True),
-        dict(LYING, eyes='blink'),
-        dict(LYING),
+        dict(eyes='sleep', sx=1.06, sy=0.9, hdy=px(1), lh=(19, 52), rh=(45, 52)),
     ],
-    'sleeping': seq(LYING, [  # bucle: respira, burbuja en la nariz y zetas que suben
-        dict(sx=1.00, fx=[('zzz', ZPATH(0)), ('nosebubble', 0)]),
-        dict(sx=1.02, fx=[('zzz', ZPATH(1)), ('nosebubble', 1)]),
-        dict(sx=1.04, fx=[('zzz', ZPATH(2)), ('nosebubble', 2)]),
-        dict(sx=1.05, fx=[('zzz', ZPATH(3)), ('nosebubble', 3)]),
-        dict(sx=1.04, fx=[('zzz', ZPATH(4)), ('nosebubble', 2)]),
-        dict(sx=1.02, fx=[('zzz', ZPATH(5)), ('nosebubble', 1)]),
-    ]),
-    'wake': [  # tumbado -> de pie; el último frame es el primero de 'idle'
-        dict(LYING),
-        dict(LYING, eyes='half', fx=[('excl', 0)]),
-        dict(eyes='half', rot=-40, hrot=15, lh=(22, 50), rh=(42, 50), ground=True, centerx=True),
+    'sleeping': [],
+    'wake': [  # el último frame es el primero de 'idle'
         dict(sx=1.06, sy=0.9, hdy=px(1), front=True, lh=(24, 28.5), rh=(40, 28.5)),
         dict(eyes='happy', mouth='yawn', lh=(10, 32), rh=(54, 32), sy=1.03),
         dict(),
@@ -569,9 +562,6 @@ ANIMS = {
     ],
     'walk_right': side_cycle(stride=4, lift=2.5, bob=1, arm=4, lean=2, hand_y=50),
     'walk_left': side_cycle(stride=4, lift=2.5, bob=1, arm=4, lean=2, hand_y=50, flip=True),
-    'run_right': side_cycle(stride=6.5, lift=4.5, bob=2, arm=6.5, lean=9, hand_y=46, mouth='pant', run=True),
-    'run_left': side_cycle(stride=6.5, lift=4.5, bob=2, arm=6.5, lean=9, hand_y=46, mouth='pant', run=True,
-                           flip=True),
     'run': seq(dict(mouth='pant', front=True), [
         dict(ll=(0, -2), lh=(17, 53), rh=(40, 43), rot=2, fx=[('speed', 0)]),
         dict(ll=(0, -4), lh=(18, 54), rh=(39, 41), rot=2, oy=-2, hdy=px(1), fx=[('speed', 1)]),
@@ -636,6 +626,48 @@ ANIMS = {
     ]),
 }
 
+CORRER_DE_PIE = ANIMS['run']  # para quien corre a dos patas
+posturas.poner_poses(ANIMS)
+
+
+# ---------------------------------------------------------------- dormir y correr
+def CARA(L):
+    return cara(L.cv, L.Mh, L.p)
+
+
+def PERFIL(L):
+    cara_de_lado(L.cv, L.Mh, L.p)
+
+
+POSTURA = None  # la pone posturas.montar
+
+def dormir(L):
+    """Panza arriba, con las patas al aire y una mano en la barriga."""
+    Q, b = L.Qb, L.b
+    L.pieza(Q, posturas.gota(50, 49, 59, 41, 4.4, 4.8), DARK_FAR)
+    cuerpo = L.pieza(Q, posturas.sup(41, 49.5, 18.5, 11.8), CREAM, shade=CREAM_SH)
+    L.costillas(cuerpo, 40, 47, CREAM_SH)
+    L.pieza(Q, posturas.gota(51, 54, 62, 49, 5.0, 5.2), DARK, hi=DARK_HI)
+    L.pieza(Q, ell(63, 48.6, 2.4, 3.0), DARK_HI, outline=False)
+    L.cara(-9, 16, -20)
+    L.pieza(Q, posturas.gota(35, 56, 44, 47 - b, 4.2, 3.8), DARK, hi=DARK_HI)
+
+
+def correr(L):
+    """Trote pesado a cuatro patas, balanceando la barriga."""
+    def paletilla(L, cuerpo, cx, cy, rx, ry):
+        L.dentro(L.Q, cuerpo, ell(cx + rx * 0.62, cy, 6, ry + 2), DARK)
+
+    def cola(L, x, y):
+        L.pieza(L.Q, ell(x + 0.5, y - 1, 3, 3), CREAM, shade=CREAM_SH)
+    posturas.cuadrupedo(L, posturas.TROTE, pelo=CREAM, sombra=CREAM_SH, lejos=DARK_FAR, patas=(DARK, DARK_FAR),
+                        ry=11, cy=46, r=4.3, encima=paletilla, cola=cola, cabeza=(12, 7))
+
+
+def correr_frente(L):
+    posturas.cuadrupedo_frente(L, pelo=CREAM, sombra=CREAM_SH, patas=(DARK, DARK_FAR), ancho=17, r=4.8, salto=1.6)
+
+
 
 # ---------------------------------------------------------------- variantes de peso
 # Cada variante cambia el ancho (kx) y alto (ky) del cuerpo y las extremidades
@@ -683,6 +715,8 @@ def _toward(v, rest, k):
 def variant_pose(pose, v):
     """La misma pose con la energía y la cara de la variante."""
     q = dict(pose)
+    if q.get('postura'):
+        return posturas.variante(q, v)
     if q.get('side'):
         k = v['move']
         q['nf'] = (q['nf'][0] * (k + 0.05), q['nf'][1] * k)
@@ -949,6 +983,6 @@ ZONAS_COLOR = {
 }
 
 if __name__ == '__main__':
-    import sys
+    posturas.montar(sys.modules[__name__], globals())
     preparar_zonas(sys.modules[__name__], ZONAS_COLOR, ['draw_bamboo'])
     main(sys.argv[1:])
