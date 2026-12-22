@@ -19,11 +19,10 @@ import {
   type ColoresMascota,
   type Rgb,
 } from '../src/game/colores';
-import { adoptar, type Especie } from '../src/game/mascotas';
+import { adoptar, ESPECIES, type Especie } from '../src/game/mascotas';
 import { aBase64, crc32, deBase64, repintarPaleta, trozos } from '../src/game/png';
 import { ZONAS_COLOR } from '../src/game/zonasColor';
 
-const ESPECIES: Especie[] = ['conejo', 'gatito', 'hamster', 'panda', 'rana'];
 const RAIZ = join(__dirname, '..', 'assets', 'mascotas');
 
 function hoja(especie: Especie, pose: string, variante = ''): Uint8Array {
@@ -209,7 +208,7 @@ describe('las hojas son PNG indexados y cada color de zona sólo está en el bic
         }
       }
     }
-    assert.equal(n, 400);
+    assert.equal(n, ESPECIES.length * 4 * 20);
   });
 
   it('cada color de zona está una sola vez en la paleta', () => {

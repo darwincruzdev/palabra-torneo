@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import type { Estado } from '../src/game/mascotas';
+import { ESPECIES, type Estado } from '../src/game/mascotas';
 import {
   ACCIONES,
   burbujaDe,
@@ -328,7 +328,7 @@ describe('moverse por el suelo', () => {
   });
 
   it('correr es más rápido que andar, en cualquier bicho', () => {
-    for (const especie of ['panda', 'conejo', 'gatito', 'hamster', 'rana'] as const) {
+    for (const especie of ESPECIES) {
       assert.ok(VELOCIDAD[especie] * CORRIENDO > VELOCIDAD.hamster);
     }
   });
@@ -521,7 +521,7 @@ describe('las carnes se notan al moverse', () => {
   });
 
   it('a por la pelota se va mucho más deprisa que paseando', () => {
-    for (const especie of ['panda', 'hamster', 'conejo', 'gatito', 'rana'] as const) {
+    for (const especie of ESPECIES) {
       assert.ok(
         velocidadTrasLaPelota(especie, 'normal') > velocidadDe(especie, 'normal') * 2,
         especie
@@ -530,7 +530,7 @@ describe('las carnes se notan al moverse', () => {
   });
 
   it('nadie se queda clavado ni se sale de la pantalla yendo a por ella', () => {
-    const todas = (['panda', 'hamster', 'conejo', 'gatito', 'rana'] as const).flatMap(
+    const todas = ESPECIES.flatMap(
       (especie) =>
         (['enclenque', 'flaca', 'normal', 'gordita'] as const).map((h) =>
           velocidadTrasLaPelota(especie, h)

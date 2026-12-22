@@ -325,7 +325,7 @@ export function construirMaqueta(hoy: string): {
    * para ver si el escenario aguanta con una docena de bichos sueltos, que es
    * con lo que hay que probarlo.
    */
-  const ESPECIES_VECINAS: Mascota['especie'][] = ['rana', 'panda', 'hamster', 'conejo', 'gatito', 'rana'];
+  const ESPECIES_VECINAS: Mascota['especie'][] = ['perro', 'pinguino', 'unicornio', 'dinosaurio', 'zorro', 'tortuga'];
   const NOMBRES_VECINOS = ['Coco', 'Trufa', 'Mota', 'Pipa', 'Lúa', 'Bruno'];
   VECINOS.forEach((id, i) => {
     mascotasFamilia[id] = bicho(ESPECIES_VECINAS[i], NOMBRES_VECINOS[i], {
@@ -346,7 +346,7 @@ export function construirMaqueta(hoy: string): {
    */
   const mascotasCurro: Record<string, Mascota> = {
     darwin: bicho('gatito', 'Michi', { raciones: 3, dias: 5, felicidad: 70 }),
-    lucia: bicho('rana', 'Croac', { raciones: 2, dias: 10, felicidad: 85 }),
+    lucia: bicho('ninfa', 'Kiwi', { raciones: 2, dias: 10, felicidad: 85 }),
   };
 
   /*

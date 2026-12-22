@@ -12,7 +12,8 @@ import re
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 SALIDA = os.path.join(AQUI, '..', '..', 'src', 'game', 'zonasColor.ts')
-ESPECIES = ['conejo', 'gatito', 'hamster', 'panda', 'rana']
+ESPECIES = ['conejo', 'gatito', 'hamster', 'panda', 'rana',
+            'perro', 'pinguino', 'unicornio', 'dinosaurio', 'zorro', 'tortuga', 'ninfa']
 
 
 def cargar(especie):

@@ -95,5 +95,144 @@ export const ZONAS_COLOR: Record<Especie, Record<Zona, ColorDeZona[]>> = {
       { nombre: "EYE", rgb: [22, 24, 20] },
       { nombre: "LID", rgb: [40, 90, 32] }
     ]
+  },
+  "perro": {
+    "principal": [
+      { nombre: "PELO", rgb: [200, 137, 104] },
+      { nombre: "PELO_SH", rgb: [172, 108, 80] },
+      { nombre: "PELO_HI", rgb: [217, 160, 128] },
+      { nombre: "PELO_FAR", rgb: [158, 98, 74] },
+      { nombre: "OREJA", rgb: [146, 88, 70] },
+      { nombre: "OUT", rgb: [50, 28, 30] }
+    ],
+    "secundario": [
+      { nombre: "CREMA", rgb: [254, 244, 230] },
+      { nombre: "CREMA_SH", rgb: [236, 212, 198] },
+      { nombre: "DEDO", rgb: [196, 160, 146] }
+    ],
+    "ojos": [
+      { nombre: "EYE", rgb: [18, 14, 20] },
+      { nombre: "EYE_HI", rgb: [82, 62, 86] },
+      { nombre: "LID", rgb: [74, 42, 40] }
+    ]
+  },
+  "pinguino": {
+    "principal": [
+      { nombre: "PLUMA", rgb: [74, 73, 112] },
+      { nombre: "PLUMA_SH", rgb: [56, 54, 90] },
+      { nombre: "PLUMA_HI", rgb: [98, 100, 146] },
+      { nombre: "PLUMA_FAR", rgb: [50, 48, 82] },
+      { nombre: "OUT", rgb: [26, 24, 46] }
+    ],
+    "secundario": [
+      { nombre: "BLANCO", rgb: [255, 249, 240] },
+      { nombre: "BLANCO_SH", rgb: [226, 220, 232] }
+    ],
+    "ojos": [
+      { nombre: "EYE", rgb: [16, 14, 22] },
+      { nombre: "EYE_HI", rgb: [78, 62, 90] },
+      { nombre: "LID", rgb: [60, 54, 92] }
+    ]
+  },
+  "unicornio": {
+    "principal": [
+      { nombre: "PELO", rgb: [255, 250, 246] },
+      { nombre: "PELO_SH", rgb: [234, 220, 218] },
+      { nombre: "PELO_FAR", rgb: [216, 200, 202] },
+      { nombre: "DEDO", rgb: [190, 168, 174] },
+      { nombre: "OUT", rgb: [58, 36, 52] }
+    ],
+    "secundario": [
+      { nombre: "ROSA", rgb: [240, 134, 190] },
+      { nombre: "CORAL", rgb: [252, 146, 136] },
+      { nombre: "AMARILLO", rgb: [252, 226, 120] },
+      { nombre: "CELESTE", rgb: [142, 204, 240] },
+      { nombre: "MORADO", rgb: [180, 146, 224] },
+      { nombre: "OREJA", rgb: [244, 146, 178] }
+    ],
+    "ojos": [
+      { nombre: "EYE", rgb: [16, 14, 20] },
+      { nombre: "EYE_HI", rgb: [80, 62, 86] },
+      { nombre: "LID", rgb: [92, 60, 84] }
+    ]
+  },
+  "dinosaurio": {
+    "principal": [
+      { nombre: "PIEL", rgb: [134, 218, 166] },
+      { nombre: "PIEL_SH", rgb: [92, 188, 146] },
+      { nombre: "PIEL_HI", rgb: [166, 234, 190] },
+      { nombre: "PIEL_FAR", rgb: [78, 170, 132] },
+      { nombre: "PINCHO", rgb: [42, 146, 90] },
+      { nombre: "PINCHO_SH", rgb: [26, 108, 74] },
+      { nombre: "OUT", rgb: [18, 46, 42] }
+    ],
+    "secundario": [
+      { nombre: "CREMA", rgb: [255, 242, 206] },
+      { nombre: "CREMA_SH", rgb: [238, 218, 174] }
+    ],
+    "ojos": [
+      { nombre: "EYE", rgb: [14, 14, 20] },
+      { nombre: "EYE_HI", rgb: [80, 60, 86] },
+      { nombre: "LID", rgb: [24, 74, 62] }
+    ]
+  },
+  "zorro": {
+    "principal": [
+      { nombre: "PELO", rgb: [246, 126, 60] },
+      { nombre: "PELO_SH", rgb: [214, 90, 40] },
+      { nombre: "PELO_HI", rgb: [255, 160, 98] },
+      { nombre: "PELO_FAR", rgb: [196, 80, 36] },
+      { nombre: "CALCETIN", rgb: [116, 68, 56] },
+      { nombre: "OUT", rgb: [66, 20, 14] }
+    ],
+    "secundario": [
+      { nombre: "CREMA", rgb: [255, 238, 220] },
+      { nombre: "CREMA_SH", rgb: [240, 208, 188] },
+      { nombre: "OREJA", rgb: [252, 164, 166] }
+    ],
+    "ojos": [
+      { nombre: "EYE", rgb: [18, 14, 20] },
+      { nombre: "EYE_HI", rgb: [78, 62, 84] },
+      { nombre: "LID", rgb: [92, 38, 26] }
+    ]
+  },
+  "tortuga": {
+    "principal": [
+      { nombre: "PIEL", rgb: [192, 216, 124] },
+      { nombre: "PIEL_SH", rgb: [156, 188, 96] },
+      { nombre: "PIEL_HI", rgb: [212, 232, 152] },
+      { nombre: "PIEL_FAR", rgb: [134, 166, 82] },
+      { nombre: "LUNAR", rgb: [146, 184, 92] },
+      { nombre: "OUT", rgb: [26, 34, 20] }
+    ],
+    "secundario": [
+      { nombre: "PETO", rgb: [254, 234, 186] },
+      { nombre: "PETO_SH", rgb: [242, 212, 160] },
+      { nombre: "PLACA", rgb: [230, 192, 138] }
+    ],
+    "ojos": [
+      { nombre: "EYE", rgb: [18, 16, 22] },
+      { nombre: "EYE_HI", rgb: [78, 62, 84] },
+      { nombre: "LID", rgb: [60, 80, 40] }
+    ]
+  },
+  "ninfa": {
+    "principal": [
+      { nombre: "AMARILLO", rgb: [254, 224, 128] },
+      { nombre: "AMARILLO_SH", rgb: [244, 196, 96] },
+      { nombre: "AMARILLO_HI", rgb: [255, 238, 172] },
+      { nombre: "OUT", rgb: [46, 28, 22] }
+    ],
+    "secundario": [
+      { nombre: "ALA", rgb: [160, 158, 188] },
+      { nombre: "ALA_SH", rgb: [116, 114, 150] },
+      { nombre: "ALA_HI", rgb: [190, 188, 212] },
+      { nombre: "ALA_FAR", rgb: [102, 100, 136] }
+    ],
+    "ojos": [
+      { nombre: "EYE", rgb: [18, 14, 20] },
+      { nombre: "EYE_HI", rgb: [76, 62, 88] },
+      { nombre: "LID", rgb: [96, 66, 40] }
+    ]
   }
 };

@@ -19,9 +19,14 @@ salte o se incline.
   en el fotograma más cercano.
 - Con la cabeza inclinada más de `INCLINACION_MAX` grados (dormida, tumbada)
   se esconde todo: rotar pixel art queda sucio.
+- Las que salen de `comun.py` llevan crestas, cuernos, crines y pinchos
+  pegados a la cabeza, y la barbilla sin contorno: ahí las medidas de la
+  cabeza no se buscan en el PNG, se leen de su `ESQ`. Los ojos sí se siguen
+  igual que en las demás.
 
 Escribe `src/components/anclajesMascota.ts`. Uso:  python medir.py
 """
+import importlib.util
 import json
 import math
 import os
@@ -36,7 +41,8 @@ MASCOTAS = os.path.dirname(AQUI)
 RAIZ = os.path.dirname(os.path.dirname(MASCOTAS))
 SALIDA = os.path.join(RAIZ, 'src', 'components', 'anclajesMascota.ts')
 
-ESPECIES = ['conejo', 'gatito', 'hamster', 'panda', 'rana']
+ESPECIES = ['conejo', 'gatito', 'hamster', 'panda', 'rana',
+            'perro', 'pinguino', 'unicornio', 'dinosaurio', 'zorro', 'tortuga', 'ninfa']
 VARIANTES = {'normal': '', 'flaco': 'flaco', 'enclenque': 'enclenque', 'obeso': 'obeso'}
 POSES = ['angry', 'celebrate', 'eat', 'happy', 'hungry', 'idle', 'jump', 'pet', 'play', 'run',
          'run_left', 'run_right', 'sad', 'sick', 'sleep', 'sleeping', 'surprised', 'wake',
@@ -61,6 +67,34 @@ OJOS = {
     'panda': [(14, 10, 18), (206, 190, 198)],
     'rana': [(22, 24, 20), (40, 90, 32)],
 }
+
+
+def leer_esqueletos():
+    """Las medidas de la cabeza de las que se montan con comun.py, en píxeles
+    de la rejilla y ya con la escala de cada variante."""
+    esqueletos = {}
+    for especie in ESPECIES:
+        if especie in OJOS:
+            continue
+        ruta = os.path.join(MASCOTAS, especie, 'generar.py')
+        spec = importlib.util.spec_from_file_location(f'gen_{especie}', ruta)
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        OJOS[especie] = [tuple(int(v) for v in c[:3]) for c in (mod.EYE, mod.LID)]
+        q = mod.ESQ
+        for variante in VARIANTES:
+            k = mod.g.BASE * mod.g.VARIANTS.get(variante, {}).get('scale', 1.0)
+            esqueletos[especie, variante] = {
+                'sep': 2 * q['ojo_x'] * k,
+                'gap': (q['ojo_y'] - q['craneo']) * k + 0.5,
+                'cuello': (q['barbilla'] - q['ojo_y']) * k + 0.5,
+                'ancho': q['ancho'] * k + 2,
+                'atras': (q['lado_ojo'][0] - 32.5) * k,  # del ojo al centro, de perfil
+            }
+    return esqueletos
+
+
+ESQUELETOS = leer_esqueletos()
 
 
 def componentes(mascara):
@@ -97,7 +131,7 @@ def centro(trozo):
 SE_TUMBA = {'sleep', 'sleeping', 'wake'}
 
 
-def ojos_de(rgba, especie, vista, puede_tumbarse=False):
+def ojos_de(rgba, especie, vista, puede_tumbarse=False, separacion=(6, 30)):
     """(x, y, separación, inclinación) en la rejilla, o None si no se ven."""
     rgb = rgba[..., :3]
     mascara = np.zeros(rgb.shape[:2], bool)
@@ -120,7 +154,7 @@ def ojos_de(rgba, especie, vista, puede_tumbarse=False):
             if ax > bx:
                 (ax, ay), (bx, by) = (bx, by), (ax, ay)
             sep = math.hypot(bx - ax, by - ay)
-            if not 6 <= sep <= 30:
+            if not separacion[0] <= sep <= separacion[1]:
                 continue
             grados = math.degrees(math.atan2(by - ay, bx - ax))
             # Los dos ojos salen del mismo dibujo, así que tienen los mismos
@@ -190,10 +224,12 @@ def medir_hoja(especie, variante, pose):
     ruta = os.path.join(MASCOTAS, especie, VARIANTES[variante], f'{pose}.png')
     hoja = np.array(Image.open(ruta).convert('RGBA'))[::2, ::2]
     vista = LADO.get(pose, 'frente')
+    esq = ESQUELETOS.get((especie, variante))
+    separacion = (esq['sep'] * 0.8, esq['sep'] * 1.3) if esq else (6, 30)
     fotos = []
     for i in range(6):
         rgba = hoja[:, i * G:(i + 1) * G]
-        ojos = ojos_de(rgba, especie, vista, pose in SE_TUMBA)
+        ojos = ojos_de(rgba, especie, vista, pose in SE_TUMBA, separacion)
         if ojos is None:
             # Al tumbarse o levantarse, sin ojos a la vista es que está a
             # medio camino: mejor sin nada que con el gorro flotando.
@@ -207,6 +243,11 @@ def medir_hoja(especie, variante, pose):
         a, b = ancho_de_cabeza(alfa, x, y)
         # De perfil, el centro de la cabeza va por detrás del ojo.
         cx = x if vista == 'frente' else (a + b) / 2
+        if esq:
+            if vista != 'frente':
+                cx = x + (esq['atras'] if vista == 'izq' else -esq['atras'])
+            fotos.append({'ox': x, 'oy': y, 'sep': sep, 'cx': cx, 'ancho': esq['ancho']})
+            continue
         if especie in TOPE_POR_ARRIBA:
             tope = min(tope_del_craneo(alfa, c + 0.5, y) for c in range(a, b))
         else:
@@ -233,13 +274,17 @@ def main():
             # se toma la mediana de todas, que aguanta algún efecto pegado. Sólo
             # de frente: de perfil la columna del centro da con la oreja, y la
             # cabeza es la misma bola vista de lado.
-            gaps = [f['oy'] - f['tope'] for vista, fotos in medidas.values()
-                    if vista == 'frente' for f in fotos if isinstance(f, dict)]
-            gap = float(np.median(gaps))
-            # Igual con la barbilla, de las poses de frente en que se ve.
-            cuello = float(np.median([f['barbilla'] - f['oy'] for vista, fotos in medidas.values()
-                                      if vista == 'frente' for f in fotos
-                                      if isinstance(f, dict) and f['barbilla'] is not None]))
+            esq = ESQUELETOS.get((especie, variante))
+            if esq:
+                gap, cuello = esq['gap'], esq['cuello']
+            else:
+                gaps = [f['oy'] - f['tope'] for vista, fotos in medidas.values()
+                        if vista == 'frente' for f in fotos if isinstance(f, dict)]
+                gap = float(np.median(gaps))
+                # Igual con la barbilla, de las poses de frente en que se ve.
+                cuello = float(np.median([f['barbilla'] - f['oy'] for vista, fotos in medidas.values()
+                                          if vista == 'frente' for f in fotos
+                                          if isinstance(f, dict) and f['barbilla'] is not None]))
             poses = {}
             for pose, (vista, fotos) in medidas.items():
                 filas = []
@@ -270,6 +315,10 @@ def main():
                 MASCOTAS, especie, VARIANTES[variante], 'idle.png')).convert('RGBA'))[::2, :G * 2:2]
             chin = base['oy'] + cuello
             a, b = ancho_de_cabeza(quieta[..., 3], base['cx'], chin + 6.5)
+            if esq:
+                # La cola asoma por un lado: se cuenta el otro, dos veces.
+                medio = min(base['cx'] - a, b - base['cx'])
+                a, b = base['cx'] - medio, base['cx'] + medio
             pies = int(np.nonzero(quieta[..., 3].any(1))[0].max()) + 1
             datos[especie][variante] = {
                 # La escala de cada ranura, con el panda en su peso como medida.

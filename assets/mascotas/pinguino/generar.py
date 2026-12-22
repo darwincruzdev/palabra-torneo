@@ -1,0 +1,130 @@
+"""Genera las 20 spritesheets del pingüino (6 frames de 128x128, 768x128 en total).
+
+El esqueleto y la cara son de ../comun.py, y las poses, del panda. Aquí, la
+paleta y los dibujos: antifaz blanco, copete, aletas, pico y patas naranjas, y un pescado.
+Uso:  python generar.py [flaco enclenque obeso]
+"""
+import os
+import sys
+
+AQUI = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(AQUI))
+import comun as c  # noqa: E402
+
+g = c.cargar_panda()
+C, ell, cap = g.C, g.ell, g.cap
+sup, pol, suave, union, corte, girar, gota = c.sup, c.pol, c.suave, c.union, c.corte, c.girar, c.gota
+
+# ---------------------------------------------------------------- paleta
+OUT = C(26, 24, 46)
+PLUMA = C(74, 73, 112)
+PLUMA_SH = C(56, 54, 90)
+PLUMA_HI = C(98, 100, 146)
+PLUMA_FAR = C(50, 48, 82)
+BLANCO = C(255, 249, 240)
+BLANCO_SH = C(226, 220, 232)
+EYE = C(16, 14, 22)
+EYE_HI = C(78, 62, 90)
+LID = C(60, 54, 92)
+PICO = C(252, 178, 58)
+PICO_HI = C(255, 214, 110)
+PICO_SH = C(232, 128, 38)
+PICO_OUT = C(84, 32, 18)
+PATA = C(250, 164, 50)
+PATA_SH = C(226, 120, 36)
+PEZ = C(132, 192, 226)
+PEZ_SH = C(92, 152, 200)
+
+BOCAS = c.bocas_de_pico(c.PICO_ANCHO)
+BOCAS_LADO = {
+    'w':    ["QQQ...", "QHNQQ.", "QNNNNQ", "QMMQQ.", "QQQ..."],
+    'pant': ["QQQ...", "QHNQQ.", "QNNNNQ", "QRRQQ.", "QMMMQ.", "QQQQ.."],
+}
+GLIFOS = {'N': PICO, 'H': PICO_HI, 'M': PICO_SH, 'Q': PICO_OUT, 'F': PEZ, 'f': PEZ_SH, 'e': C(40, 44, 70)}
+BURBUJA = ["...wwwwwww...", ".wwwwwwwwwww.", ".wwwwwwwwwww.", "wwwwFFFwwFwww", "wwwFFFFFFFwww",
+           "wwFeFFFFFFwww", "wwfFFFFFFFwww", "wwwwfffwwFwww", ".wwwwwwwwwww.", ".wwwwwwwwwww.",
+           "...wwwwwww..."]
+ESQ = dict(ojo_x=10.6, ojo_y=27.0, ceja_y=20.0, boca_y=27.2, craneo=7.0, ancho=46.0, rubor_x=16.5,
+           lado_ojo=(40.5, 26.4), lado_boca=(52.4, 25.8))
+
+COPETE = union(suave((26, 9), (30.5, 1.2), (33, 0.8), (35, 5), (34.5, 10)), suave((33, 9), (36, 3), (39.5, 2.6), (40, 5.5), (38, 10)))
+
+
+def aleta(h, m):
+    return union(gota(*h, *m, 4.6, 3.0))
+
+
+# ---------------------------------------------------------------- de frente
+def detras(L):
+    L.pieza(L.Qh, girar(COPETE, L.meneo, (32, 9)), PLUMA, shade=PLUMA_SH)
+
+
+def piernas(L):
+    for cx, (dx, dy) in ((23.8, L.p['ll']), (40.2, L.p['rl'])):
+        m = L.pieza(L.Qg, ell(cx + dx, 58.8 + dy, 5.8, 3.1), PATA, shade=PATA_SH)
+        for d in (-1.8, 1.8):
+            L.dentro(L.Qg, m, cap(cx + dx + d, 60 + dy, cx + dx + d, 62 + dy, 0.6), PATA_SH)
+
+
+def cuerpo(L):
+    L.tripa(sup(32, 47, 15.6, 12.2, 2.2), sup(32, 48.5, 12.0, 10.6, 2.3), PLUMA, PLUMA_SH, BLANCO, BLANCO_SH)
+
+
+def brazo(L, h, m, lado):
+    L.pieza(L.Qg, aleta(h, m), PLUMA, shade=PLUMA_SH, hi=PLUMA_HI, sh=(0.6, 1.0), ho=(0.8, 1.0))
+
+
+def cabeza(L):
+    Q = L.Qh
+    m = L.craneo(sup(32, 23.8, 22.5, 16.8), PLUMA, BLANCO_SH, hi=PLUMA_HI, ho=(1.2, 1.6))
+    cara = union(ell(22.2, 24.5, 9.6, 10.8), ell(41.8, 24.5, 9.6, 10.8), sup(32, 32.2, 19.6, 9.6))
+    L.dentro(Q, m, cara, BLANCO)
+    L.dentro(Q, m, lambda x, y: cara(x, y) & ~cara(x, y + 1.6), BLANCO_SH)
+    L.pieza(Q, corte(girar(COPETE, L.meneo, (32, 9)), lambda x, y: y < 8.5), PLUMA, outline=False)
+
+
+def comida(cv, Q, cx, cy):
+    g.part(cv, Q, pol((cx + 2.5, cy), (cx + 8, cy - 3.6), (cx + 6.8, cy), (cx + 8, cy + 3.6)), PEZ_SH)
+    m = g.part(cv, Q, ell(cx - 1.5, cy, 6.2, 3.5), PEZ, shade=PEZ_SH, sh=(0.0, 1.2))
+    cv[m & ell(cx - 5, cy - 0.8, 0.8, 0.8)(*Q)] = PICO_OUT
+
+
+# ---------------------------------------------------------------- de perfil
+def lado_detras(L):
+    L.pieza(L.Qc, girar(suave((22, 50), (13, 55), (12, 58), (24, 57)), L.meneo, (22, 53)), PLUMA, shade=PLUMA_SH)
+    f = suave((22, 12), (22, 3.5), (25, 1.5), (28, 4), (31, 2.5), (33, 5), (32, 11))
+    L.pieza(L.Qh, girar(f, L.meneo, (28, 9)), PLUMA, shade=PLUMA_SH)
+
+
+def lado_brazo(L, h, m, lejos):
+    if lejos:
+        L.pieza(L.Qg, aleta(h, m), PLUMA_FAR)
+    else:
+        L.pieza(L.Qg, aleta((h[0] - 2, h[1]), m), PLUMA, shade=PLUMA_SH, hi=PLUMA_HI, sh=(0.6, 1.0))
+
+
+def lado_pierna(L, x, pie, lejos):
+    L.pieza(L.Qg, union(cap(x, 56, *pie, 2.4), ell(pie[0] + 2, pie[1] + 1, 4.8, 2.6)), PATA_SH if lejos else PATA)
+
+
+def lado_cuerpo(L):
+    m = L.pieza(L.Qg, sup(31, 47.3, 13.6, 11.2, 2.2), PLUMA, shade=PLUMA_SH)
+    L.dentro(L.Qg, m, ell(39.5, 49, 8, 10), BLANCO)
+
+
+def lado_cabeza(L):
+    Q = L.Qh
+    m = L.pieza(Q, sup(32.5, 24, 20, 16.6), PLUMA, shade=PLUMA_SH, hi=PLUMA_HI)
+    cara = union(ell(42, 25, 9.8, 10.4), sup(44, 32, 13, 7.6))
+    L.dentro(Q, m, cara, BLANCO)
+    L.dentro(Q, m, lambda x, y: cara(x, y) & ~cara(x, y + 1.6), BLANCO_SH)
+
+ZONAS_COLOR = {
+    'principal': ['PLUMA', 'PLUMA_SH', 'PLUMA_HI', 'PLUMA_FAR', 'OUT'],
+    'secundario': ['BLANCO', 'BLANCO_SH'],
+    'ojos': ['EYE', 'EYE_HI', 'LID'],
+}
+c.montar(g, globals(), 'pinguino', ZONAS_COLOR, BURBUJA, GLIFOS)
+
+if __name__ == '__main__':
+    c.principal(g, globals(), 'pinguino', 'Pingüino', sys.argv[1:])

@@ -47,7 +47,8 @@ COMBOS = [
     ('Gorro y gafas de sol', {'cabeza': 'gorro_navidad', 'ojos': 'gafas_sol'}),
     ('Gorro y gafas de meme', {'cabeza': 'gorro_navidad', 'ojos': 'gafas_meme'}),
 ]
-ESPECIES = ['conejo', 'gatito', 'hamster', 'panda', 'rana']
+ESPECIES = ['conejo', 'gatito', 'hamster', 'panda', 'rana',
+            'perro', 'pinguino', 'unicornio', 'dinosaurio', 'zorro', 'tortuga', 'ninfa']
 VARIANTES = ['normal', 'flaco', 'obeso', 'enclenque']
 POSES = ['idle', 'walk_right', 'walk_left', 'jump', 'happy', 'eat', 'play', 'sleep']
 
