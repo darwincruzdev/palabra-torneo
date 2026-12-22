@@ -19,6 +19,8 @@ salte o se incline.
   en el fotograma más cercano.
 - Dormida o muerta (`ECHADA`), o con la cabeza inclinada más de `INCLINACION_MAX`
   grados, se esconde todo: rotar pixel art queda sucio.
+- De espaldas no hay ojos que seguir: se le pregunta al generador dónde ha
+  puesto la cabeza (`CABEZA`) y se calcula dónde caerían.
 - Las que salen de `comun.py` llevan crestas, cuernos, crines y pinchos
   pegados a la cabeza, y la barbilla sin contorno: ahí las medidas de la
   cabeza no se buscan en el PNG, se leen de su `ESQ`. Los ojos sí se siguen
@@ -45,9 +47,9 @@ ESPECIES = ['conejo', 'gatito', 'hamster', 'panda', 'rana',
             'perro', 'pinguino', 'unicornio', 'dinosaurio', 'zorro', 'tortuga', 'ninfa']
 VARIANTES = {'normal': '', 'flaco': 'flaco', 'enclenque': 'enclenque', 'obeso': 'obeso'}
 POSES = ['angry', 'celebrate', 'dead', 'eat', 'happy', 'hungry', 'idle', 'jump', 'pet', 'play', 'run',
-         'run_left', 'run_right', 'sad', 'sick', 'sleep', 'sleeping', 'surprised', 'wake',
+         'run_left', 'run_right', 'run_up', 'sad', 'sick', 'sleep', 'sleeping', 'surprised', 'wake',
          'walk_left', 'walk_right']
-LADO = {'walk_left': 'izq', 'run_left': 'izq', 'walk_right': 'der', 'run_right': 'der'}
+LADO = {'walk_left': 'izq', 'run_left': 'izq', 'walk_right': 'der', 'run_right': 'der', 'run_up': 'espalda'}
 
 G = 64            # rejilla lógica: las hojas son 64x64 escaladas x2
 FRAME = 128
@@ -69,6 +71,41 @@ OJOS = {
 }
 
 
+# De frente, a qué altura de la cabeza están los ojos: los que no salen de comun.py.
+OJO_Y = {'conejo': 26.0, 'gatito': 26.0, 'hamster': 26.2, 'panda': 26.3, 'rana': 12.5}
+
+
+def cargar(especie):
+    """El generador de una especie, sin generar nada: (módulo, el del panda que usa)."""
+    ruta = os.path.join(MASCOTAS, especie, 'generar.py')
+    spec = importlib.util.spec_from_file_location(f'gen_{especie}', ruta)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    if especie == 'panda':
+        mod.posturas.montar(mod, vars(mod))
+        return mod, mod
+    return mod, mod.g
+
+
+def medir_de_espaldas():
+    """Dónde caerían los ojos en cada fotograma de `run_up`, en la rejilla."""
+    donde = {}
+    for especie in ESPECIES:
+        mod, g = cargar(especie)
+        alto = OJO_Y.get(especie) or mod.ESQ['ojo_y']
+        for variante in VARIANTES:
+            v = g.VARIANTS.get(variante)
+            if v:
+                g.BODY_KX, g.BODY_KY, g.RIBS, g.CHAR_SCALE = v['kx'], v['ky'], v['ribs'], v.get('scale', 1.0)
+            puntos = []
+            for pose in g.ANIMS['run_up']:
+                g.render_pose(g.variant_pose(pose, v) if v else pose)
+                puntos.append(g.fwd(g.CABEZA, (32, alto)))
+            donde[especie, variante] = puntos
+            g.BODY_KX, g.BODY_KY, g.RIBS, g.CHAR_SCALE = 1.0, 1.0, False, 1.0
+    return donde
+
+
 def leer_esqueletos():
     """Las medidas de la cabeza de las que se montan con comun.py, en píxeles
     de la rejilla y ya con la escala de cada variante."""
@@ -76,10 +113,7 @@ def leer_esqueletos():
     for especie in ESPECIES:
         if especie in OJOS:
             continue
-        ruta = os.path.join(MASCOTAS, especie, 'generar.py')
-        spec = importlib.util.spec_from_file_location(f'gen_{especie}', ruta)
-        mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        mod, _ = cargar(especie)
         OJOS[especie] = [tuple(int(v) for v in c[:3]) for c in (mod.EYE, mod.LID)]
         q = mod.ESQ
         for variante in VARIANTES:
@@ -95,6 +129,7 @@ def leer_esqueletos():
 
 
 ESQUELETOS = leer_esqueletos()
+DE_ESPALDAS = medir_de_espaldas()
 
 
 def componentes(mascara):
@@ -228,6 +263,8 @@ def medir_hoja(especie, variante, pose):
     hoja = np.array(Image.open(ruta).convert('RGBA'))[::2, ::2]
     vista = LADO.get(pose, 'frente')
     esq = ESQUELETOS.get((especie, variante))
+    if vista == 'espalda':
+        return vista, [{'ox': x, 'oy': y, 'cx': x, 'sin_ojos': True} for x, y in DE_ESPALDAS[especie, variante]]
     separacion = (esq['sep'] * 0.8, esq['sep'] * 1.3) if esq else (6, 30)
     fotos = []
     for i in range(6):
@@ -309,8 +346,8 @@ def main():
                     filas.append([
                         redondo(f['cx'] * 2),
                         redondo((f['oy'] - gap) * 2),
-                        redondo(f['ox'] * 2),
-                        redondo(f['oy'] * 2),
+                        None if f.get('sin_ojos') else redondo(f['ox'] * 2),
+                        None if f.get('sin_ojos') else redondo(f['oy'] * 2),
                         redondo(f['cx'] * 2),
                         redondo((f['oy'] + cuello) * 2),
                     ])
@@ -355,7 +392,7 @@ def escribir(datos):
         ' *',
         ' * Las posiciones van en píxeles de la hoja (128 por fotograma). Cada',
         ' * fotograma es [cabezaX, cabezaY, ojosX, ojosY, cuelloX, cuelloY]: ojos a',
-        ' * null si no se ven (se tapa la cara), y el fotograma entero a null si',
+        ' * null si no se ven (se tapa la cara o está de espaldas), y el fotograma entero a null si',
         ' * está tumbada. La espalda se apoya en el cuello. Las escalas van con el',
         ' * panda en su peso como uno; la de la espalda es [ancho, alto].',
         ' */',
@@ -367,7 +404,7 @@ def escribir(datos):
         '  | null;',
         '',
         'export type MedidasHoja = {',
-        "  vista: 'frente' | 'der' | 'izq';",
+        "  vista: 'frente' | 'der' | 'izq' | 'espalda';",
         '  f: FotogramaAnclado[];',
         '};',
         '',

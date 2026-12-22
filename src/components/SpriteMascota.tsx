@@ -13,9 +13,10 @@ import type { Especie, Hechura } from '../game/mascotas';
 import { colocarTodos, LADO_HOJA, type Colocacion } from './accesoriosMascota';
 import { claveColores, type ColoresMascota } from '../game/colores';
 import { pideColores, precargarPintadas, useHojaPintada } from './hojaPintada';
-import { FOTOGRAMAS, HOJAS, VARIANTE, type EstadoSprite, type Variante } from './hojasMascota';
+import { HOJAS, VARIANTE, type EstadoSprite, type Variante } from './hojasMascota';
 import { IMAGENES_ACCESORIOS } from './imagenesAccesorios';
 import { precargarHojas } from './precargaHojas';
+import { escalon, FOTOGRAMAS } from './escalon';
 import { arrancarReloj, reloj } from './reloj';
 
 /**
@@ -134,30 +135,30 @@ export function AnclaRelojes() {
   );
 }
 
-/**
- * Una escalera de seis peldaños: un valor por fotograma, quieto su sexto de
- * vuelta y luego un salto.
- *
- * Los pares de puntos van pegados —uno justo antes del siguiente— porque
- * `interpolate` exige que la entrada no retroceda. Esa rendija de una
- * milésima es el salto de fotograma.
- */
-function escalon(valores: number[]) {
-  const entrada: number[] = [];
-  const salida: number[] = [];
-  for (let i = 0; i < FOTOGRAMAS; i += 1) {
-    entrada.push(i / FOTOGRAMAS, (i + 1) / FOTOGRAMAS - 0.0001);
-    salida.push(valores[i], valores[i]);
-  }
-  entrada.push(1);
-  salida.push(valores[FOTOGRAMAS - 1]);
-  return { inputRange: entrada, outputRange: salida };
-}
-
 /** La de la tira: cada fotograma, un lado más a la izquierda. */
 function escalera(lado: number) {
   return escalon(Array.from({ length: FOTOGRAMAS }, (_, i) => -i * lado));
 }
+
+/**
+ * Las poses que cuentan algo de principio a fin: se tumba, se despereza, coge
+ * impulso y salta. Con el reloj de todos empezaban por donde pillara, y se la
+ * veía echarse, ponerse de pie y volver a echarse. Llevan uno propio, que
+ * arranca cuando su hoja sale en pantalla.
+ *
+ * `una` se queda en el último fotograma, que es con el que empieza lo que
+ * viene después; `bucle` vuelve a empezar.
+ */
+const CON_PRINCIPIO: Partial<Record<EstadoSprite, 'una' | 'bucle'>> = {
+  sleep: 'una',
+  wake: 'una',
+  jump: 'bucle',
+  celebrate: 'bucle',
+  surprised: 'bucle',
+};
+
+/** Por dónde va la vuelta, de 0 a 1: del reloj de todos o del suyo. */
+type Fase = Pick<Animated.Value, 'interpolate'>;
 
 type Props = {
   especie: Especie;
@@ -249,9 +250,27 @@ export function SpriteMascota({
   // lo devuelve al tramo 0..1, que es lo que deja a cada bicho en un
   // fotograma distinto sin un reloj propio. La tira y los accesorios leen de
   // aquí, así que van al mismo paso sin ningún reloj más.
-  const fase = useMemo(
-    () => (quieta ? null : Animated.modulo(Animated.add(relojes[ritmoVisto], desfase), 1)),
-    [ritmoVisto, desfase, quieta]
+  const poseVista = esperando && vista.hoja ? vista.estado : estado;
+  const modo = quieta ? undefined : CON_PRINCIPIO[poseVista];
+  const suReloj = useMemo(() => (modo ? new Animated.Value(0) : null), [modo, poseVista]);
+  useEffect(() => {
+    if (!suReloj) return;
+    const vuelta = Animated.timing(suReloj, {
+      toValue: 1,
+      duration: DURACION[ritmoVisto],
+      easing: Easing.linear,
+      useNativeDriver: Platform.OS !== 'web',
+    });
+    const animacion = modo === 'bucle' ? Animated.loop(vuelta) : vuelta;
+    animacion.start();
+    return () => animacion.stop();
+  }, [suReloj, modo, ritmoVisto]);
+  const fase = useMemo<Fase | null>(
+    () =>
+      quieta
+        ? null
+        : (suReloj ?? Animated.modulo(Animated.add(relojes[ritmoVisto], desfase), 1)),
+    [suReloj, ritmoVisto, desfase, quieta]
   );
   // Las dos capas van dentro de la misma tira, así que la nueva entra en el
   // fotograma que toca según el reloj compartido, sin saltos.
@@ -352,7 +371,7 @@ function CapaAccesorio({
 }: {
   sitio: Colocacion;
   unidad: number;
-  fase: Animated.AnimatedInterpolation<number> | null;
+  fase: Fase | null;
 }) {
   const fuentes = IMAGENES_ACCESORIOS[sitio.id];
   const fuente = (sitio.dibujo === 'perfil' ? fuentes.perfil : undefined) ?? fuentes.frente;

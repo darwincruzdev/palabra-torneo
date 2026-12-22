@@ -14,7 +14,7 @@ import { Emblema } from '../components/Emblema';
 import { Hoja } from '../components/Hoja';
 import { Texto } from '../components/Texto';
 import { Boton, Sutil } from '../components/ui';
-import type { Ritmo } from '../components/SpriteMascota';
+import { DURACION, type Ritmo } from '../components/SpriteMascota';
 import { VistaMascota } from '../components/VistaMascota';
 import type { EstadoSprite } from '../components/hojasMascota';
 import { precargarHojas } from '../components/precargaHojas';
@@ -43,6 +43,7 @@ import {
   dadoDe,
   dentroDelSuelo,
   destinoLibre,
+  CORRER_HACIA,
   direccionHacia,
   distancia,
   elegirPorPeso,
@@ -60,12 +61,14 @@ import {
   jadeaTrasCorrer,
   leRugenLasTripas,
   meneoDe,
+  rumboHacia,
   velocidadDe,
   type Accion,
   type Candidata,
   type Humor,
   type Interaccion,
   type Punto,
+  type Rumbo,
   type Suelo,
 } from '../game/parque';
 import { colores, espaciado, fuentes, radio, texto as escala } from '../tema';
@@ -143,10 +146,13 @@ type Vivo = {
 
   que: Fase;
   mira: 'izq' | 'der';
+  /** Hacia dónde va el tramo: corriendo se la ve también de espaldas y de frente. */
+  rumbo: Rumbo;
   /** Cuándo deja de hacer lo que hace, y cuándo vuelve a decidir. */
   finAccion: number;
   finPausa: number;
-  duracionSiesta: number;
+  /** Desde cuándo está echada: lo primero que se ve es cómo se tumba. */
+  echadaDesde: number;
   pareja: string | null;
   /** Cuándo toca volver a apuntar, para perseguir o seguir. */
   reapunta: number;
@@ -200,6 +206,7 @@ function irA(v: Vivo, destino: Punto, velocidad: number, ahora: number): number 
   v.t0 = ahora;
   v.t1 = ahora + ms;
   v.mira = direccionHacia(desde, destino, v.mira);
+  v.rumbo = rumboHacia(desde, destino, v.rumbo);
 
   v.animacion?.stop();
   v.ax.setValue(desde.x);
@@ -237,14 +244,31 @@ function plantar(v: Vivo, ahora: number) {
   v.ay.setValue(aqui.y);
 }
 
-function brincar(v: Vivo) {
+/**
+ * Un salto, al compás de su hoja: los dos primeros fotogramas coge impulso, los
+ * dos siguientes está en el aire y luego cae. Devuelve lo que dura.
+ */
+function brincar(v: Vivo): number {
   v.salto.stopAnimation();
   // Una gordita despega poco del suelo, y eso se ve antes que cualquier barra.
   const alto = altoDelSalto(v.hechura);
+  const dura = DURACION[ritmoDe('jump', v.hechura, false)];
   Animated.sequence([
-    Animated.timing(v.salto, { toValue: -alto, duration: 260, useNativeDriver: NATIVO }),
-    Animated.timing(v.salto, { toValue: 0, duration: 300, useNativeDriver: NATIVO }),
+    Animated.delay(dura / 3),
+    Animated.timing(v.salto, {
+      toValue: -alto,
+      duration: dura / 6,
+      easing: Easing.out(Easing.quad),
+      useNativeDriver: NATIVO,
+    }),
+    Animated.timing(v.salto, {
+      toValue: 0,
+      duration: dura / 6,
+      easing: Easing.in(Easing.quad),
+      useNativeDriver: NATIVO,
+    }),
   ]).start();
+  return dura;
 }
 
 /** El sacudón de quitarse el agua de encima al salir del baño. */
@@ -297,9 +321,12 @@ function poseParada(humor: Humor): EstadoSprite {
 }
 
 function andando(v: Vivo, corriendo: boolean): EstadoSprite {
-  if (corriendo) return v.mira === 'der' ? 'run_right' : 'run_left';
+  if (corriendo) return CORRER_HACIA[v.rumbo];
   return v.mira === 'der' ? 'walk_right' : 'walk_left';
 }
+
+/** Lo que tarda en tumbarse, y en levantarse: su hoja entera y un respiro. */
+const ECHARSE_MS = DURACION.lento + 100;
 
 /**
  * La siesta tiene tres tiempos: se tumba, duerme y se despereza.
@@ -308,10 +335,8 @@ function andando(v: Vivo, corriendo: boolean): EstadoSprite {
  * desaparece dormida de golpe parece un fallo de pintado, no un bicho.
  */
 function poseDurmiendo(v: Vivo, ahora: number): EstadoSprite {
-  const lleva = ahora - (v.finAccion - v.duracionSiesta);
-  const queda = v.finAccion - ahora;
-  if (lleva < 900) return 'sleep';
-  if (queda < 900) return 'wake';
+  if (v.finAccion - ahora < ECHARSE_MS) return 'wake';
+  if (ahora - v.echadaDesde < ECHARSE_MS) return 'sleep';
   return 'sleeping';
 }
 
@@ -336,6 +361,7 @@ function poseDe(v: Vivo, ahora: number): EstadoSprite {
     case 'dormirJunto':
       return deCamino ? andando(v, false) : poseDurmiendo(v, ahora);
     case 'correr':
+      return deCamino ? andando(v, true) : poseParada(v.humor);
     case 'pillar':
     case 'huir':
       return andando(v, true);
@@ -668,11 +694,12 @@ export function PantallaParque({
         t1: ahora,
         que: 'quieta',
         mira: dado() > 0.5 ? 'der' : 'izq',
+        rumbo: 'der',
         finAccion: ahora,
         // Cada una arranca cuando le toca: si todas deciden a la vez, se ve
         // el latido y el parque parece una coreografía.
         finPausa: ahora + entre(dado, 0, 2500),
-        duracionSiesta: 0,
+        echadaDesde: 0,
         pareja: null,
         reapunta: 0,
         cambioRoles: Infinity,
@@ -704,9 +731,14 @@ export function PantallaParque({
         const otra = mundo.get(v.pareja);
         if (otra && otra.pareja === v.uid) {
           otra.pareja = null;
-          otra.finAccion = Math.min(otra.finAccion, ahora);
-          otra.finPausa = ahora + 300;
-          otra.durmiendo = false;
+          // Dormida, se despereza; si no, se queda donde esté.
+          const dormida = otra.durmiendo && ahora >= otra.echadaDesde;
+          otra.finAccion = Math.min(otra.finAccion, dormida ? ahora + ECHARSE_MS : ahora);
+          otra.finPausa = Math.max(ahora, otra.finAccion) + 300;
+          if (!dormida) {
+            otra.durmiendo = false;
+            plantar(otra, ahora);
+          }
         }
       }
       v.pareja = null;
@@ -766,13 +798,12 @@ export function PantallaParque({
         }
       } else if (accion === 'siesta') {
         plantar(v, ahora);
-        v.duracionSiesta = entre(v.dado, SIESTA_MS.min, SIESTA_MS.max);
-        v.finAccion = ahora + v.duracionSiesta;
+        v.echadaDesde = ahora;
+        v.finAccion = ahora + entre(v.dado, SIESTA_MS.min, SIESTA_MS.max);
         v.durmiendo = true;
       } else if (accion === 'saltar') {
         plantar(v, ahora);
-        brincar(v);
-        v.finAccion = ahora + 580;
+        v.finAccion = ahora + brincar(v);
       } else {
         // Quieta, olisquear, jugar, rascarse, celebrar: se queda y lo hace.
         // Estar quieta dura más: es el rato de pie sin hacer nada.
@@ -866,8 +897,8 @@ export function PantallaParque({
         const dura = entre(una.dado, SIESTA_MS.min, SIESTA_MS.max);
         durmiente.que = 'dormirJunto';
         visita.que = 'dormirJunto';
-        durmiente.duracionSiesta = dura;
-        visita.duracionSiesta = dura;
+        // La que ya dormía sigue durmiendo: sólo se tumba la que llega.
+        visita.echadaDesde = ahora + ms;
         durmiente.finAccion = ahora + ms + dura;
         visita.finAccion = ahora + ms + dura;
         durmiente.durmiendo = true;
@@ -879,14 +910,13 @@ export function PantallaParque({
           { x: (aqui.x + alli.x) / 2, y: (aqui.y + alli.y) / 2 },
           suelo
         );
-        const msUna = irA(una, { x: medio.x - 22, y: medio.y }, velocidadDe(una.especie, una.hechura), ahora);
-        const msOtra = irA(otra, { x: medio.x + 22, y: medio.y }, velocidadDe(otra.especie, otra.hechura), ahora);
+        // Cada una por su lado: si se cruzaran, irían andando de espaldas.
+        const lado = aqui.x <= alli.x ? 22 : -22;
+        const msUna = irA(una, { x: medio.x - lado, y: medio.y }, velocidadDe(una.especie, una.hechura), ahora);
+        const msOtra = irA(otra, { x: medio.x + lado, y: medio.y }, velocidadDe(otra.especie, otra.hechura), ahora);
         const dura = que === 'jugarJuntas' ? 3200 : 2400;
         una.finAccion = ahora + Math.max(msUna, msOtra) + dura;
         otra.finAccion = una.finAccion;
-        // Encararse es lo que convierte dos bichos de pie en un saludo.
-        una.mira = 'der';
-        otra.mira = 'izq';
       }
 
       una.finPausa = una.finAccion + pausaDe(una);
@@ -906,6 +936,12 @@ export function PantallaParque({
       if (todas.length === 0) return;
 
       const donde = new Map(todas.map((v) => [v.uid, posicionDe(v, ahora)]));
+
+      // Se le ha acabado la persecución a media carrera: ahí se queda. Si no,
+      // seguiría resbalando hasta el final del tramo sin mover las patas.
+      for (const v of todas) {
+        if (ahora >= v.finAccion && ahora < v.t1) plantar(v, ahora);
+      }
 
       // Perseguir y seguir hay que reapuntarlo: el objetivo se mueve.
       for (const v of todas) {
@@ -982,7 +1018,9 @@ export function PantallaParque({
             ahora < v.finAccion &&
             v.que !== 'deambular' &&
             v.que !== 'quieta' &&
-            v.que !== 'siesta',
+            // Desperezándose tampoco: si se le echara otra al lado, volvería a
+            // caer dormida de golpe.
+            (v.que !== 'siesta' || v.finAccion - ahora < ECHARSE_MS),
           especie: v.especie,
         }));
 
@@ -1057,6 +1095,7 @@ export function PantallaParque({
     setCuidandoA((antes) => {
       const otra = antes && antes !== suUid ? mundo.get(antes) : null;
       if (otra) {
+        plantar(otra, ahora);
         otra.que = 'quieta';
         otra.poseFija = null;
         otra.finAccion = ahora + 500;
@@ -1072,6 +1111,7 @@ export function PantallaParque({
     const v = cuidandoA ? mundo.get(cuidandoA) : null;
     if (v) {
       const ahora = Date.now();
+      plantar(v, ahora);
       v.que = 'quieta';
       v.poseFija = null;
       v.poseFijaHasta = 0;
@@ -1102,7 +1142,7 @@ export function PantallaParque({
         v.que = 'saludada';
         v.burbuja = v.durmiendo ? '💤' : '❤️';
         v.burbujaHasta = ahora + DURA_BURBUJA;
-        v.finAccion = ahora + 1600;
+        v.finAccion = ahora + (v.durmiendo ? ECHARSE_MS : 1600);
         v.finPausa = v.finAccion + 200;
       }
       setMirando(suUid);

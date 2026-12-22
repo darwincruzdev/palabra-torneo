@@ -220,8 +220,27 @@ describe('colocar lo del cuello y la espalda', () => {
     }
   });
 
+  it('de espaldas la capa va por delante, el gorro sigue y las gafas no se ven', () => {
+    for (const e of ESPECIES) {
+      for (const v of VARIANTES) {
+        assert.equal(MEDIDAS[e][v].poses.run_up.vista, 'espalda');
+        for (const f of MEDIDAS[e][v].poses.run_up.f) {
+          assert.ok(f && f[2] === null, `${e} ${v}`);
+          assert.ok(Math.abs(f[0] - 64) <= 8 && f[1] > -8 && f[1] < f[5], `${e} ${v}: ${f}`);
+        }
+        assert.equal(colocar(e, v, 'run_up', 'capa_roja')!.detras, false);
+        assert.equal(colocar(e, v, 'run_up', 'alas_angel')!.detras, false);
+        assert.equal(colocar(e, v, 'run_up', 'aura_dorada')!.detras, true);
+        assert.ok(colocar(e, v, 'run_up', 'boina')!.visible.every(Boolean));
+        const gafas = colocar(e, v, 'run_up', 'gafas_sol');
+        assert.ok(!gafas || !gafas.visible.includes(true), `${e} ${v}`);
+      }
+    }
+  });
+
   it('comiendo, el cuello se quita para no tapar la comida; la espalda se queda', () => {
     assert.ok(SIN_CUELLO.includes('eat'));
+    assert.ok(SIN_CUELLO.includes('run_up'));
     for (const e of ESPECIES) {
       assert.equal(colocar(e, 'normal', 'eat', 'bufanda_rayas'), null);
       assert.ok(colocar(e, 'normal', 'eat', 'capa_roja'));

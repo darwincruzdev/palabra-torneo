@@ -81,7 +81,7 @@ export function CasaMascota({
   const hechura = hechuraDe(estado.peso);
   const pesada = hechura === 'gordita' || hechura === 'enclenque';
 
-  // Sus veinte hojas, antes de que la rutina o los cuidados le cambien la pose.
+  // Sus veintiuna hojas, antes de que la rutina o los cuidados le cambien la pose.
   useEffect(() => {
     precargarHojas(mascota.especie, hechura);
   }, [mascota.especie, hechura]);

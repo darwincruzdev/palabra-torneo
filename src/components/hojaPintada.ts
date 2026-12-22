@@ -83,7 +83,7 @@ export function pintarHoja(fuente: Fuente, especie: Especie, colores: ColoresMas
   return promesa;
 }
 
-/** Las veinte poses de una mascota, de antemano: para que cambiar de pose no espere. */
+/** Las veintiuna poses de una mascota, de antemano: para que cambiar de pose no espere. */
 export function precargarPintadas(especie: Especie, variante: Variante, colores: ColoresMascota) {
   for (const fuente of hojasDeViva(especie, variante)) {
     void pintarHoja(fuente, especie, colores);

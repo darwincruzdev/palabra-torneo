@@ -162,6 +162,28 @@ def correr_frente(L):
     posturas.cuadrupedo_frente(L, pelo=PELO, sombra=PELO_SH, brillo=PELO_HI, lejos=PELO_FAR, mano=CREMA, cola=cola,
                                antes=al_viento)
 
+def nuca(L):
+    """La cabeza por detrás, con las orejas colgando."""
+    Q = L.Qh
+    L.pieza(Q, sup(32, 23.5, 21, 16.5), PELO, shade=PELO_SH)
+    for izq in (True, False):
+        f, eje = (OREJA_IZQ, (22, 7)) if izq else (espejo(OREJA_IZQ), (42, 7))
+        L.pieza(Q, girar(f, (1 if izq else -1) * L.meneo * 0.35, eje), OREJA, hi=PELO)
+
+
+def correr_espalda(L):
+    """Orejas al viento y el rabo sin parar."""
+    def cola(L, x, y, v):
+        f = union(gota(x, y + 2, x + 3 * v, y - 7, 3.6, 3.2), gota(x + 3 * v, y - 7, x + 8 * v, y - 15, 3.2, 2.0))
+        m = L.pieza(L.Q, f, PELO, shade=PELO_SH)
+        L.dentro(L.Q, m, ell(x + 8 * v, y - 15, 5, 5), CREMA)
+
+    def al_viento(L):
+        L.meneo = 50 * abs(c.math.sin(2 * c.math.pi * L.i / 6))
+    posturas.cuadrupedo_espalda(L, pelo=PELO, sombra=PELO_SH, brillo=PELO_HI, lejos=PELO_FAR, mano=CREMA, planta=DEDO,
+                                cola=cola, antes=al_viento)
+
+
 def cadaver(L):
     """Haciéndose el muerto, pero de verdad."""
     def cola(L, x, y):

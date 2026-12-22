@@ -300,6 +300,29 @@ def correr_frente(L):
     posturas.cuadrupedo_frente(L, pelo=FUR, sombra=FUR_SH, brillo=FUR_HI, lejos=FUR_FAR, cola=cola)
 
 
+def nuca(L):
+    """La cabeza por detrás, con las rayas que le bajan por la nuca."""
+    ear(L.cv, L.Qh, *L_EAR, inner_col=None)
+    ear(L.cv, L.Qh, *R_EAR, inner_col=None)
+    head = part(L.cv, L.Qh, ell(32, 24, 20.5, 16.5), FUR, shade=FUR_SH)
+    for x, y, rx, ry, a in ((26.5, 13, 1.1, 4.6, -10), (32, 13, 1.2, 6, 0), (37.5, 13, 1.1, 4.6, 10),
+                            (14.5, 24.5, 4, 0.9, -12), (15.5, 29, 3.6, 0.9, -4), (49.5, 24.5, 4, 0.9, 12), (48.5, 29, 3.6, 0.9, 4)):
+        inside(L.cv, L.Qh, head, ell(x, y, rx, ry, a), STRIPE)
+
+
+def correr_espalda(L):
+    """Se va, con la cola bien alta."""
+    def cola(L, x, y, v):
+        tail(L.cv, L.Q, [(x, y + 2), (x + v, y - 5), (x + 3 * v, y - 12), (x + 6 * v, y - 18)],
+             stripes=((x + v, y - 4, 90), (x + 2.5 * v, y - 10, 90), (x + 5 * v, y - 15.5, 90)))
+
+    def lomo(L, m, sube):
+        for y in (41, 46, 51):
+            for s in (-1, 1):
+                L.dentro(L.Q, m, ell(32 + s * 11, y - sube, 4.2, 0.9, s * 14), STRIPE)
+    posturas.cuadrupedo_espalda(L, pelo=FUR, sombra=FUR_SH, brillo=FUR_HI, lejos=FUR_FAR, planta=EAR_IN, cola=cola, encima=lomo)
+
+
 def cadaver(L):
     """Se le acabó la séptima. La cola, tirada."""
     def cola(L, x, y):
@@ -313,6 +336,7 @@ g.render = render
 g.render_side = render_side
 g.CARA = lambda L: cara(L.cv, L.Mh, L.p)
 g.PERFIL = lambda L: cara_de_lado(L.cv, L.Mh, L.p)
+g.NUCA = nuca
 g.OUTDIR = AQUI
 posturas.montar(g, globals())
 

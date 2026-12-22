@@ -165,6 +165,31 @@ def correr_frente(L):
         L.pieza(Q, gota(32 + k * 16, 48, 32 + k * 29, 53 + 5 * s, 4.4, 2.8), PLUMA, shade=PLUMA_SH, hi=PLUMA_HI)
     L.cara(0, 19 - 1.4 * abs(s), 2 * s, antes=detras)
 
+def nuca(L):
+    """La cabeza por detrás: ni rastro del antifaz."""
+    L.pieza(L.Qh, girar(COPETE, L.meneo, (32, 9)), PLUMA, shade=PLUMA_SH)
+    L.pieza(L.Qh, sup(32, 23.8, 22.5, 16.8), PLUMA, shade=PLUMA_SH, hi=PLUMA_HI, ho=(1.2, 1.6))
+
+
+def correr_espalda(L):
+    """Deslizándose de barriga hacia el fondo: se le ven las plantas."""
+    s = c.math.sin(2 * c.math.pi * L.i / 6)
+    Q = L.Q
+    ancho = 18 * (1 + (L.gordura - 1) * 1.1)
+    bote = 1.4 * L.mover * abs(s)
+    L.nuca(0, 12 - bote, 2 * s)
+    for k in (-1, 1):
+        L.pieza(Q, gota(32 + k * (ancho - 3), 47, 32 + k * (ancho + 10), 52 + 5 * s, 4.4, 2.8), PLUMA, shade=PLUMA_SH, hi=PLUMA_HI)
+    m = L.pieza(Q, sup(32, 49 - bote, ancho, 11, 2.2), PLUMA, shade=PLUMA_SH, hi=PLUMA_HI)
+    L.costillas(m, 27, 45, PLUMA_SH, n=4)
+    L.pieza(Q, girar(suave((28, 48), (36, 48), (34.5, 55), (32, 58), (29.5, 55)), 8 * s, (32, 49)), PLUMA_FAR)
+    for k in (-1, 1):
+        y = 55.5 - bote + 2 * k * s * L.mover
+        p = L.pieza(Q, union(ell(32 + k * 9, y, 4.2, 4.6), *(ell(32 + k * 9 + d, y - 3.8, 1.7, 2.0) for d in (-2.7, 0, 2.7))), PATA)
+        L.dentro(Q, p, ell(32 + k * 9, y + 1, 2.3, 2.3), PATA_SH)
+    posturas.polvo(L, (8 - 2 * (L.i % 3), 60), (56 + 2 * (L.i % 3), 60))
+
+
 def cadaver(L):
     """De espaldas en el hielo: la barriga blanca al cielo y las patas tiesas."""
     Q = L.Q

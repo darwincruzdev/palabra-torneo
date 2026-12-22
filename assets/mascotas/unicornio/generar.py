@@ -225,6 +225,29 @@ def correr_frente(L):
     posturas.cuadrupedo_frente(L, pelo=PELO, sombra=PELO_SH, lejos=PELO_FAR, mano=DEDO, cola=cola_atras,
                                antes=al_viento, salto=4)
 
+def nuca(L):
+    """La cabeza por detrás: la crin le cae por la nuca y asoma el cuerno."""
+    Q = L.Qh
+    cuerno(L, Q, (32, 11.2), (32, 0.8))
+    for s in (1, -1):
+        f = ell(17.0, 9.0, 5.6, 7.8, -12)
+        L.pieza(Q, f if s == 1 else espejo(f), PELO, shade=PELO_SH)
+    L.pieza(Q, sup(32, 24.8, 20.2, 15.6), PELO, shade=PELO_SH)
+    f = suave((26, 7), (32, 5), (38, 7), (43, 14), (41.5, 24), (43.5, 33), (38, 41), (32, 44), (26, 41), (20.5, 33), (22.5, 24), (21, 14))
+    m = L.pieza(Q, girar(f, L.meneo * 0.35, (32, 12)), ROSA)
+    arcoiris(L, Q, m, lambda x, y: (y - 6 + 0.25 * abs(x - 32)) / 38)
+
+
+def correr_espalda(L):
+    """La crin y la cola, que es casi todo lo que se ve."""
+    def rabo(L, x, y, v):
+        f = suave((x - 3, y - 5), (x + 3, y - 5), (x + 7, y + 1), (x + 6, y + 6), (x + 8, y + 9), (x + 3, y + 12), (x - 3, y + 12),
+                  (x - 8, y + 9), (x - 6, y + 6), (x - 7, y + 1))
+        m = L.pieza(L.Q, girar(f, 18 * v, (x, y - 4)), ROSA)
+        arcoiris(L, L.Q, m, girar(lambda qx, qy: (qy - y + 5) / 17, 18 * v, (x, y - 4)))
+    posturas.cuadrupedo_espalda(L, pelo=PELO, sombra=PELO_SH, lejos=PELO_FAR, mano=DEDO, cola=rabo, salto=4)
+
+
 def cadaver(L):
     """Hasta los de cuento se mueren. La crin, desparramada."""
     def rabo(L, x, y):

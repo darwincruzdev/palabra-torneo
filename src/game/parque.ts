@@ -483,7 +483,8 @@ export function dentroDelSuelo(punto: Punto, suelo: Suelo): Punto {
  *
  * Si va casi en vertical no hay lado al que mirar, así que conserva el
  * anterior. Sin esto, una mascota subiendo en línea recta se da la vuelta en
- * cada tramo por culpa de un píxel de diferencia.
+ * cada tramo por culpa de un píxel de diferencia. Pero sólo si va en vertical:
+ * un paso corto hacia un lado, mirando al otro, es andar de espaldas.
  */
 export function direccionHacia(
   desde: Punto,
@@ -491,8 +492,38 @@ export function direccionHacia(
   ultima: 'izq' | 'der'
 ): 'izq' | 'der' {
   const dx = hasta.x - desde.x;
-  if (Math.abs(dx) < 6) return ultima;
+  const dy = hasta.y - desde.y;
+  if (dx === 0 || (Math.abs(dx) < 6 && Math.abs(dy) > Math.abs(dx) * 3)) return ultima;
   return dx > 0 ? 'der' : 'izq';
+}
+
+/** Hacia dónde corre: de lado, alejándose o viniendo. */
+export type Rumbo = 'izq' | 'der' | 'arriba' | 'abajo';
+
+/** La pose de correr hacia cada lado. */
+export const CORRER_HACIA = {
+  izq: 'run_left',
+  der: 'run_right',
+  arriba: 'run_up',
+  abajo: 'run',
+} as const satisfies Record<Rumbo, string>;
+
+/**
+ * El rumbo de una carrera de un punto a otro.
+ *
+ * Es de espaldas o de frente cuando sube o baja más de lo que se desplaza de
+ * lado. En una persecución se reapunta dos veces por segundo, y justo en la
+ * diagonal cambiaría de vista a cada paso: por eso la que ya lleva tira un
+ * poco para sí.
+ */
+export function rumboHacia(desde: Punto, hasta: Punto, ultimo: Rumbo | null = null): Rumbo {
+  const dx = hasta.x - desde.x;
+  const dy = hasta.y - desde.y;
+  if (dx === 0 && dy === 0) return ultimo ?? 'der';
+  const liston =
+    ultimo === null ? 1 : ultimo === 'arriba' || ultimo === 'abajo' ? 0.75 : 1.33;
+  if (Math.abs(dy) > Math.abs(dx) * liston) return dy < 0 ? 'arriba' : 'abajo';
+  return dx >= 0 ? 'der' : 'izq';
 }
 
 export function distancia(a: Punto, b: Punto): number {

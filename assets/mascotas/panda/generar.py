@@ -671,6 +671,21 @@ def correr_frente(L):
 
 
 
+def NUCA(L):
+    """La cabeza por detrás."""
+    for cx in (14.5, 49.5):
+        part(L.cv, L.Qh, ell(cx, 10.5, 6.6, 6.6), DARK, hi=DARK_HI)
+    part(L.cv, L.Qh, ell(32, 24, 20.5, 16.5), CREAM, shade=CREAM_SH)
+
+
+def correr_espalda(L):
+    """El culo de un panda con prisa."""
+    def cola(L, x, y, v):
+        part(L.cv, L.Q, ell(x + v, y, 3.6, 3.3), CREAM, shade=CREAM_SH, sh=(0.6, 0.9))
+    posturas.cuadrupedo_espalda(L, pelo=CREAM, sombra=CREAM_SH, patas=(DARK, DARK_FAR), planta=DARK_HI, cola=cola,
+                                ancho=17, r=4.6, salto=1.6, paso=4.2)
+
+
 def cadaver(L):
     """Patas arriba, con el último bambú sin terminar."""
     def bambu(L, x, y):

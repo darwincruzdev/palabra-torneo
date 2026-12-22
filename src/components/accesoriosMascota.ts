@@ -8,6 +8,7 @@ import {
 import type { Especie } from '../game/mascotas';
 import { MEDIDAS, type MedidasHoja } from './anclajesMascota';
 import { DIBUJOS } from './dibujosAccesorios';
+import { FOTOGRAMAS } from './escalon';
 
 export { DIBUJOS };
 import type { EstadoSprite, Variante } from './hojasMascota';
@@ -26,6 +27,7 @@ import type { EstadoSprite, Variante } from './hojasMascota';
  *   accesorio, su tamaño y qué punto de su dibujo se apoya en la ranura.
  *
  * Lo de la espalda (capa, alas, aura) se pinta detrás del bicho: `detras`.
+ * Menos cuando se aleja (`run_up`), que la capa y las alas van por delante.
  *
  * Esto sólo cruza las dos y no pinta nada: sin `require` de imágenes, para
  * que se pueda probar en Node. Las imágenes están en `imagenesAccesorios.ts`.
@@ -34,12 +36,6 @@ import type { EstadoSprite, Variante } from './hojasMascota';
  * pinta las multiplica por `lado / 128`.
  */
 
-/**
- * Los de `hojasMascota.ts`, repetido aquí a propósito: aquel archivo hace
- * `require` de cuatrocientos PNG y esto tiene que poder cargarse en Node.
- */
-const FOTOGRAMAS = 6;
-
 /** Los dibujos están hechos en la rejilla de 64 y guardados a x2, como las hojas. */
 const PIXEL = 2;
 export const LADO_HOJA = 128;
@@ -47,9 +43,10 @@ export const LADO_HOJA = 128;
 /**
  * Las poses en que lo del cuello no se pone: comiendo, la comida va justo
  * delante del pecho, y un pañuelo por encima de ella quedaría pegado a la
- * boca. La espalda sí se queda: va detrás.
+ * boca. La espalda sí se queda: va detrás. Y de espaldas, lo que cuelga del
+ * cuello queda al otro lado.
  */
-export const SIN_CUELLO: readonly EstadoSprite[] = ['eat'];
+export const SIN_CUELLO: readonly EstadoSprite[] = ['eat', 'run_up'];
 
 /**
  * Corriendo de lado el cuerpo va echado, a cuatro patas o volando, y lo de la
@@ -100,7 +97,7 @@ export function colocar(
   const ranura = ACCESORIOS[id].ranura;
   if (ranura === 'cuello' && SIN_CUELLO.includes(estado)) return null;
   const dibujos = DIBUJOS[id];
-  const deLado = hoja.vista !== 'frente';
+  const deLado = hoja.vista === 'der' || hoja.vista === 'izq';
   const conPerfil = deLado && dibujos.perfil !== undefined;
   const dibujo = conPerfil ? dibujos.perfil! : dibujos.frente;
   // El de perfil mira a la derecha: a la izquierda, se le da la vuelta. El
@@ -155,7 +152,8 @@ export function colocar(
   return {
     id,
     ranura,
-    detras: ranura === 'espalda',
+    // Vista por detrás, la capa y las alas tapan el lomo; el aura la rodea igual.
+    detras: ranura === 'espalda' && (hoja.vista !== 'espalda' || id === 'aura_dorada'),
     dibujo: conPerfil ? 'perfil' : 'frente',
     espejo,
     giro,

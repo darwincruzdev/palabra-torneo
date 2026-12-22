@@ -263,6 +263,22 @@ def correr_frente(L):
                                juntas=True, salto=9)
 
 
+def nuca(L):
+    """La cabeza por detrás: los dos bultos de los ojos y sus lunares."""
+    hm = part(L.cv, L.Qh, union(ell(32, 26.5, 21, 14.5), ell(21.5, 12.5, 8, 7.5), ell(42.5, 12.5, 8, 7.5)), SKIN, shade=SKIN_SH)
+    for x, y, rx, ry in ((32, 18, 3.0, 2.2), (24, 25, 2.4, 1.9), (40.5, 24, 2.6, 2.0)):
+        inside(L.cv, L.Qh, hm, ell(x, y, rx, ry), SPOT)
+
+
+def correr_espalda(L):
+    """Salto a salto, con las ancas abiertas."""
+    def lomo(L, m, sube):
+        for x, y, r in ((26, 43, 2.2), (38, 41.5, 1.9), (33, 48, 2.5)):
+            L.dentro(L.Q, m, ell(x, y - sube, r, r * 0.8), SPOT)
+    posturas.cuadrupedo_espalda(L, pelo=SKIN, sombra=SKIN_SH, brillo=SKIN_HI, lejos=SKIN_FAR, planta=CREAM_SH, encima=lomo,
+                                ancho=17.5, r=4.8, juntas=True, salto=9)
+
+
 def cadaver(L):
     """Espatarrada boca arriba, con toda la lengua fuera."""
     Q = L.Q
@@ -288,6 +304,7 @@ g.render = render
 g.render_side = render_side
 g.CARA = lambda L: cara(L.cv, L.Mh, L.p)
 g.PERFIL = lambda L: cara_de_lado(L.cv, L.Mh, L.p)
+g.NUCA = nuca
 g.OUTDIR = AQUI
 posturas.montar(g, globals())
 

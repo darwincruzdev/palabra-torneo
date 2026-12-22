@@ -26,9 +26,11 @@ import {
   type Mascota,
 } from '../game/mascotas';
 import {
+  CORRER_HACIA,
   dentroDelSuelo,
   distancia,
   JADEO_MS,
+  rumboHacia,
   velocidadTrasLaPelota,
   type Punto,
   type Suelo,
@@ -633,17 +635,18 @@ function Jugar({ mando, aviso }: { mando: Mando; aviso: (que: string) => void })
     (donde: Punto) => {
       // Va a por ella…
       const corre = velocidadTrasLaPelota(mando.mascota.especie, hechura);
+      const rumbo = rumboHacia(mando.donde(), donde);
       const ida = mando.mover(donde, corre);
-      const haciaLaDerecha = donde.x >= mando.donde().x;
-      mando.poner(haciaLaDerecha ? 'run_right' : 'run_left', ida);
+      mando.poner(CORRER_HACIA[rumbo], ida);
       setFase('yendo');
 
       esperar(ida, () => {
         golpe();
         setPelota(null);
         // …y la trae.
+        const deVuelta = rumboHacia(mando.donde(), base.current);
         const vuelta = mando.mover(base.current, corre);
-        mando.poner(base.current.x >= donde.x ? 'run_right' : 'run_left', vuelta);
+        mando.poner(CORRER_HACIA[deVuelta], vuelta);
         setFase('volviendo');
 
         esperar(vuelta, () => {

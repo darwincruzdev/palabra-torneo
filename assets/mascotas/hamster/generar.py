@@ -264,6 +264,26 @@ def correr_frente(L):
                                salto=1.2, paso=3.4)
 
 
+def nuca(L):
+    """La cabeza por detrás."""
+    round_ear(L.cv, L.Qh, 14.5, 11.5, 6.2, inner_col=None)
+    round_ear(L.cv, L.Qh, 49.5, 11.5, 6.2, inner_col=None)
+    head = part(L.cv, L.Qh, ell(32, 25, 21.5, 16.5), FUR, shade=FUR_SH)
+    for x, ry, a in ((26.5, 5.5, -8), (32, 7.5, 0), (37.5, 5.5, 8)):
+        inside(L.cv, L.Qh, head, ell(x, 14.5, 1.2, ry, a), STRIPE)
+
+
+def correr_espalda(L):
+    """Una bola que se aleja a pasitos."""
+    def cola(L, x, y, v):
+        part(L.cv, L.Q, ell(x + v, y + 2, 2.4, 2.2), FUR_FAR)
+
+    def lomo(L, m, sube):
+        L.dentro(L.Q, m, ell(32, 41 - sube, 1.3, 5.5), STRIPE)
+    posturas.cuadrupedo_espalda(L, pelo=FUR, sombra=FUR_SH, brillo=FUR_HI, lejos=FUR_FAR, planta=EAR_IN, cola=cola,
+                                encima=lomo, ancho=18.5, alto=12.5, r=3.5, salto=1.2, paso=3.6)
+
+
 def cadaver(L):
     """La bola, del revés: la cara abajo y las patitas arriba."""
     Q = L.Q
@@ -285,6 +305,7 @@ g.render = render
 g.render_side = render_side
 g.CARA = lambda L: cara(L.cv, L.Mh, L.p)
 g.PERFIL = lambda L: cara_de_lado(L.cv, L.Mh, L.p)
+g.NUCA = nuca
 g.OUTDIR = AQUI
 posturas.montar(g, globals())
 

@@ -217,6 +217,38 @@ def correr_frente(L):
     L.meneo = 20
     L.cara(0, 2 + y, 0)
 
+def nuca(L):
+    """La cabeza por detrás, con la cresta levantada."""
+    Q = L.Qh
+    L.pieza(Q, girar(CRESTA, L.meneo * 0.45, (33, 12)), AMARILLO, shade=AMARILLO_SH)
+    L.pieza(Q, sup(32, 24.2, 20.2, 16.2), AMARILLO, shade=AMARILLO_SH, hi=AMARILLO_HI)
+    L.pieza(Q, corte(girar(CRESTA, L.meneo * 0.45, (33, 12)), lambda x, y: y < 11), AMARILLO, outline=False)
+    for a, b in (((36.6, 8.4), (37.8, 5.0)), ((40.2, 9.4), (41.6, 6.8))):
+        L.dentro(Q, girar(CRESTA, L.meneo * 0.45, (33, 12))(*Q), girar(cap(*a, *b, 0.6), L.meneo * 0.45, (33, 12)), OUT)
+
+
+def correr_espalda(L):
+    """Se va volando, con el abanico de la cola abierto."""
+    Q = L.Q
+    a = ALETEO[L.i]
+    y = (2.4, 1.2, -1.2, -2.4, -1.2, 1.2)[L.i] - 5
+    ancho = 14 * L.gordura
+    qx, qy = Q
+    L.meneo = 20
+    L.nuca(0, 3 + y, 0)
+    m = L.pieza(Q, sup(32, 47 + y, ancho, 11, 2.2), ALA_SH, shade=ALA_FAR)
+    L.costillas(m, 27, 45 + y, ALA_FAR, n=4)
+    for espejado in (False, True):
+        ej = ((64 - qx) if espejado else qx, qy)
+        pluma(L, ej, (23, 43 + y), 60 + a * 0.8, 20, ALA, ALA_SH, ALA_HI, CREMA)
+    for k in (-1, 1):
+        L.pieza(Q, ell(32 + k * 6.5, 57.5 + y, 2.6, 2.2), PATA)
+    f = suave((28, 50 + y), (36, 50 + y), (41, 62 + y), (36, 65 + y), (32, 66 + y), (28, 65 + y), (23, 62 + y), veces=1)
+    m = L.pieza(Q, f, ALA, shade=ALA_SH)
+    for d in (-4, 0, 4):
+        L.dentro(Q, m, cap(32 + d * 0.4, 53 + y, 32 + d, 65 + y, 0.6), ALA_FAR)
+
+
 def cadaver(L):
     """Caída del palo, con las alas abiertas y las plumas aún bajando."""
     Q = L.Q

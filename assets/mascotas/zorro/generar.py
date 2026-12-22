@@ -165,6 +165,32 @@ def correr_frente(L):
         L.dentro((qx, qy), m, girar(pol((46, 15), (68, 15), (68, 36), (60, 34), (56, 37), (53, 32), (49, 33)), a, eje), CREMA)
     posturas.cuadrupedo_frente(L, pelo=PELO, sombra=PELO_SH, brillo=PELO_HI, lejos=PELO_FAR, mano=CALCETIN, cola=cola)
 
+def nuca(L):
+    """La cabeza por detrás: las orejas, con la punta oscura."""
+    Q = L.Qh
+    for s in (1, -1):
+        def esp(f):
+            return f if s == 1 else espejo(f)
+        o = L.pieza(Q, esp(OREJA_IZQ), PELO, shade=PELO_SH)
+        L.dentro(Q, o, esp(pol((2, -3), (24, -3), (19, 7), (13, 8.5), (4, 12))), CALCETIN)
+    L.pieza(Q, union(sup(32, 24.6, 20.5, 14.8, 2.2), suave((13, 20), (8.0, 28.5), (13, 33), (22, 39), (42, 39), (51, 33), (56.0, 28.5), (51, 20))),
+            PELO, shade=PELO_SH, hi=PELO_HI, ho=(0.9, 1.5))
+
+
+def correr_espalda(L):
+    """Detrás de semejante cola casi no se ve el zorro."""
+    def cola(L, x, y, v):
+        f = suave((x - 3, y + 6), (x - 8, y - 1), (x - 9, y - 9), (x - 5, y - 16), (x, y - 20), (x + 5, y - 16), (x + 9, y - 9),
+                  (x + 8, y - 1), (x + 3, y + 6))
+        eje = (x, y + 5)
+        m = L.pieza(L.Q, girar(f, 16 * v, eje), PELO, shade=PELO_SH, hi=PELO_HI)
+        punta = pol((x - 14, y - 26), (x + 14, y - 26), (x + 14, y - 9), (x + 6, y - 11), (x + 3, y - 7), (x, y - 11), (x - 3, y - 7),
+                    (x - 6, y - 11), (x - 14, y - 9))
+        L.dentro(L.Q, m, girar(punta, 16 * v, eje), CREMA)
+    posturas.cuadrupedo_espalda(L, pelo=PELO, sombra=PELO_SH, brillo=PELO_HI, lejos=PELO_FAR, mano=CALCETIN, planta=OREJA,
+                                cola=cola)
+
+
 def cadaver(L):
     """Ni con toda su astucia. La cola, extendida por el suelo."""
     def cola(L, x, y):

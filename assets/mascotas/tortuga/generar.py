@@ -166,6 +166,25 @@ def correr_frente(L):
     posturas.cuadrupedo_frente(L, pelo=CAPARAZON, sombra=CAPARAZON_SH, patas=(PIEL, PIEL_FAR), ancho=23, r=4.4,
                                salto=1, paso=3.6, encima=concha)
 
+def nuca(L):
+    """La cabeza por detrás, con sus lunares."""
+    m = L.pieza(L.Qh, sup(32, 23.6, 21.2, 16.6, 2.3), PIEL, shade=PIEL_SH, hi=PIEL_HI)
+    for x, y in ((27.4, 10.5), (36.6, 10.5), (32, 15), (24, 17), (40, 17)):
+        L.dentro(L.Qh, m, ell(x, y, 2.1, 1.8), LUNAR)
+
+
+def correr_espalda(L):
+    """El caparazón entero, y por debajo las patas a lo que dan."""
+    def concha(L, m, sube):
+        placas(L, L.Q, m, 32, 44 - sube, 21, 13)
+        L.dentro(L.Q, m, lambda x, y: y > 57.4 - sube, PETO_SH)
+
+    def cola(L, x, y, v):
+        L.pieza(L.Q, gota(x, y + 8, x + 3 * v, y + 12, 2.4, 1.0), PIEL)
+    posturas.cuadrupedo_espalda(L, pelo=CAPARAZON, sombra=CAPARAZON_SH, patas=(PIEL, PIEL_FAR), planta=PETO, cola=cola,
+                                encima=concha, ancho=22, alto=13, r=4.2, salto=1, paso=3.8, cabeza=2.5)
+
+
 def cadaver(L):
     """Volcada, que es lo peor que le puede pasar. El caparazón aún se mece."""
     vaiven = (-5, -2, 3, 5, 2, -3)[L.i]

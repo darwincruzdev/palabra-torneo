@@ -9,10 +9,12 @@ suyas en su generar.py, con lo que hay aquí:
                      `L.alza` lo que le falta a la cabeza para bajar del todo
   correr(L)          de perfil, mirando a la derecha; `L.i` es el fotograma
   correr_frente(L)   lo mismo, viniendo hacia nosotros
+  correr_espalda(L)  y alejándose: se le ve la nuca, el lomo y la cola
   cadaver(L)         tieso; `L.tic` es el espasmo que le queda, de 0 a 1
 
 `L` es el Lienzo de comun.py con las cosas de colocar la cabeza donde haga
-falta: `L.cara(...)` la pinta de frente y `L.perfil(...)`, de lado.
+falta: `L.cara(...)` la pinta de frente, `L.perfil(...)`, de lado, y
+`L.nuca(...)`, por detrás.
 
 El peso no estira el dibujo entero, que saldrían patas de goma: `L.Qb` son
 las coordenadas del cuerpo echado, ya más plano o más abombado, y `L.gordura`
@@ -57,6 +59,7 @@ def poner_poses(A):
     for nombre, extra in (('run_right', dict(postura='correr')), ('run_left', dict(postura='correr', flip=True)),
                           ('run', dict(postura='correr_frente'))):
         A[nombre] = [dict(extra, i=i, eyes='open', mouth='pant', fx=[('speed', i)]) for i in range(6)]
+    A['run_up'] = [dict(postura='correr_espalda', i=i, eyes='open', mouth='pant', fx=[('speed', i)]) for i in range(6)]
     A['dead'] = [dict(postura='cadaver', i=i, eyes='dead', mouth='dead') for i in range(6)]
 
 
@@ -113,10 +116,16 @@ def montar(g, ns):
                 antes(L)
             g.PERFIL(L)
 
+        def nuca(dx=0, dy=0, rot=0, escala=1.0, antes=None):
+            colocar(dx, dy, rot, escala)
+            if antes:
+                antes(L)
+            g.NUCA(L)
+
         def de_pie(rot=0, sx=1.0, sy=1.0, dy=0):
             """El cuerpo de siempre, para las que no se echan."""
             L.Qg = L.Qc = g.coords(g.body_M(Mg @ T(0, dy) @ R(rot, (32, 61.5)) @ S(sx, sy, (32, 61.5))))
-        L.cara, L.perfil, L.colocar, L.de_pie = cara, perfil, colocar, de_pie
+        L.cara, L.perfil, L.nuca, L.colocar, L.de_pie = cara, perfil, nuca, colocar, de_pie
 
         def costillas(m, x, y, col, n=3, paso=3.6, alto=3.2):
             if g.RIBS:
@@ -126,6 +135,7 @@ def montar(g, ns):
 
         ns[p['postura']](L)
         rayas(g, cv, p)
+        g.CABEZA = L.Mh  # dónde ha quedado, para colgarle los accesorios
         if p['postura'] == 'cadaver':
             alma(cv, i)
         if L.A:
@@ -291,6 +301,38 @@ def cuadrupedo_frente(L, *, pelo, sombra, brillo=None, mano=None, lejos=None, pa
         if mano is not None:
             L.dentro(Q, b, ell(x, 58 - lift, r + 1.6, r), mano)
     L.cara(0, 8 - sube, 3 * m * math.sin(a), antes=antes)
+
+
+def cuadrupedo_espalda(L, *, pelo, sombra, brillo=None, mano=None, lejos=None, patas=None, planta=None, cola=None,
+                       salto=2.5, ancho=15, r=4.0, paso=5.0, juntas=False, encima=None, antes=None, alto=11.5,
+                       cabeza=6.0):
+    """Se aleja: la cabeza por detrás, el lomo delante y las patas de atrás
+    enseñando la planta (`planta`) cada vez que se levantan."""
+    a = 2 * math.pi * L.i / 6
+    m, Q = L.mover, L.Q
+    sube = salto * m * abs(math.sin(a))
+    ancho *= (1 + (L.gordura - 1) * 1.1)
+    pata, delante = patas or (pelo, lejos)
+    for s in (-1, 1):
+        lift = paso * 0.7 * m * max(0, math.sin(a) * (1 if juntas else s))
+        L.pieza(Q, ell(32 + s * (ancho - 0.5), 55 - lift, r, r - 0.4), delante)
+    L.nuca(0, cabeza - sube, 3 * m * math.sin(a), antes=antes)
+    lomo = L.pieza(Q, sup(32, 60 - alto - sube, ancho, alto, 2.2), pelo, shade=sombra)
+    L.costillas(lomo, 27, 47 - sube, sombra, n=4, paso=3.6)
+    if encima:
+        encima(L, lomo, sube)
+    for s in (-1, 1):
+        lift = paso * m * max(0, -math.sin(a) if juntas else -s * math.sin(a))
+        x = 32 + s * ancho * 0.56
+        muslo = L.pieza(Q, ell(x, 54 - sube * 0.6 - lift * 0.4, r + 1.5, r + 1.2), pata, hi=brillo if patas is None else None)
+        alza = lift > 1.5
+        pie = L.pieza(Q, ell(x + s * 0.6, 58 - lift * 0.9, r + 0.8, r if alza else r - 0.9), pata if mano is None else mano)
+        if alza and planta is not None:
+            y = 58.6 - lift * 0.9
+            L.dentro(Q, pie, union(ell(x + s * 0.6, y + 0.4, r * 0.55, r * 0.42),
+                                   *(ell(x + s * 0.6 + d, y - r * 0.62, 0.8, 0.8) for d in (-2, 0, 2))), planta)
+    if cola:
+        cola(L, 32, 49 - sube, math.sin(a) * m)
 
 
 # ---------------------------------------------------------------- cadáveres

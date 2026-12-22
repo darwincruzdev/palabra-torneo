@@ -7,6 +7,7 @@ import {
   CORRIENDO,
   type Accion,
   type Candidata,
+  CORRER_HACIA,
   cabeOtraDormida,
   cercania,
   dadoDe,
@@ -20,6 +21,8 @@ import {
   humorDe,
   pesosDe,
   queHacenJuntas,
+  rumboHacia,
+  type Rumbo,
   type Suelo,
   topeDormidas,
   altoDelSalto,
@@ -317,6 +320,45 @@ describe('moverse por el suelo', () => {
     assert.equal(direccionHacia({ x: 50, y: 0 }, { x: 0, y: 0 }, 'der'), 'izq');
     assert.equal(direccionHacia({ x: 0, y: 0 }, { x: 2, y: 90 }, 'izq'), 'izq');
     assert.equal(direccionHacia({ x: 0, y: 0 }, { x: -2, y: 90 }, 'der'), 'der');
+  });
+
+  it('nunca anda de espaldas: un paso corto de lado también gira', () => {
+    assert.equal(direccionHacia({ x: 0, y: 0 }, { x: 4, y: 0 }, 'izq'), 'der');
+    assert.equal(direccionHacia({ x: 0, y: 0 }, { x: -4, y: 2 }, 'der'), 'izq');
+    for (let g = 0; g < 360; g += 5) {
+      for (const largo of [3, 12, 80]) {
+        const dx = Math.cos((g * Math.PI) / 180) * largo;
+        const dy = Math.sin((g * Math.PI) / 180) * largo;
+        if (Math.abs(dx) * 3 < Math.abs(dy) || Math.abs(dx) < 1e-6) continue;
+        for (const ultima of ['izq', 'der'] as const) {
+          const mira = direccionHacia({ x: 0, y: 0 }, { x: dx, y: dy }, ultima);
+          assert.equal(mira, dx > 0 ? 'der' : 'izq', `${g}° a ${largo}`);
+        }
+      }
+    }
+  });
+
+  it('corriendo hacia el fondo se la ve de espaldas, y al volver, de frente', () => {
+    const o = { x: 100, y: 100 };
+    assert.equal(rumboHacia(o, { x: 100, y: 20 }), 'arriba');
+    assert.equal(rumboHacia(o, { x: 120, y: 180 }), 'abajo');
+    assert.equal(rumboHacia(o, { x: 200, y: 120 }), 'der');
+    assert.equal(rumboHacia(o, { x: 20, y: 90 }), 'izq');
+    assert.deepEqual(CORRER_HACIA, { izq: 'run_left', der: 'run_right', arriba: 'run_up', abajo: 'run' });
+  });
+
+  it('en la diagonal no cambia de vista a cada paso', () => {
+    const o = { x: 0, y: 0 };
+    for (const inicial of ['der', 'arriba'] as Rumbo[]) {
+      let rumbo = inicial;
+      // Una persecución que se tuerce un poco a cada lado de los 45 grados.
+      for (const g of [47, 43, 48, 42, 46, 44]) {
+        const a = (-g * Math.PI) / 180;
+        rumbo = rumboHacia(o, { x: Math.cos(a) * 90, y: Math.sin(a) * 90 }, rumbo);
+        assert.equal(rumbo, inicial, `${g}°`);
+      }
+    }
+    assert.equal(rumboHacia(o, o, 'arriba'), 'arriba');
   });
 
   it('las de abajo se ven más grandes que las del fondo', () => {

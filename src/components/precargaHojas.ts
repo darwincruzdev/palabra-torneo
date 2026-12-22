@@ -4,7 +4,7 @@ import { hojasDeViva, VARIANTE } from './hojasMascota';
 import { IMAGENES_ACCESORIOS } from './imagenesAccesorios';
 
 /**
- * Pedir de antemano las veinte hojas de un bicho, para que cambiar de pose no
+ * Pedir de antemano las veintiuna hojas de un bicho, para que cambiar de pose no
  * tenga que esperar a una descarga.
  *
  * En el móvil las hojas van dentro de la app y se leen del disco en un

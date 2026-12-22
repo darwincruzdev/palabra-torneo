@@ -161,6 +161,27 @@ def correr(L):
         posturas.polvo(L, (12, 60.5))
 
 
+def nuca(L):
+    """La cabeza por detrás, con la fila de pinchos en medio."""
+    Q = L.Qh
+    pinchos(L, Q, ((32, 8, 32, 2.6),), PINCHO, PINCHO_SH)
+    L.pieza(Q, sup(32, 23.8, 21, 16.6), PIEL, shade=PIEL_SH, hi=PIEL_HI)
+    pinchos(L, Q, ((32, 14, 32, 8.4), (32, 21.5, 32, 15.5), (32, 29.5, 32, 23)), PINCHO, PINCHO_SH)
+
+
+def correr_espalda(L):
+    """La cola barre de lado a lado."""
+    def lomo(L, m, sube):
+        pinchos(L, L.Q, ((32, 42 - sube, 32, 36.5 - sube),), PINCHO, PINCHO_SH)
+
+    def cola(L, x, y, v):
+        f = union(gota(x, y - 1, x + 4 * v, y + 5, 7.0, 5.2), gota(x + 4 * v, y + 5, x + 13 * v, y + 9, 5.2, 1.6))
+        L.pieza(L.Q, f, PIEL, shade=PIEL_SH, hi=PIEL_HI)
+        pinchos(L, L.Q, ((x + 0.5 * v, y - 0.5, x + 0.5 * v, y - 5), (x + 4 * v, y + 5, x + 4.6 * v, y + 1)), PINCHO, PINCHO_SH)
+    posturas.cuadrupedo_espalda(L, pelo=PIEL, sombra=PIEL_SH, brillo=PIEL_HI, lejos=PIEL_FAR, planta=CREMA_SH, cola=cola,
+                                encima=lomo, r=4.4)
+
+
 ROCA = C(112, 96, 98)
 ROCA_SH = C(78, 64, 70)
 ROCA_OUT = C(40, 30, 38)

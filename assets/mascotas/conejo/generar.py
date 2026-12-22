@@ -263,6 +263,23 @@ def correr_frente(L):
     posturas.cuadrupedo_frente(L, pelo=FUR, sombra=FUR_SH, brillo=FUR_HI, lejos=FUR_FAR, juntas=True, salto=8)
 
 
+def nuca(L):
+    """La cabeza por detrás: las orejas no enseñan el rosa."""
+    o = L.p.get('orejas', 0)
+    long_ear(L.cv, coords(L.Mh @ R(-o, (22.5, 13))), 22.5, 4.0, 5.4, 10.5, -9, inner_col=None)
+    long_ear(L.cv, coords(L.Mh @ R(o, (41.5, 13))), 41.5, 4.0, 5.4, 10.5, 9, inner_col=None)
+    part(L.cv, L.Qh, ell(32, 24, 19.5, 16.0), FUR, shade=FUR_SH)
+
+
+def correr_espalda(L):
+    """Lo último que se ve de un conejo: el pompón."""
+    def cola(L, x, y, v):
+        part(L.cv, L.Q, ell(x, y - 1, 5.4, 5.0), TAIL_COL, shade=FUR_HI, sh=(0.8, 1.2))
+    L.p['orejas'] = 6 + 16 * abs(math.sin(2 * math.pi * L.i / 6))
+    posturas.cuadrupedo_espalda(L, pelo=FUR, sombra=FUR_SH, brillo=FUR_HI, lejos=FUR_FAR, planta=EAR_IN, cola=cola,
+                                juntas=True, salto=8, r=4.4)
+
+
 def cadaver(L):
     """Patas arriba, con las orejas desmayadas."""
     def cola(L, x, y):
@@ -276,6 +293,7 @@ g.render = render
 g.render_side = render_side
 g.CARA = lambda L: cara(L.cv, L.Mh, L.p)
 g.PERFIL = lambda L: cara_de_lado(L.cv, L.Mh, L.p)
+g.NUCA = nuca
 g.OUTDIR = AQUI
 posturas.montar(g, globals())
 

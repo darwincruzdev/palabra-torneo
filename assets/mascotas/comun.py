@@ -14,7 +14,8 @@ Un módulo de especie define:
   lado_detras(L), lado_pierna(L, x, pie, lejos), lado_cuerpo(L),
   lado_brazo(L, hombro, mano, lejos), lado_cabeza(L)
   comida(cv, Q, cx, cy)        lo que come, sujeto entre las patitas
-  dormir(L), correr(L), correr_frente(L)   ver posturas.py
+  nuca(L)                      la cabeza vista por detrás
+  dormir(L), correr(L), correr_frente(L), correr_espalda(L)   ver posturas.py
   ESQ                          medidas: ojos, boca, cráneo… (ver `ESQ_BASE`)
 y al final llama a `montar`.
 """
@@ -413,7 +414,7 @@ def montar(g, ns, nombre, zonas, burbuja, glifos):
         return f
 
     g.render, g.render_side = encajada(render), encajada(render_side)
-    g.CARA, g.PERFIL = cara, perfil
+    g.CARA, g.PERFIL, g.NUCA = cara, perfil, ns['nuca']
     import posturas  # aquí, que posturas usa este módulo
     posturas.montar(g, ns)
     ns['ZONAS_COLOR'] = zonas
