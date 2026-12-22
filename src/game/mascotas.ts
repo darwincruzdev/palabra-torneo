@@ -94,6 +94,18 @@ export type Mascota = {
   /** Días seguidos comiendo menos de lo que necesita. */
   ayunos: number;
 
+  /**
+   * Días cerrados seguidos **sin probar bocado**. A los dos, se muere.
+   *
+   * Aparte de `ayunos`, que cuenta los días de comer poco: comer una galleta
+   * y quedarse corto la enferma, pero no es lo mismo que no darle nada. Esto
+   * cuenta el abandono, y por eso mata.
+   *
+   * Opcional: las mascotas de antes de esto no lo traen, y no traerlo es
+   * empezar de cero, que es lo justo.
+   */
+  ayunosTotales?: number;
+
   /** Última fecha (AAAA-MM-DD) en que se le hizo algo. */
   ultimoDia: string;
   /** Días seguidos cuidándola, contando `ultimoDia`. */
@@ -211,7 +223,7 @@ export const EMPACHO = 6;
  * doscientas raciones y no volver a depender de jugar. Quince cubren tres
  * días malos seguidos, que es para lo que tiene que servir una despensa.
  */
-export const TOPE_DESPENSA = 15;
+export const TOPE_DESPENSA = 150;
 
 /** Días seguidos comiendo de menos tras los que cae enferma. */
 export const DIAS_PARA_ENFERMAR = 2;
@@ -394,12 +406,18 @@ const HORA = 3600_000;
 /**
  * Horas que tarda cada barra en vaciarse del todo si no la tocas.
  *
- * Están puestas para que **una visita al día baste**. El hambre, que es la que
- * aprieta, tarda el doble de un día en vaciarse: quien juega la palabra y de
- * paso le echa de comer la deja en cien y veinticuatro horas después sigue por
- * la mitad, lejos del rojo. Saltarse un día se nota; saltarse tres, mucho.
+ * Una visita al día ya no basta: el hambre se vacía justo en veinticuatro
+ * horas, así que quien la deja llena por la mañana la encuentra a cero al día
+ * siguiente, y en rojo seis horas antes. Es el ritmo que hace que esto sea un
+ * bicho del que hay que estar pendiente y no un adorno que se riega el
+ * domingo. Saltarse un día duele; saltarse dos la mata.
+ *
+ * Estas tres cifras están **también en `firestore.rules`** (`reloj()`,
+ * `barrasNoEmpeoran()`, `hambreSinComer()`), porque el servidor tiene que
+ * poder comprobar que una visita no ha hecho trampas con el reloj. Si se
+ * tocan aquí, hay que tocarlas allí.
  */
-const VACIA_EN = { hambre: 48, limpieza: 72, felicidad: 48 };
+const VACIA_EN = { hambre: 24, limpieza: 36, felicidad: 30 };
 
 /** Por debajo de aquí la barra cuenta como "mal". */
 export const UMBRAL_MAL = 25;
@@ -408,14 +426,42 @@ export const UMBRAL_MAL = 25;
 export const UMBRAL_ENFERMA = 45;
 
 /**
- * Lo que gana o pierde de salud por hora, según esté bien o mal atendida.
+ * La salud, por horas.
  *
- * Se recupera más deprisa de lo que se estropea a propósito. Volver y
- * encontrarte un bicho enfermo tiene que tener arreglo en una tarde, no en una
- * semana: si recuperarse costara más que descuidarla, lo sensato sería dejarla.
+ * Ahora se estropea mucho más deprisa de lo que se arregla, al revés que
+ * antes. Cada barra en rojo cuesta lo suyo y **se suman**: con las tres en
+ * rojo son seis puntos por hora, y una mascota a cien se queda seca en
+ * dieciséis horas y pico. Recuperarla cuesta casi tres días seguidos de
+ * portarse bien.
+ *
+ * El peso extremo pesa aparte: cebar a la mascota de un rival hasta ponerla
+ * como una bola, o dejarla en los huesos a base de no darle, le hunde la
+ * salud aunque sus barras estén bien. Eso es lo que convierte la tienda y los
+ * regalos en un arma y no sólo en un detalle.
  */
-const SALUD_POR_HORA_BUENA = 2.5;
-const SALUD_POR_HORA_MALA = 2.2;
+const SALUD_POR_HORA_BUENA = 1.5;
+/** Por cada barra por debajo de `UMBRAL_MAL`. Hasta tres a la vez. */
+const SALUD_POR_BARRA_MALA = 2;
+/** Extra por estar enclenque o como un tonel. */
+const SALUD_POR_PESO_EXTREMO = 1.5;
+
+/**
+ * Lo más que puede caer la salud en una hora: las tres barras y el peso.
+ *
+ * Está aquí para que lo vean los tests y para que cuadre con el tope que
+ * comprueba `firestore.rules`, que no puede importar nada de aquí.
+ */
+export const SALUD_CAIDA_MAXIMA =
+  3 * SALUD_POR_BARRA_MALA + SALUD_POR_PESO_EXTREMO;
+
+/** Horas seguidas con la salud a cero que aguanta antes de morirse. */
+export const HORAS_AGONIA = 24;
+
+/** Por debajo de aquí se está muriendo, y se nota desde fuera. */
+export const UMBRAL_AGONIA = 30;
+
+/** Días cerrados seguidos sin probar bocado que la matan. */
+export const AYUNOS_MORTALES = 2;
 
 export const PESO_NORMAL = 100;
 const PESO_MIN = 55;
@@ -437,6 +483,23 @@ export type Estado = {
   salud: number;
   peso: number;
   enferma: boolean;
+  /**
+   * Se ha muerto.
+   *
+   * Sale de la cuenta, no de un campo guardado, y por eso la ve toda la liga
+   * en el parque aunque su dueño lleve una semana sin abrir la app. Ver
+   * `muertaPorSalud` y `ayunosTotalesAhora`.
+   */
+  muerta: boolean;
+  /** Viva pero de camino: `salud < UMBRAL_AGONIA`. Se ve desde fuera. */
+  agonia: boolean;
+  /**
+   * Horas que le quedan si está a cero de salud, o `null` si no lo está.
+   *
+   * Es lo que permite decir "le quedan nueve horas" en vez de un aviso vago,
+   * y lo que da a los demás de la liga una ventana para entrar a salvarla.
+   */
+  horasParaMorir: number | null;
 };
 
 /**
@@ -469,8 +532,15 @@ export const SIN_SUERTE: Suerte = { ensucia: 1, mala: false };
 /** La salud que enseña el día que le toca estar mala, como mucho. */
 export const SALUD_MALA = 35;
 
-/** Cómo la deja una manzana si estaba enferma. */
-export const SALUD_CURADA = 80;
+/**
+ * Lo que levanta una manzana.
+ *
+ * Antes la dejaba en ochenta de golpe, que con la salud bajando a dos puntos
+ * por hora era resucitarla de un bocado y hacía de la enfermedad un trámite.
+ * Ahora suma veinte: sigue siendo la medicina —quita la enfermedad del día—,
+ * pero sacar a una mascota del pozo son varios días de manzanas, no una.
+ */
+export const SALUD_POR_MANZANA = 20;
 
 export function estadoAhora(
   mascota: Mascota,
@@ -493,34 +563,48 @@ export function estadoAhora(
 function barrasAhora(mascota: Mascota, ahora: number, ensucia: number): Estado {
   const horas = Math.max(0, (ahora - mascota.medida) / HORA);
   const vaciaLimpieza = VACIA_EN.limpieza / Math.max(1, ensucia);
+  const cuenta = saludHasta(mascota, horas, vaciaLimpieza);
 
+  // Si se murió por el camino, el cadáver se queda como estaba en ese
+  // momento: sus barras no siguen bajando después de muerta, que sería contar
+  // el hambre de un cuerpo. Se recalcula todo en el instante exacto.
+  const corte = cuenta.muertaEn ?? horas;
+  const barras = barrasEn(mascota, corte, vaciaLimpieza);
+  const salud = cuenta.muertaEn === null ? cuenta.salud : 0;
+  const muerta = cuenta.muertaEn !== null;
+
+  return {
+    ...barras,
+    salud,
+    enferma: salud < UMBRAL_ENFERMA,
+    muerta,
+    agonia: !muerta && salud < UMBRAL_AGONIA,
+    horasParaMorir:
+      muerta || cuenta.ceroDesde === null
+        ? null
+        : Math.max(0, HORAS_AGONIA - (horas - cuenta.ceroDesde)),
+  };
+}
+
+/**
+ * Las cuatro barras lentas en un instante cualquiera, sin salud.
+ *
+ * Separado de `barrasAhora` porque ahora hace falta poder mirarlas en mitad
+ * del camino: la salud se calcula a tramos y cada tramo necesita saber cómo
+ * estaban las barras en él.
+ */
+function barrasEn(
+  mascota: Mascota,
+  horas: number,
+  vaciaLimpieza: number
+): Pick<Estado, 'hambre' | 'limpieza' | 'felicidad' | 'peso'> {
   const hambre = entre(mascota.hambre - (horas * 100) / VACIA_EN.hambre, 0, 100);
-  const limpieza = entre(
-    mascota.limpieza - (horas * 100) / vaciaLimpieza,
-    0,
-    100
-  );
+  const limpieza = entre(mascota.limpieza - (horas * 100) / vaciaLimpieza, 0, 100);
   const felicidad = entre(
     mascota.felicidad - (horas * 100) / VACIA_EN.felicidad,
     0,
     100
   );
-
-  // La salud no baja con el reloj: baja con el descuido. Desde que la primera
-  // de las dos barras que importan se pone en rojo, cuentan horas malas; antes
-  // de eso, buenas. Como las dos bajan en línea recta, el momento en que
-  // empieza lo malo es un número, no una simulación.
-  const buenas = Math.min(
-    horas,
-    horasHastaMal(mascota.hambre, VACIA_EN.hambre),
-    horasHastaMal(mascota.limpieza, vaciaLimpieza)
-  );
-  const malas = horas - buenas;
-  // En dos pasos, y no en una resta: las horas buenas van siempre delante de
-  // las malas, y la recuperación topa en cien. De un tirón, una semana bien
-  // cuidada le dejaría crédito de sobra para aguantar la siguiente sin comer.
-  const recuperada = entre(mascota.salud + buenas * SALUD_POR_HORA_BUENA, 0, 100);
-  const salud = entre(recuperada - malas * SALUD_POR_HORA_MALA, 0, 100);
 
   // El peso tira siempre hacia lo normal, y el hambre de verdad —el estómago
   // vacío del todo, no la barra a medias— tira hacia abajo. Cuidándola bien
@@ -539,14 +623,187 @@ function barrasAhora(mascota: Mascota, ahora: number, ensucia: number): Estado {
     PESO_MAX
   );
 
-  return {
-    hambre,
-    limpieza,
-    felicidad,
-    salud,
-    peso,
-    enferma: salud < UMBRAL_ENFERMA,
-  };
+  return { hambre, limpieza, felicidad, peso };
+}
+
+/**
+ * Lo que la salud gana o pierde por hora con las barras y el peso así.
+ *
+ * Las rojas **se suman**: tenerlas todas mal no es lo mismo que tener una, y
+ * antes lo era. El peso extremo va aparte porque no es descuido de su dueño
+ * sino, muchas veces, obra de otro.
+ */
+/**
+ * Si ahora mismo está perdiendo salud, o ganándola.
+ *
+ * Lo pregunta la pantalla para no dar un consejo falso: a una que está débil
+ * pero ya bien atendida no se le dice que la bañe, se le dice que aguante.
+ * Sale de la misma función que calcula la caída, no de repetir los umbrales.
+ */
+export function empeora(
+  barras: Pick<Estado, 'hambre' | 'limpieza' | 'felicidad' | 'peso'>
+): boolean {
+  return saludPorHora(barras) < 0;
+}
+
+function saludPorHora(
+  barras: Pick<Estado, 'hambre' | 'limpieza' | 'felicidad' | 'peso'>
+): number {
+  const rojas =
+    (barras.hambre < UMBRAL_MAL ? 1 : 0) +
+    (barras.limpieza < UMBRAL_MAL ? 1 : 0) +
+    (barras.felicidad < UMBRAL_MAL ? 1 : 0);
+  const extremo = barras.peso < PESO_ENCLENQUE || barras.peso > PESO_GORDITA;
+  if (rojas === 0 && !extremo) return SALUD_POR_HORA_BUENA;
+  return -(rojas * SALUD_POR_BARRA_MALA + (extremo ? SALUD_POR_PESO_EXTREMO : 0));
+}
+
+/**
+ * La salud desde `medida` hasta dentro de `horas`, y si murió por el camino.
+ *
+ * El ritmo de la salud sólo cambia cuando una barra cruza el rojo o cuando el
+ * peso entra o sale de lo extremo. Son cuatro o cinco momentos contados, y
+ * entre ellos el ritmo es constante: así que esto no simula hora a hora, parte
+ * el tiempo en esos tramos y hace una multiplicación en cada uno. Abrir la app
+ * después de un mes cuesta lo mismo que abrirla después de un minuto, que es
+ * la regla de toda esta parte del juego.
+ *
+ * El tope de cien y el suelo de cero se aplican **en cada tramo**, no al
+ * final: una semana bien cuidada no deja crédito guardado para aguantar la
+ * siguiente sin comer.
+ */
+function saludHasta(
+  mascota: Mascota,
+  horas: number,
+  vaciaLimpieza: number
+): { salud: number; ceroDesde: number | null; muertaEn: number | null } {
+  let salud = mascota.salud;
+  /* Desde cuándo lleva seguida a cero, para la cuenta atrás de la agonía. */
+  let ceroDesde: number | null = salud <= 0 ? 0 : null;
+
+  for (const [desde, hasta] of tramos(mascota, horas, vaciaLimpieza)) {
+    // A mitad de tramo: dentro de un tramo el ritmo no cambia, así que
+    // mirarlo por el medio evita el empate justo en el punto de corte.
+    const ritmo = saludPorHora(barrasEn(mascota, (desde + hasta) / 2, vaciaLimpieza));
+
+    if (salud <= 0 && ritmo <= 0) {
+      // Ya estaba seca y sigue sin arreglo: aquí es donde se muere.
+      const arranque = ceroDesde ?? desde;
+      if (hasta - arranque >= HORAS_AGONIA) {
+        return { salud: 0, ceroDesde: arranque, muertaEn: arranque + HORAS_AGONIA };
+      }
+      continue;
+    }
+
+    const bruta = salud + ritmo * (hasta - desde);
+    if (bruta <= 0 && ritmo < 0) {
+      // Llega a cero en mitad del tramo: el instante exacto sale de una
+      // regla de tres, y de ahí arranca la cuenta atrás.
+      const cruce = desde + salud / -ritmo;
+      if (ceroDesde === null) ceroDesde = cruce;
+      if (hasta - ceroDesde >= HORAS_AGONIA) {
+        return { salud: 0, ceroDesde, muertaEn: ceroDesde + HORAS_AGONIA };
+      }
+      salud = 0;
+      continue;
+    }
+
+    salud = entre(bruta, 0, 100);
+    if (salud > 0) ceroDesde = null;
+  }
+
+  return { salud, ceroDesde, muertaEn: null };
+}
+
+/**
+ * El tiempo partido en tramos de ritmo constante.
+ *
+ * Los cortes son los momentos en que algo cambia: cada barra al cruzar el
+ * rojo y el peso al entrar o salir de lo extremo.
+ */
+function tramos(
+  mascota: Mascota,
+  horas: number,
+  vaciaLimpieza: number
+): [number, number][] {
+  const cortes = [
+    horasHastaMal(mascota.hambre, VACIA_EN.hambre),
+    horasHastaMal(mascota.limpieza, vaciaLimpieza),
+    horasHastaMal(mascota.felicidad, VACIA_EN.felicidad),
+    ...cruzaDePeso(mascota, horas, vaciaLimpieza),
+  ].filter((t) => t > 0 && t < horas);
+
+  const hitos = [0, ...cortes, horas].sort((a, b) => a - b);
+  const salida: [number, number][] = [];
+  for (let i = 0; i < hitos.length - 1; i += 1) {
+    if (hitos[i + 1] > hitos[i]) salida.push([hitos[i], hitos[i + 1]]);
+  }
+  return salida;
+}
+
+/**
+ * Cuándo entra o sale el peso de lo extremo.
+ *
+ * El peso es una recta a trozos: cambia de pendiente cuando llega a su peso
+ * normal y cuando el estómago se le vacía del todo. Dentro de cada trozo,
+ * saber cuándo cruza los 72 o los 115 es despejar una recta.
+ */
+function cruzaDePeso(
+  mascota: Mascota,
+  horas: number,
+  vaciaLimpieza: number
+): number[] {
+  const quiebros = [
+    Math.abs(PESO_NORMAL - mascota.peso) / PESO_VUELVE,
+    (mascota.hambre * VACIA_EN.hambre) / 100,
+  ].filter((t) => t > 0 && t < horas);
+
+  const bordes = [0, ...quiebros, horas].sort((a, b) => a - b);
+  const salida: number[] = [];
+  for (let i = 0; i < bordes.length - 1; i += 1) {
+    const [a, b] = [bordes[i], bordes[i + 1]];
+    if (b <= a) continue;
+    const pa = barrasEn(mascota, a, vaciaLimpieza).peso;
+    const pb = barrasEn(mascota, b, vaciaLimpieza).peso;
+    if (pa === pb) continue;
+    for (const umbral of [PESO_ENCLENQUE, PESO_GORDITA]) {
+      const entre0y1 = (umbral - pa) / (pb - pa);
+      if (entre0y1 > 0 && entre0y1 < 1) salida.push(a + entre0y1 * (b - a));
+    }
+  }
+  return salida;
+}
+
+/**
+ * ¿Se ha muerto de hambre? Los días cerrados seguidos sin probar bocado.
+ *
+ * Es aparte de `ayunos`, que cuenta los días de comer **poco**: ahí se cuela
+ * quien come una galleta y se queda corto, y eso enferma pero no mata. Esto
+ * cuenta los días de **cero**, que es abandono.
+ *
+ * Se calcula sin tocar nada —incluyendo los días que aún no ha cerrado su
+ * dueño porque no ha abierto la app— para que en el parque se vea el cadáver
+ * aunque él siga sin enterarse.
+ */
+export function ayunosTotalesAhora(mascota: Mascota, hoy: string): number {
+  let cuenta = mascota.ayunosTotales ?? 0;
+  const ayer = sumarDias(hoy, -1);
+  let fecha = sumarDias(mascota.cerrado ?? ayer, 1);
+  for (let n = 0; n < 400 && fecha <= ayer; n += 1) {
+    cuenta = comioEl(mascota, fecha) <= 0 ? cuenta + 1 : 0;
+    if (cuenta >= AYUNOS_MORTALES) return cuenta;
+    fecha = sumarDias(fecha, 1);
+  }
+  return cuenta;
+}
+
+/**
+ * Si está muerta, por lo que sea. La única pregunta que hay que hacerse antes
+ * de dejar que alguien la toque.
+ */
+export function estaMuerta(mascota: Mascota, ahora: number, hoy: string): boolean {
+  if (ayunosTotalesAhora(mascota, hoy) >= AYUNOS_MORTALES) return true;
+  return barrasAhora(mascota, ahora, 1).muerta;
 }
 
 // ------------------------------------------------------------------ acciones
@@ -666,10 +923,23 @@ export function cerrarDias(mascota: Mascota, hoy: string): Mascota {
   if (mascota.cerrado >= ayer) return mascota;
 
   let { salud, peso, hambre, crecimiento, ayunos } = mascota;
+  let ayunosTotales = mascota.ayunosTotales ?? 0;
   let fecha = sumarDias(mascota.cerrado, 1);
+  /* Donde se queda el cierre: si se muere, el día en que se murió. */
+  let hasta = ayer;
 
   for (let n = 0; n < 400 && fecha <= ayer; n += 1) {
     const comido = comioEl(mascota, fecha);
+
+    // Dos días cerrados seguidos sin nada en el plato es abandono, y de eso
+    // se muere. Se corta aquí mismo: lo que venga después ya no le pasa a
+    // ella, le pasa a un cadáver.
+    ayunosTotales = comido <= 0 ? ayunosTotales + 1 : 0;
+    if (ayunosTotales >= AYUNOS_MORTALES) {
+      hasta = fecha;
+      ayunos += 1;
+      break;
+    }
 
     if (comido < NECESIDAD_DIARIA) {
       // Pasa hambre: adelgaza, y si se repite, enferma.
@@ -705,7 +975,8 @@ export function cerrarDias(mascota: Mascota, hoy: string): Mascota {
     hambre: entre(hambre, 0, 100),
     crecimiento: entre(crecimiento, CACHORRO, TOPE_CRECIMIENTO),
     ayunos,
-    cerrado: ayer,
+    ayunosTotales,
+    cerrado: hasta,
     comido: podar(mascota.comido, hoy),
     ...(mascota.regalado ? { regalado: podar(mascota.regalado, hoy) } : {}),
     ...(mascota.donado ? { donado: podar(mascota.donado, hoy) } : {}),
@@ -756,6 +1027,12 @@ export function hacer(
   // bocado de hoy se lo comería el cierre de ayer.
   const mascota = cerrarDias(bruta, hoy);
   const estado = estadoAhora(mascota, ahora, suerte);
+
+  // A una muerta no se le da de comer. Se devuelve la de entrada tal cual
+  // —no la del cierre— para que la pantalla vea que no ha cambiado nada y no
+  // escriba en Firestore: lo que toca es resucitarla o adoptar otra.
+  if (estado.muerta || ayunosTotalesAhora(mascota, hoy) >= AYUNOS_MORTALES) return bruta;
+
   const cura = laCura(estado, accion, detalle);
 
   // Una mascota llena escupe lo que le des: ni come, ni engorda, ni te cuesta
@@ -821,7 +1098,7 @@ function curada(
 ): Pick<Mascota, 'salud' | 'curadaEl'> {
   const salud = barrasAhora(mascota, ahora, suerte.ensucia).salud;
   if (!cura) return { salud, ...(mascota.curadaEl ? { curadaEl: mascota.curadaEl } : {}) };
-  return { salud: Math.max(salud, SALUD_CURADA), curadaEl: hoy };
+  return { salud: entre(salud + SALUD_POR_MANZANA, 0, 100), curadaEl: hoy };
 }
 
 /**
@@ -896,6 +1173,11 @@ export function hacerAjena(
   suerte: Suerte = SIN_SUERTE
 ): Mascota {
   const estado = estadoAhora(bruta, ahora, suerte);
+
+  // Un cadáver no se cuida ni de visita. Lo que sí se puede —y es la gracia
+  // de que la agonía se vea en el parque— es llegar a tiempo: mientras siga
+  // viva, aunque esté a cero, un vecino la saca del pozo.
+  if (estado.muerta || ayunosTotalesAhora(bruta, hoy) >= AYUNOS_MORTALES) return bruta;
   const cura = laCura(estado, accion, detalle);
   if (accion === 'alimentar' && estaLlena(estado) && !cura) return bruta;
 
@@ -958,10 +1240,116 @@ export function adoptar(
     crecimiento: CACHORRO,
     cerrado: sumarDias(hoy, -1),
     ayunos: 0,
+    ayunosTotales: 0,
     ultimoDia: hoy,
     racha: 1,
     etapa: 0,
   };
+}
+
+/* --------------------------------------------------------------- la muerte */
+
+/** Lo que cuesta traerla de vuelta, en puntos de la despensa. */
+export const COSTE_RESUCITAR = 15;
+
+/** Lo que cuesta empezar de cero con otra. Más barato: es renunciar a ella. */
+export const COSTE_READOPTAR = 10;
+
+/**
+ * Las barras con las que arranca una vida, sea la primera o la segunda.
+ *
+ * Están aquí y no repetidas en tres sitios porque resucitar y re-adoptar
+ * tienen que dejarla exactamente igual que `adoptar`, o acabarían
+ * divergiendo.
+ */
+const RECIEN: Pick<Mascota, 'hambre' | 'limpieza' | 'felicidad' | 'salud' | 'peso'> = {
+  hambre: 80,
+  limpieza: 100,
+  felicidad: 90,
+  salud: 100,
+  peso: PESO_NORMAL,
+};
+
+/**
+ * Lo que una vida nueva borra. Lo comparten resucitar y re-adoptar.
+ *
+ * Pierde **todo** menos la despensa: tamaño, racha, ayunos y los accesorios
+ * comprados. Es el precio de haberla dejado morir, y es lo que hace que el
+ * castigo duela de verdad sin tocar los puntos, que no se tocan nunca.
+ *
+ * `desde` no se mueve: es de dónde cuelga la cuenta de la despensa, y
+ * moverlo sería regalar o robar comida ganada.
+ */
+function vidaNueva(
+  muerta: Mascota,
+  ahora: number,
+  hoy: string,
+  coste: number
+): Mascota {
+  return {
+    ...muerta,
+    ...RECIEN,
+    medida: ahora,
+    crecimiento: CACHORRO,
+    etapa: 0,
+    racha: 1,
+    ayunos: 0,
+    ayunosTotales: 0,
+    cerrado: sumarDias(hoy, -1),
+    gastado: muerta.gastado + coste,
+    /* Apuntado como gasto de tienda: sale de la despensa sin ser comida. */
+    comprado: { ...(muerta.comprado ?? {}), [hoy]: compradoEl(muerta, hoy) + coste },
+    desbloqueados: [],
+    accesorios: {},
+    ultimoDia: hoy,
+  };
+}
+
+/**
+ * Traerla de vuelta: la misma de siempre, pero sin nada de lo que era.
+ *
+ * Conserva especie y nombre —es ella, no otra— y pierde el tamaño, la racha y
+ * el armario entero. Cuesta más que empezar con otra justamente porque la
+ * gente quiere a la suya: es el precio de no rendirse.
+ */
+export function resucitar(muerta: Mascota, ahora: number, hoy: string): Mascota {
+  return vidaNueva(muerta, ahora, hoy, COSTE_RESUCITAR);
+}
+
+/** Pasar página: otra especie, otros colores, otro nombre, y la cuenta a cero. */
+export function readoptar(
+  muerta: Mascota,
+  especie: Especie,
+  nombre: string,
+  ahora: number,
+  hoy: string,
+  colores?: ColoresMascota | null
+): Mascota {
+  const suyos = normalizarColores(colores);
+  const { colores: _viejos, ...base } = vidaNueva(muerta, ahora, hoy, COSTE_READOPTAR);
+  return {
+    ...base,
+    ...(suyos ? { colores: suyos } : {}),
+    coloresV: RONDA_COLORES,
+    especie,
+    nombre: nombre.trim().slice(0, LARGO_NOMBRE),
+    adoptada: ahora,
+  };
+}
+
+/**
+ * Por qué no se puede resucitar o re-adoptar ahora, o null si sí se puede.
+ *
+ * Devuelve el motivo y no un sí/no por lo mismo que la ulti: un botón apagado
+ * sin explicación es lo que hace que la gente pregunte por el grupo qué pasa.
+ */
+export function impedimentoParaRevivir(
+  coste: number,
+  despensa: number
+): string | null {
+  if (despensa >= coste) return null;
+  const faltan = coste - despensa;
+  return faltan === 1 ? 'Te falta 1 punto.' : `Te faltan ${faltan} puntos.`;
 }
 
 /**

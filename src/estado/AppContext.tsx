@@ -103,8 +103,14 @@ import {
 } from '../game/accesorios';
 import { puestoEn, suerteDe as suerteDelPuesto, type Puesto } from '../game/puesto';
 import {
+  COSTE_READOPTAR,
+  COSTE_RESUCITAR,
   adoptar,
   alDia,
+  estaMuerta,
+  impedimentoParaRevivir,
+  readoptar,
+  resucitar,
   LARGO_NOMBRE,
   cerrarDias,
   despensaDe,
@@ -242,6 +248,18 @@ type Estado = {
    */
   pintarMascota: (torneoId: string, colores: ColoresMascota) => Promise<string | null>;
   renombrarMascota: (torneoId: string, nombre: string) => Promise<void>;
+  /**
+   * Traerla de vuelta por `COSTE_RESUCITAR` puntos. La misma de siempre, sin
+   * nada de lo que había logrado. Devuelve por qué no se ha podido, o null.
+   */
+  resucitarMascota: (torneoId: string) => Promise<string | null>;
+  /** Pasar página con otra, por `COSTE_READOPTAR`. Empieza todo de cero. */
+  readoptarMascota: (
+    torneoId: string,
+    especie: Especie,
+    nombre: string,
+    colores?: ColoresMascota | null
+  ) => Promise<string | null>;
   /** Ponerle o quitarle un accesorio a la mía, sin tocar la otra ranura. */
   ponerAccesorio: (torneoId: string, ranura: Ranura, id: IdAccesorio | null) => Promise<void>;
   /**
@@ -1386,6 +1404,62 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, mascotas, hoy]
   );
+  /**
+   * Resucitarla o cambiarla por otra. Devuelve por qué no se ha podido.
+   *
+   * Las dos pasan por aquí porque son lo mismo con otro precio y otra
+   * mascota al final: comprobar los puntos, escribir, y deshacer si el
+   * servidor dice que no. Separarlas sería tener dos veces el mismo `catch`.
+   */
+  const volverAEmpezar = useCallback(
+    async (
+      torneoId: string,
+      coste: number,
+      nueva: (muerta: Mascota) => Mascota
+    ): Promise<string | null> => {
+      if (!uid) return 'Hay que entrar para esto.';
+      const crudo = mascotas[torneoId]?.[uid];
+      if (!crudo) return 'Primero adopta una mascota en esta liga.';
+
+      const falta = impedimentoParaRevivir(coste, comidaDe(torneoId));
+      if (falta) return falta;
+
+      const antes = crudo;
+      const bicho = nueva(alDia(crudo, hoy));
+      setMascotas((previo) => ({
+        ...previo,
+        [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: bicho },
+      }));
+      if (!datos.hayFirebase) return null;
+      try {
+        await datos.guardarMascota(torneoId, uid, bicho);
+        return null;
+      } catch (error) {
+        // Si no se ha guardado, no ha pasado: se deja el cadáver donde estaba.
+        avisarDelFallo('la mascota nueva')(error);
+        setMascotas((previo) => ({
+          ...previo,
+          [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: antes },
+        }));
+        return 'No se ha podido. Prueba otra vez.';
+      }
+    },
+    [uid, mascotas, comidaDe, hoy]
+  );
+  const resucitarMascota = useCallback(
+    (torneoId: string) =>
+      volverAEmpezar(torneoId, COSTE_RESUCITAR, (muerta) =>
+        resucitar(muerta, Date.now(), hoy)
+      ),
+    [volverAEmpezar, hoy]
+  );
+  const readoptarMascota = useCallback(
+    (torneoId: string, especie: Especie, nombre: string, colores?: ColoresMascota | null) =>
+      volverAEmpezar(torneoId, COSTE_READOPTAR, (muerta) =>
+        readoptar(muerta, especie, nombre, Date.now(), hoy, colores)
+      ),
+    [volverAEmpezar, hoy]
+  );
   const comprarAccesorioDe = useCallback(
     async (torneoId: string, id: IdAccesorio): Promise<string | null> => {
       if (!uid) return 'Hay que entrar para comprar.';
@@ -1434,6 +1508,9 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       const crudo = mascotas[torneoId]?.[uid];
       if (!crudo) return 'Aún no has adoptado ninguna.';
       const bicho = alDia(crudo, hoy);
+      if (estaMuerta(bicho, Date.now(), hoy)) {
+        return 'Ha muerto. Resucítala o empieza con otra.';
+      }
       const motivo = impedimento(accion, comidaDe(torneoId), detalle);
       if (motivo) return motivo;
       const despues = hacer(bicho, accion, Date.now(), hoy, detalle, suerteDe(torneoId, uid));
@@ -1457,6 +1534,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       if (!uid) return 'No has entrado.';
       if (duenyo === uid) return cuidar(torneoId, accion, detalle);
       const crudo = mascotas[torneoId]?.[duenyo];
+      if (crudo && estaMuerta(crudo, Date.now(), hoy)) return 'Ha muerto.';
       if (!crudo) return 'Esa mascota ya no está.';
       const coste = costeDe(accion, detalle);
       const mia = mascotas[torneoId]?.[uid];
@@ -1606,6 +1684,8 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     pintarMascota,
     renombrarMascota,
     ponerAccesorio,
+    resucitarMascota,
+    readoptarMascota,
     comprarAccesorio: comprarAccesorioDe,
     escucharVisitas,
     cuidar,

@@ -20,13 +20,26 @@ import {
   hacerAjena,
   comioEl,
   EMPACHO,
+  empeora,
   estadoAhora,
   ganadoPorDia,
   NECESIDAD_DIARIA,
   hacer,
   impedimento,
   type Mascota,
+  AYUNOS_MORTALES,
+  COSTE_READOPTAR,
+  COSTE_RESUCITAR,
+  HORAS_AGONIA,
+  LARGO_NOMBRE,
   PESO_NORMAL,
+  SALUD_CAIDA_MAXIMA,
+  ayunosTotalesAhora,
+  compradoEl,
+  estaMuerta,
+  impedimentoParaRevivir,
+  readoptar,
+  resucitar,
   PESO_ENCLENQUE,
   PESO_FLACA,
   PESO_GORDITA,
@@ -74,10 +87,10 @@ function dia(fecha: string, puntos: number, uid = 'darwin'): DiaTorneo {
 describe('las barras bajan solas con el tiempo', () => {
   it('cada barra se vacía a su ritmo, no todas a la vez', () => {
     const e = estadoAhora(nueva(), T0 + 15 * HORA);
-    // El hambre se vacía en 48 h: de 80, a las quince horas va por 49.
-    assert.equal(Math.round(e.hambre), 49);
-    assert.equal(Math.round(e.limpieza), 79);
-    assert.equal(Math.round(e.felicidad), 59);
+    // El hambre se vacía en 24 h: de 80, a las quince horas ya está en rojo.
+    assert.equal(Math.round(e.hambre), 18);
+    assert.equal(Math.round(e.limpieza), 58);
+    assert.equal(Math.round(e.felicidad), 40);
   });
 
   it('ninguna baja de cero por mucho que se tarde en volver', () => {
@@ -102,65 +115,104 @@ describe('las barras bajan solas con el tiempo', () => {
 
 describe('la salud y la enfermedad', () => {
   it('bien atendida, la salud no se mueve de arriba', () => {
-    const e = estadoAhora(nueva(), T0 + 15 * HORA);
+    // A las diez horas todavía no hay ninguna barra en rojo.
+    const e = estadoAhora(nueva(), T0 + 10 * HORA);
     assert.equal(e.salud, 100);
     assert.equal(e.enferma, false);
+    assert.equal(e.agonia, false);
+    assert.equal(e.muerta, false);
   });
 
-  it('dos días de olvido se aguantan; el tercero ya es enfermedad', () => {
-    assert.equal(estadoAhora(nueva(), T0 + 48 * HORA).enferma, false);
-    const e = estadoAhora(nueva(), T0 + 60 * HORA);
+  it('un día de olvido se aguanta; a las treinta horas ya está enferma', () => {
+    const unDia = estadoAhora(nueva(), T0 + 24 * HORA);
+    assert.equal(unDia.enferma, false);
+    assert.ok(unDia.salud < 75, `a las 24 h ya ha perdido salud: ${unDia.salud}`);
+
+    const e = estadoAhora(nueva(), T0 + 30 * HORA);
     assert.ok(e.salud < 45, `salud ${e.salud}`);
     assert.equal(e.enferma, true);
     assert.equal(animo(e), 'sick');
   });
 
+  it('las barras en rojo se suman: tres duelen el triple que una', () => {
+    // Sólo el hambre en rojo, las otras dos de sobra.
+    const una = con({ hambre: 25, limpieza: 100, felicidad: 100, salud: 100 });
+    // Las tres en rojo desde el primer minuto.
+    const tres = con({ hambre: 25, limpieza: 25, felicidad: 25, salud: 100 });
+    const horas = 5;
+    assert.equal(estadoAhora(una, T0 + horas * HORA).salud, 100 - horas * 2);
+    assert.equal(estadoAhora(tres, T0 + horas * HORA).salud, 100 - horas * 6);
+  });
+
+  it('el peso extremo le hunde la salud aunque esté bien cuidada', () => {
+    const sana = con({ hambre: 100, limpieza: 100, felicidad: 100, salud: 50, peso: PESO_NORMAL });
+    const cebada = con({ hambre: 100, limpieza: 100, felicidad: 100, salud: 50, peso: 130 });
+    const enLosHuesos = con({ hambre: 100, limpieza: 100, felicidad: 100, salud: 50, peso: 60 });
+    const horas = 4;
+    // La sana se recupera; las otras dos pierden punto y medio por hora.
+    assert.equal(estadoAhora(sana, T0 + horas * HORA).salud, 50 + horas * 1.5);
+    assert.equal(estadoAhora(cebada, T0 + horas * HORA).salud, 50 - horas * 1.5);
+    assert.ok(estadoAhora(enLosHuesos, T0 + horas * HORA).salud < 50);
+  });
+
+  it('lo más que puede caer en una hora son siete y medio', () => {
+    const fatal = con({ hambre: 20, limpieza: 20, felicidad: 20, salud: 100, peso: 130 });
+    assert.equal(estadoAhora(fatal, T0 + HORA).salud, 100 - SALUD_CAIDA_MAXIMA);
+    assert.equal(SALUD_CAIDA_MAXIMA, 7.5);
+  });
+
   it('la salud baja por el descuido, no por el reloj', () => {
     // Las mismas horas, pero empezando con las barras llenas: la cuenta de
     // horas malas arranca más tarde y la salud aguanta.
-    const cuidada = con({ hambre: 100, limpieza: 100 });
-    const e = estadoAhora(cuidada, T0 + 40 * HORA);
-    const descuidada = estadoAhora(con({ hambre: 20, limpieza: 20 }), T0 + 40 * HORA);
+    const cuidada = con({ hambre: 100, limpieza: 100, felicidad: 100 });
+    const e = estadoAhora(cuidada, T0 + 20 * HORA);
+    const descuidada = estadoAhora(con({ hambre: 20, limpieza: 20, felicidad: 20 }), T0 + 20 * HORA);
     assert.ok(e.salud > descuidada.salud);
     assert.equal(descuidada.enferma, true);
   });
 
-  it('se cura cuidándola: darle de comer le devuelve la salud con el tiempo', () => {
-    const enferma = estadoAhora(nueva(), T0 + 60 * HORA);
-    assert.equal(enferma.enferma, true);
+  it('se cura cuidándola, pero hay que atenderla entera', () => {
+    // Hambrienta y sucia, la felicidad bien: dos barras en rojo, -4 por hora.
+    const mal = con({ hambre: 10, limpieza: 10, felicidad: 100, salud: 40 });
+    assert.equal(estadoAhora(mal, T0).enferma, true);
+    assert.equal(estadoAhora(mal, T0 + 2 * HORA).salud, 40 - 2 * 4);
 
-    let m = hacer(nueva(), 'alimentar', T0 + 60 * HORA, HOY);
-    m = hacer(m, 'banar', T0 + 60 * HORA, HOY);
-    // Un día entero ya atendida y vuelve a estar sana.
-    const luego = estadoAhora(m, T0 + 84 * HORA);
-    assert.ok(luego.salud > enferma.salud, `${luego.salud} > ${enferma.salud}`);
-    assert.equal(luego.enferma, false);
+    // Sólo darle de comer no basta: sigue sucia y sigue cayendo, aunque más
+    // despacio. Es justo lo que cambia el rebalance.
+    const aMedias = hacer(mal, 'alimentar', T0, HOY);
+    assert.ok(estadoAhora(aMedias, T0 + 2 * HORA).salud < aMedias.salud);
+
+    // Atendida entera, remonta.
+    const entera = hacer(aMedias, 'banar', T0, HOY);
+    const luego = estadoAhora(entera, T0 + 4 * HORA);
+    assert.ok(luego.salud > entera.salud, `${luego.salud} > ${entera.salud}`);
   });
 
-  it('nunca se muere: la salud toca cero y ahí se queda', () => {
+  it('abandonada del todo, se muere', () => {
     const e = estadoAhora(nueva(), T0 + 365 * 24 * HORA);
     assert.equal(e.salud, 0);
-    // Y se la puede seguir cuidando, que es lo que significa que no muere.
-    const rescatada = hacer(nueva(), 'alimentar', T0 + 365 * 24 * HORA, HOY);
-    assert.ok(estadoAhora(rescatada, T0 + 365 * 24 * HORA).hambre > 40);
+    assert.equal(e.muerta, true);
+    // Y ya no se la puede cuidar: lo que toca es resucitarla.
+    const abandonada = nueva();
+    assert.equal(hacer(abandonada, 'alimentar', T0 + 365 * 24 * HORA, HOY), abandonada);
   });
 });
 
 describe('el peso', () => {
-  it('engorda comiendo de más día tras día, no de una sentada', () => {
+  it('de una sentada no engorda: se llena y escupe el resto', () => {
     let m = nueva();
-    // Cinco seguidas: se llena a la primera y escupe el resto.
     for (let i = 0; i < 5; i += 1) m = hacer(m, 'alimentar', T0, HOY);
     assert.ok(m.peso < PESO_NORMAL + 6, `de una sentada ya pesa ${m.peso}`);
+  });
 
-    // Pero volver por la tarde a darle otra, eso sí se acumula. Y tiene que
-    // ser más tarde: a las dos horas sigue llena y la escupiría.
-    for (let dia = 0; dia < 25; dia += 1) {
-      const cuando = T0 + dia * 24 * HORA;
-      m = hacer(m, 'alimentar', cuando, HOY);
-      m = hacer(m, 'alimentar', cuando + 8 * HORA, HOY);
-    }
-    assert.ok(m.peso > PESO_NORMAL + 15, `peso ${m.peso}`);
+  it('cebarla día tras día sí engorda, y eso le hunde la salud', () => {
+    // Por el cierre del día, que es por donde se engorda de verdad.
+    const cebada = tras(12, EMPACHO);
+    assert.ok(cebada.peso > PESO_GORDITA, `peso ${cebada.peso}`);
+
+    // Y estando como un tonel, la salud cae aunque esté bien cuidada.
+    const aDieta = { ...cebada, hambre: 100, limpieza: 100, felicidad: 100, salud: 80 };
+    assert.ok(estadoAhora(aDieta, T0 + 4 * HORA).salud < 80);
   });
 
   it('darle de comer con hambre de verdad casi no engorda', () => {
@@ -170,8 +222,8 @@ describe('el peso', () => {
   });
 
   it('sin comer adelgaza, y sólo con el estómago ya vacío', () => {
-    // A las 24 h aún le queda algo dentro: no ha empezado a adelgazar.
-    assert.ok(estadoAhora(nueva(), T0 + 24 * HORA).peso >= PESO_NORMAL - 0.01);
+    // A las 15 h aún le queda algo dentro: no ha empezado a adelgazar.
+    assert.ok(estadoAhora(nueva(), T0 + 15 * HORA).peso >= PESO_NORMAL - 0.01);
     const flaca = estadoAhora(nueva(), T0 + 60 * HORA);
     assert.ok(flaca.peso < PESO_NORMAL - 10, `peso ${flaca.peso}`);
   });
@@ -244,23 +296,22 @@ describe('la comida', () => {
     // Adoptada el 13: lo de antes era de cuando no había a quién dárselo.
     const nueva = con({ desde: '2026-08-13', comido: {} });
     assert.equal(despensaDe(ganado, nueva, HOY), 4);
-    // Y una de toda la vida sí se lo lleva todo, con el tope por medio.
+    // Y una de toda la vida sí se lo lleva todo.
     const vieja = con({ desde: '2026-08-01', comido: {} });
-    assert.equal(despensaDe(ganado, vieja, HOY), 15);
+    assert.equal(despensaDe(ganado, vieja, HOY), 18);
   });
 
-  it('lo que sobra se guarda, pero no más de quince', () => {
+  it('lo que sobra se guarda hasta el tope de la despensa', () => {
     const ganado: Record<string, number> = {};
-    for (let d = 1; d <= 14; d += 1) ganado[`2026-08-${String(d).padStart(2, '0')}`] = 7;
-    const m = con({ desde: '2026-08-01', comido: {} });
-    // Noventa y ocho ganadas sin gastar una: lo que cruza la medianoche se
-    // recorta a quince, así que no se puede ahorrar un mes y vivir de la renta.
+    for (let d = 1; d <= 25; d += 1) ganado[`2026-07-${String(d).padStart(2, '0')}`] = 7;
+    const m = con({ desde: '2026-07-01', comido: {} });
+    // 175 ganadas sin gastar una: lo que cruza la medianoche se recorta al tope.
     assert.equal(despensaDe(ganado, m, HOY), TOPE_DESPENSA);
   });
 
   it('dentro del día sí se puede pasar del tope', () => {
-    // Quince guardados de ayer más los siete de hoy: veintidós para hoy.
-    const ganado = { '2026-08-01': 40, [HOY]: 7 };
+    // El tope guardado de ayer más los siete de hoy.
+    const ganado = { '2026-08-01': 200, [HOY]: 7 };
     const m = con({ desde: '2026-08-01', comido: {} });
     assert.equal(despensaDe(ganado, m, HOY), TOPE_DESPENSA + 7);
   });
@@ -527,8 +578,15 @@ describe('lo que necesita cada día', () => {
   });
 
   it('comiendo de menos adelgaza, y al segundo día seguido enferma', () => {
+    // Con un bocado: come poco, que no es lo mismo que no comer (eso mata).
     const unDia = cerrarDias(
-      con({ desde: '2026-08-13', cerrado: '2026-08-13', comido: {}, salud: 100, peso: PESO_NORMAL }),
+      con({
+        desde: '2026-08-13',
+        cerrado: '2026-08-13',
+        comido: { '2026-08-14': 1 },
+        salud: 100,
+        peso: PESO_NORMAL,
+      }),
       HOY
     );
     assert.equal(unDia.ayunos, 1);
@@ -536,7 +594,12 @@ describe('lo que necesita cada día', () => {
     assert.ok(unDia.peso < PESO_NORMAL, 'pero sí adelgaza');
 
     const dosDias = cerrarDias(
-      con({ desde: '2026-08-12', cerrado: '2026-08-12', comido: {}, salud: 100 }),
+      con({
+        desde: '2026-08-12',
+        cerrado: '2026-08-12',
+        comido: { '2026-08-13': 1, '2026-08-14': 1 },
+        salud: 100,
+      }),
       HOY
     );
     assert.equal(dosDias.ayunos, 2);
@@ -548,7 +611,7 @@ describe('lo que necesita cada día', () => {
       con({
         desde: '2026-08-11',
         cerrado: '2026-08-11',
-        comido: { '2026-08-14': NECESIDAD_DIARIA },
+        comido: { '2026-08-12': 1, '2026-08-13': 1, '2026-08-14': NECESIDAD_DIARIA },
         salud: 100,
       }),
       HOY
@@ -606,8 +669,16 @@ describe('cómo crece', () => {
   });
 
   it('sin probar bocado varios días seguidos, encoge', () => {
+    // Viene de tres días comiendo poco y hoy no prueba bocado. Un solo día
+    // en blanco: dos seguidos la matarían antes de llegar a encoger.
     const encogida = cerrarDias(
-      con({ desde: '2026-08-01', cerrado: '2026-08-01', comido: {}, crecimiento: 1.2 }),
+      con({
+        desde: '2026-08-11',
+        cerrado: '2026-08-13',
+        comido: {},
+        ayunos: 3,
+        crecimiento: 1.2,
+      }),
       HOY
     );
     assert.ok(encogida.crecimiento < 1.2, `se quedó en ${encogida.crecimiento}`);
@@ -615,7 +686,13 @@ describe('cómo crece', () => {
 
   it('nunca encoge por debajo de cachorro', () => {
     const m = cerrarDias(
-      con({ desde: '2026-01-01', cerrado: '2026-01-01', comido: {}, crecimiento: CACHORRO }),
+      con({
+        desde: '2026-08-11',
+        cerrado: '2026-08-13',
+        comido: {},
+        ayunos: 3,
+        crecimiento: CACHORRO,
+      }),
       HOY
     );
     assert.equal(m.crecimiento, CACHORRO);
@@ -758,5 +835,251 @@ describe('cuidar la mascota de otro', () => {
     assert.equal(tras.gastado, mia.gastado + 2);
     // Y a la suya no le cuenta como comido.
     assert.equal(comioEl(tras, HOY), comioEl(mia, HOY));
+  });
+});
+
+describe('la agonía', () => {
+  /** A cero de salud y sin nada que la levante. */
+  const seca = () => con({ salud: 0, hambre: 0, limpieza: 0, felicidad: 0 });
+
+  it('débil y cayendo no es lo mismo que débil y remontando', () => {
+    /* Es lo que separa los dos avisos de la pantalla: a una que ya está
+       atendida no se le puede decir que la bañe. */
+    assert.equal(empeora(estadoAhora(con({ salud: 20, hambre: 10 }), T0)), true);
+    assert.equal(
+      empeora(estadoAhora(con({ salud: 20, hambre: 90, limpieza: 90, felicidad: 90 }), T0)),
+      false
+    );
+  });
+
+  it('y estar en los huesos la hunde aunque las tres barras estén llenas', () => {
+    const esqueleto = estadoAhora(
+      con({ salud: 20, hambre: 90, limpieza: 90, felicidad: 90, peso: 60 }),
+      T0
+    );
+    assert.equal(empeora(esqueleto), true);
+  });
+
+  it('por debajo de treinta de salud se le nota desde fuera', () => {
+    assert.equal(estadoAhora(con({ salud: 31 }), T0).agonia, false);
+    const muriendo = estadoAhora(con({ salud: 29, hambre: 10 }), T0);
+    assert.equal(muriendo.agonia, true);
+    assert.equal(muriendo.muerta, false);
+  });
+
+  it('a cero de salud empieza la cuenta atrás de veinticuatro horas', () => {
+    assert.equal(estadoAhora(seca(), T0).horasParaMorir, HORAS_AGONIA);
+    assert.equal(estadoAhora(seca(), T0 + 10 * HORA).horasParaMorir, HORAS_AGONIA - 10);
+    assert.equal(estadoAhora(seca(), T0 + 23 * HORA).horasParaMorir, 1);
+  });
+
+  it('veintitrés horas a cero y sigue viva; veinticuatro y se muere', () => {
+    const casi = estadoAhora(seca(), T0 + 23 * HORA);
+    assert.equal(casi.muerta, false);
+    assert.equal(casi.agonia, true);
+
+    const muerta = estadoAhora(seca(), T0 + 24 * HORA);
+    assert.equal(muerta.muerta, true);
+    assert.equal(muerta.agonia, false, 'muerta ya no agoniza');
+    assert.equal(muerta.horasParaMorir, null);
+  });
+
+  it('la cuenta arranca cuando llega a cero, no cuando la dejaste', () => {
+    // Con las tres en rojo pierde seis por hora: de 12 a cero, dos horas.
+    const m = con({ salud: 12, hambre: 10, limpieza: 10, felicidad: 10 });
+    assert.equal(estadoAhora(m, T0 + 2 * HORA).salud, 0);
+    assert.equal(estadoAhora(m, T0 + 25 * HORA).muerta, false, 'aún le queda una hora');
+    assert.equal(estadoAhora(m, T0 + 26 * HORA).muerta, true);
+  });
+
+  it('el cadáver se queda como estaba al morirse, no sigue envejeciendo', () => {
+    const alMorir = estadoAhora(seca(), T0 + 24 * HORA);
+    const mucho = estadoAhora(seca(), T0 + 300 * HORA);
+    assert.equal(mucho.muerta, true);
+    assert.equal(mucho.peso, alMorir.peso, 'un cadáver no adelgaza');
+  });
+
+  it('una vez muerta no se la puede cuidar', () => {
+    const muerta = seca();
+    const tarde = T0 + 48 * HORA;
+    for (const accion of ['alimentar', 'banar', 'jugar', 'acariciar'] as const) {
+      assert.equal(hacer(muerta, accion, tarde, HOY), muerta, accion);
+      assert.equal(hacerAjena(muerta, accion, tarde, HOY, 'lucia'), muerta, `visita ${accion}`);
+    }
+  });
+
+  it('rescatarla justo antes la salva', () => {
+    const muriendo = seca();
+    const aTiempo = hacer(muriendo, 'alimentar', T0 + 23 * HORA, HOY);
+    assert.notEqual(aTiempo, muriendo);
+    assert.equal(estadoAhora(aTiempo, T0 + 23 * HORA).muerta, false);
+  });
+
+  it('y una visita de otro también, que para eso se ve en el parque', () => {
+    const muriendo = seca();
+    const salvada = hacerAjena(muriendo, 'alimentar', T0 + 20 * HORA, HOY, 'lucia');
+    assert.notEqual(salvada, muriendo);
+    assert.equal(estadoAhora(salvada, T0 + 20 * HORA).muerta, false);
+  });
+});
+
+describe('morirse de hambre', () => {
+  /** Mascota con los días apuntados que se le digan, desde `cerrado`. */
+  function conDias(comido: Record<string, number>, cerrado: string): Mascota {
+    return con({ desde: '2026-08-01', cerrado, comido, salud: 100 });
+  }
+
+  it('dos días cerrados sin probar bocado la matan', () => {
+    const m = cerrarDias(conDias({}, '2026-08-12'), HOY);
+    assert.equal(m.ayunosTotales, AYUNOS_MORTALES);
+    assert.equal(estaMuerta(m, T0, HOY), true);
+  });
+
+  it('un solo día en blanco, no', () => {
+    const m = cerrarDias(conDias({ '2026-08-13': 2 }, '2026-08-12'), HOY);
+    assert.equal(m.ayunosTotales, 1);
+    assert.equal(estaMuerta(m, T0, HOY), false);
+  });
+
+  it('un bocado, aunque sea poco, rompe el ayuno', () => {
+    // Tres días: uno en blanco, uno con una galleta, otro en blanco.
+    const m = cerrarDias(
+      conDias({ '2026-08-13': 1 }, '2026-08-11'),
+      HOY
+    );
+    assert.equal(m.ayunosTotales, 1, 'el del medio puso la cuenta a cero');
+    assert.equal(estaMuerta(m, T0, HOY), false);
+    // Pero sí tiene ayunos: comer poco enferma aunque no mate.
+    assert.ok(m.ayunos >= 2);
+  });
+
+  it('se la ve muerta aunque su dueño no haya abierto la app', () => {
+    // Sin cerrar nada: los días pendientes se cuentan igual.
+    const sinAbrir = conDias({}, '2026-08-12');
+    assert.equal(sinAbrir.cerrado, '2026-08-12', 'lleva días sin cerrar');
+    assert.equal(sinAbrir.ayunosTotales, 0, 'y sin nada apuntado todavía');
+    assert.equal(ayunosTotalesAhora(sinAbrir, HOY), AYUNOS_MORTALES);
+    assert.equal(estaMuerta(sinAbrir, T0, HOY), true);
+  });
+
+  it('el cierre se para el día que se muere', () => {
+    const m = cerrarDias(conDias({}, '2026-08-01'), HOY);
+    assert.equal(m.cerrado, '2026-08-03', 'no sigue cerrando días de un cadáver');
+  });
+
+  it('y muerta de hambre tampoco se la puede cuidar', () => {
+    const m = cerrarDias(conDias({}, '2026-08-12'), HOY);
+    assert.equal(hacer(m, 'alimentar', T0, HOY), m);
+  });
+
+  it('lo que comió de más ayer no la salva de no comer hoy', () => {
+    const m = cerrarDias(conDias({ '2026-08-11': 10 }, '2026-08-10'), HOY);
+    assert.equal(estaMuerta(m, T0, HOY), true);
+  });
+});
+
+describe('resucitar y volver a empezar', () => {
+  const AYER = '2026-08-14';
+  /** Una muerta de hambre, con todo lo que había llegado a tener. */
+  const COLORES_VIEJOS = { principal: '#112233', secundario: '#445566', ojos: '#778899' };
+  const COLORES_NUEVOS = { principal: '#AABBCC', secundario: '#DDEEFF', ojos: '#123456' };
+
+  function difunta(): Mascota {
+    return con({
+      desde: '2026-06-01',
+      cerrado: '2026-08-12',
+      comido: {},
+      comprado: { '2026-08-10': 4 },
+      gastado: 30,
+      crecimiento: TOPE_CRECIMIENTO,
+      etapa: 3,
+      racha: 40,
+      peso: 130,
+      colores: COLORES_VIEJOS,
+      coloresV: 2,
+      desbloqueados: ['gafas_sol', 'corona', 'panuelo_rojo', 'alas_angel'] as Mascota['desbloqueados'],
+      accesorios: {
+        ojos: 'gafas_sol',
+        cabeza: 'corona',
+        cuello: 'panuelo_rojo',
+        espalda: 'alas_angel',
+      } as Mascota['accesorios'],
+    });
+  }
+
+  it('la muerta de la que partimos está muerta de verdad', () => {
+    assert.equal(estaMuerta(cerrarDias(difunta(), HOY), T0, HOY), true);
+  });
+
+  it('resucitar conserva quién era y borra lo que había logrado', () => {
+    const antes = difunta();
+    const viva = resucitar(antes, T0, HOY);
+    assert.equal(viva.especie, antes.especie);
+    assert.equal(viva.nombre, antes.nombre);
+    assert.equal(viva.adoptada, antes.adoptada, 'sigue siendo la misma');
+    assert.deepEqual(viva.colores, COLORES_VIEJOS, 'conserva sus colores');
+    assert.equal(viva.coloresV, 2);
+
+    assert.equal(viva.crecimiento, CACHORRO);
+    assert.equal(viva.etapa, 0);
+    assert.equal(viva.racha, 1);
+    assert.equal(viva.ayunos, 0);
+    assert.equal(viva.ayunosTotales, 0);
+    assert.equal(viva.peso, PESO_NORMAL);
+    assert.equal(viva.salud, 100);
+    assert.equal(viva.medida, T0);
+    assert.equal(viva.cerrado, AYER);
+    assert.deepEqual(viva.desbloqueados, [], 'pierde el armario entero');
+    assert.deepEqual(viva.accesorios, {});
+    assert.equal(estaMuerta(viva, T0, HOY), false);
+  });
+
+  it('y cuesta quince puntos, apuntados como gasto de tienda', () => {
+    const antes = difunta();
+    const viva = resucitar(antes, T0, HOY);
+    assert.equal(viva.gastado, antes.gastado + COSTE_RESUCITAR);
+    assert.equal(compradoEl(viva, HOY), COSTE_RESUCITAR);
+    assert.equal(comioEl(viva, HOY), 0, 'no es comida: no cuenta para el cierre');
+  });
+
+  it('re-adoptar cambia de bicho, colores y cuesta diez', () => {
+    const antes = difunta();
+    const otra = readoptar(antes, 'rana', 'Croac', T0, HOY, COLORES_NUEVOS);
+    assert.equal(otra.especie, 'rana');
+    assert.equal(otra.nombre, 'Croac');
+    assert.equal(otra.adoptada, T0, 'es otra, y empieza hoy');
+    assert.deepEqual(otra.colores, COLORES_NUEVOS);
+    assert.equal(otra.coloresV, 2);
+    assert.equal(otra.crecimiento, CACHORRO);
+    assert.equal(otra.etapa, 0);
+    assert.deepEqual(otra.desbloqueados, []);
+    assert.deepEqual(otra.accesorios, {});
+    assert.equal(otra.gastado, antes.gastado + COSTE_READOPTAR);
+    assert.equal(compradoEl(otra, HOY), COSTE_READOPTAR);
+  });
+
+  it('las dos dejan `desde` quieto, que de ahí cuelga la despensa', () => {
+    const antes = difunta();
+    assert.equal(resucitar(antes, T0, HOY).desde, antes.desde);
+    assert.equal(readoptar(antes, 'rana', 'Croac', T0, HOY).desde, antes.desde);
+  });
+
+  it('el nombre nuevo se recorta como en cualquier adopción', () => {
+    const otra = readoptar(difunta(), 'gatito', '  Un nombre larguísimo  ', T0, HOY);
+    assert.equal(otra.nombre.length <= LARGO_NOMBRE, true);
+    assert.equal(otra.nombre, 'Un nombre la');
+  });
+
+  it('sin puntos no se puede, y se dice cuántos faltan', () => {
+    assert.equal(impedimentoParaRevivir(COSTE_RESUCITAR, 15), null);
+    assert.equal(impedimentoParaRevivir(COSTE_RESUCITAR, 20), null);
+    assert.equal(impedimentoParaRevivir(COSTE_RESUCITAR, 14), 'Te falta 1 punto.');
+    assert.equal(impedimentoParaRevivir(COSTE_RESUCITAR, 3), 'Te faltan 12 puntos.');
+    assert.equal(impedimentoParaRevivir(COSTE_READOPTAR, 10), null);
+    assert.equal(impedimentoParaRevivir(COSTE_READOPTAR, 0), 'Te faltan 10 puntos.');
+  });
+
+  it('resucitar es más caro que empezar de cero: querer a la tuya se paga', () => {
+    assert.ok(COSTE_RESUCITAR > COSTE_READOPTAR);
   });
 });
