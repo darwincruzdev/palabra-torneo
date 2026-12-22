@@ -288,6 +288,8 @@ export function PantallaPerfil({ irANormas, irALogros, irATorneo, abrirRangos }:
         />
       </View>
 
+      <Codigos />
+
       {sesion.usuario && (
         <Boton titulo="Cerrar sesión" variante="secundario" onPress={() => sesion.salir()} />
       )}
@@ -317,6 +319,92 @@ export function PantallaPerfil({ irANormas, irALogros, irATorneo, abrirRangos }:
         onCancelar={() => setPreguntando(false)}
       />
     </ScrollView>
+  );
+}
+
+/**
+ * Canjear códigos promocionales.
+ *
+ * Un código regala un cambio de mascota, y la mascota es de una liga, así que
+ * el canje también: se escribe en la mascota de esa liga, que es el único
+ * sitio donde la regla puede ver que no se ha usado ya. Con una sola liga no
+ * se pregunta nada; con varias, se elige.
+ */
+function Codigos() {
+  const { torneos, miMascota, canjearCodigoEn } = useApp();
+  const [texto, setTexto] = useState('');
+  const [canjeando, setCanjeando] = useState(false);
+  const [aviso, setAviso] = useState<{ malo: boolean; texto: string } | null>(null);
+
+  /* Sólo las ligas con mascota: en las demás no hay dónde apuntarlo. */
+  const conMascota = torneos.flatMap((t) => {
+    const mia = miMascota(t.id);
+    return mia ? [{ id: t.id, nombre: t.nombre, mascota: mia }] : [];
+  });
+
+  const canjear = async (torneoId: string, nombreLiga: string) => {
+    setCanjeando(true);
+    setAviso(null);
+    const fallo = await canjearCodigoEn(torneoId, texto);
+    setCanjeando(false);
+    if (fallo) {
+      setAviso({ malo: true, texto: fallo });
+      return;
+    }
+    setTexto('');
+    setAviso({
+      malo: false,
+      texto: `Canjeado en ${nombreLiga}. Cambia de mascota desde su tienda.`,
+    });
+  };
+
+  return (
+    <Tarjeta>
+      <Texto style={estilos.entradaTexto}>Códigos promocionales</Texto>
+      <Sutil>Cada código regala un cambio de mascota, de un solo uso.</Sutil>
+
+      <TextInput
+        value={texto}
+        onChangeText={(t) => {
+          setTexto(t);
+          setAviso(null);
+        }}
+        autoCapitalize="characters"
+        autoCorrect={false}
+        maxLength={24}
+        placeholder="Tu código"
+        placeholderTextColor={colores.textoTenue}
+        style={estilos.campo}
+        accessibilityLabel="Código promocional"
+      />
+
+      {conMascota.length === 0 ? (
+        <Sutil>Adopta una mascota en alguna liga para poder canjear.</Sutil>
+      ) : conMascota.length === 1 ? (
+        <Boton
+          titulo={canjeando ? 'Canjeando…' : 'Canjear'}
+          deshabilitado={canjeando || texto.trim().length === 0}
+          onPress={() => canjear(conMascota[0].id, conMascota[0].nombre)}
+        />
+      ) : (
+        <>
+          <Sutil>¿En qué liga?</Sutil>
+          {conMascota.map((liga) => (
+            <Boton
+              key={liga.id}
+              titulo={liga.nombre}
+              variante="secundario"
+              deshabilitado={canjeando || texto.trim().length === 0}
+              onPress={() => canjear(liga.id, liga.nombre)}
+            />
+          ))}
+        </>
+      )}
+
+      {aviso && (
+        <Texto style={aviso.malo ? estilos.fallo : estilos.canjeBien}>{aviso.texto}</Texto>
+      )}
+    </Tarjeta>
   );
 }
 
@@ -416,4 +504,5 @@ const estilos = StyleSheet.create({
   entradaTexto: { flex: 1, color: colores.texto, fontFamily: fuentes.cuerpoFuerte, fontSize: escala.normal },
   flecha: { color: colores.textoTenue, fontSize: 22 },
   fallo: { color: colores.peligro, fontFamily: fuentes.cuerpo, fontSize: escala.pequeno },
+  canjeBien: { color: colores.correcta, fontFamily: fuentes.cuerpo, fontSize: escala.pequeno },
 });

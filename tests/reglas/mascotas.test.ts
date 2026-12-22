@@ -11,6 +11,7 @@ import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { ACCESORIOS, comprarAccesorio, type IdAccesorio } from '../../src/game/accesorios';
 import { adoptar, alDia, ESPECIES, hacer, readoptar, resucitar, type Mascota } from '../../src/game/mascotas';
 import { sumarDias } from '../../src/game/fecha';
+import { NIVEL_DE, POR_NIVEL } from '../../src/game/tiers';
 
 /**
  * Que una mascota de las de antes se pueda seguir cuidando.
@@ -217,14 +218,25 @@ describe('adoptar, por especie', () => {
     return setDoc(suMascota(), mascota as object);
   }
 
-  for (const especie of ESPECIES) {
-    it(`se puede adoptar: ${especie}`, async () => {
+  /*
+    La primera mascota es siempre de nivel 1. Las demás se desbloquean
+    jubilando a una adulta, una vez al mes; adoptarlas de salida sería
+    saltarse la progresión entera. Ver `tiers.ts`.
+  */
+  for (const especie of POR_NIVEL[1]) {
+    it(`se puede adoptar de salida: ${especie}`, async () => {
       await assertSucceeds(adopta(adoptar(especie, 'Nueva', Date.now(), hoy)));
     });
   }
 
+  for (const especie of ESPECIES.filter((e) => NIVEL_DE[e] > 1)) {
+    it(`no se adopta de salida: ${especie}`, async () => {
+      await assertFails(adopta(adoptar(especie, 'Nueva', Date.now(), hoy)));
+    });
+  }
+
   it('una especie inventada, no', async () => {
-    await assertFails(adopta({ ...adoptar('perro', 'Nueva', Date.now(), hoy), especie: 'dragon' }));
+    await assertFails(adopta({ ...adoptar('panda', 'Nueva', Date.now(), hoy), especie: 'dragon' }));
   });
 });
 
@@ -327,7 +339,7 @@ describe('mascota cargada al máximo (límite de 1.000 expresiones)', () => {
     await assertSucceeds(
       setDoc(
         suMascota(),
-        readoptar(alDia(CARGADA, HOY), 'unicornio', 'Estrella', AHORA, HOY, {
+        readoptar(alDia(CARGADA, HOY), 'gatito', 'Mishi', AHORA, HOY, {
           principal: '#FFFFFF',
           secundario: '#FF88CC',
           ojos: '#4488FF',

@@ -202,7 +202,53 @@ export type Mascota = {
    * no se tocan. Las adoptadas ya nacen en la ronda actual.
    */
   coloresV?: number;
+
+  /**
+   * Cuántas ha jubilado en esta liga. De aquí sale el nivel: ver `tiers.ts`.
+   *
+   * No se guarda el nivel, se guarda la cuenta. Un número que se deduce y
+   * otro que se guarda acaban no cuadrando, y el que manda siempre tiene que
+   * ser el que no se puede falsear desde dos sitios.
+   *
+   * Opcional: las de antes de los niveles no lo traen y valen cero, que es
+   * justo lo que eran.
+   */
+  jubiladas?: number;
+
+  /**
+   * Los códigos promocionales ya canjeados aquí. Sólo crece.
+   *
+   * Es lo que hace que un código sea de un solo uso, y es lo único que la
+   * regla puede mirar para saberlo: tiene que estar en el mismo documento
+   * que se escribe.
+   */
+  codigosUsados?: string[];
+
+  /**
+   * Cambios de mascota pendientes, regalados por un código.
+   *
+   * Aparte de `codigosUsados` porque son dos cosas distintas: el código se
+   * canjea una vez y se queda apuntado para siempre, y el cambio se gasta.
+   * Con un solo campo, canjear el código regalaría cambios infinitos.
+   */
+  cambioLibre?: number;
 };
+
+/** Cuánto tiene que vivir una mascota para poder jubilarse: un mes. */
+export const EDAD_ADULTA = 30 * 86_400_000;
+
+/**
+ * Los códigos promocionales que existen, ya normalizados.
+ *
+ * Cada uno regala un cambio de mascota a cualquiera de las doce, saltándose
+ * el nivel y el mes de espera. De un solo uso.
+ */
+export const CODIGOS: readonly string[] = ['POLLA'];
+
+/** Un código tal y como se guarda y se compara: sin bordes y en mayúsculas. */
+export function normalizarCodigo(texto: string): string {
+  return texto.trim().toUpperCase();
+}
 
 /** La ronda de pintado en curso: subirla da a todas una ocasión más. */
 export const RONDA_COLORES = 2;
@@ -1269,10 +1315,16 @@ export function adoptar(
 /* --------------------------------------------------------------- la muerte */
 
 /** Lo que cuesta traerla de vuelta, en puntos de la despensa. */
-export const COSTE_RESUCITAR = 15;
+export const COSTE_RESUCITAR = 20;
 
-/** Lo que cuesta empezar de cero con otra. Más barato: es renunciar a ella. */
-export const COSTE_READOPTAR = 10;
+/**
+ * Lo que cuesta cambiarla por otra tras la muerte.
+ *
+ * Mucho más caro que resucitarla, y a propósito: la vía barata para cambiar
+ * de bicho es jubilar a una adulta, que es gratis y se gana cuidándola un
+ * mes. Dejarla morir para estrenar otra no puede salir mejor que eso.
+ */
+export const COSTE_READOPTAR = 50;
 
 /**
  * Las barras con las que arranca una vida, sea la primera o la segunda.
@@ -1369,6 +1421,167 @@ export function impedimentoParaRevivir(
   if (despensa >= coste) return null;
   const faltan = coste - despensa;
   return faltan === 1 ? 'Te falta 1 punto.' : `Te faltan ${faltan} puntos.`;
+}
+
+/* ----------------------------------------------------- jubilación y códigos */
+
+/** Cuántas ha jubilado ya. Las de antes de los niveles, ninguna. */
+export function jubiladasDe(mascota: Pick<Mascota, 'jubiladas'>): number {
+  const n = mascota.jubiladas ?? 0;
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+/** Los códigos ya canjeados aquí. */
+export function codigosDe(mascota: Pick<Mascota, 'codigosUsados'>): string[] {
+  return mascota.codigosUsados ?? [];
+}
+
+/** Cambios de mascota regalados que le quedan sin gastar. */
+export function cambiosLibresDe(mascota: Pick<Mascota, 'cambioLibre'>): number {
+  const n = mascota.cambioLibre ?? 0;
+  return Number.isFinite(n) && n > 0 ? Math.floor(n) : 0;
+}
+
+/**
+ * Días que le faltan para ser adulta, redondeando hacia arriba.
+ *
+ * Cero quiere decir que ya lo es. Se redondea hacia arriba porque "le queda
+ * 1 día" y que no la deje es peor que decir 1 cuando quedan dos horas.
+ */
+export function diasParaJubilar(mascota: Pick<Mascota, 'adoptada'>, ahora: number): number {
+  const falta = mascota.adoptada + EDAD_ADULTA - ahora;
+  return falta <= 0 ? 0 : Math.ceil(falta / 86_400_000);
+}
+
+/** Si ya lleva el mes vivo que hace falta para jubilarla. */
+export function esAdulta(mascota: Pick<Mascota, 'adoptada'>, ahora: number): boolean {
+  return diasParaJubilar(mascota, ahora) === 0;
+}
+
+/**
+ * Por qué no se la puede jubilar ahora, o null si sí.
+ *
+ * Una muerta no se jubila: para eso están resucitarla o pagar los cincuenta.
+ * Si se pudiera, dejarla morir sería el atajo barato para estrenar otra, que
+ * es justo lo contrario de lo que se busca.
+ */
+export function impedimentoParaJubilar(
+  mascota: Mascota,
+  ahora: number,
+  hoy: string
+): string | null {
+  if (estaMuerta(mascota, ahora, hoy)) return 'Ha muerto: no se puede jubilar.';
+  const faltan = diasParaJubilar(mascota, ahora);
+  if (faltan === 0) return null;
+  return faltan === 1
+    ? 'Le falta 1 día para ser adulta.'
+    : `Le faltan ${faltan} días para ser adulta.`;
+}
+
+/**
+ * Una vida nueva que no es un castigo.
+ *
+ * Lo que comparten jubilar y el cambio por código: la mascota se va y entra
+ * otra de cachorro, pero **el armario se queda**. Es la diferencia con morirse,
+ * donde se pierde todo: aquí no has fallado, has cumplido.
+ *
+ * La despensa tampoco se toca —ni `gastado`, ni `desde`, ni `comido`—, que es
+ * de la liga y no de la mascota.
+ */
+function relevo(
+  vieja: Mascota,
+  especie: Especie,
+  nombre: string,
+  ahora: number,
+  hoy: string,
+  colores?: ColoresMascota | null
+): Mascota {
+  const suyos = normalizarColores(colores);
+  const { colores: _viejos, ...base } = vieja;
+  return {
+    ...base,
+    ...RECIEN,
+    ...(suyos ? { colores: suyos } : {}),
+    coloresV: RONDA_COLORES,
+    especie,
+    nombre: nombre.trim().slice(0, LARGO_NOMBRE),
+    adoptada: ahora,
+    medida: ahora,
+    crecimiento: CACHORRO,
+    etapa: 0,
+    racha: 1,
+    ayunos: 0,
+    ayunosTotales: 0,
+    cerrado: sumarDias(hoy, -1),
+    ultimoDia: hoy,
+  };
+}
+
+/**
+ * Jubilarla y quedarse con otra. Gratis, una vez al mes.
+ *
+ * Sube la cuenta de jubiladas, que es lo que desbloquea el nivel siguiente.
+ * Que la especie elegida esté a su alcance lo comprueba quien llama: aquí no
+ * se mira para no tener que importar `tiers.ts`, que ya importa de aquí.
+ */
+export function jubilar(
+  vieja: Mascota,
+  especie: Especie,
+  nombre: string,
+  ahora: number,
+  hoy: string,
+  colores?: ColoresMascota | null
+): Mascota {
+  return {
+    ...relevo(vieja, especie, nombre, ahora, hoy, colores),
+    jubiladas: jubiladasDe(vieja) + 1,
+  };
+}
+
+/**
+ * Gastar un cambio regalado por un código.
+ *
+ * No sube `jubiladas`: el código deja estrenar mascota, no regala nivel. Y
+ * sirve para cualquiera de las doce, que es justo lo que se compra con él.
+ */
+export function cambioPromocional(
+  vieja: Mascota,
+  especie: Especie,
+  nombre: string,
+  ahora: number,
+  hoy: string,
+  colores?: ColoresMascota | null
+): Mascota {
+  return {
+    ...relevo(vieja, especie, nombre, ahora, hoy, colores),
+    cambioLibre: cambiosLibresDe(vieja) - 1,
+  };
+}
+
+/** Lo que pasa al escribir un código: la mascota con el vale, o el motivo. */
+export type Canje =
+  | { ok: true; mascota: Mascota }
+  | { ok: false; motivo: 'no-existe' | 'ya-usado' };
+
+/**
+ * Canjear un código: apuntarlo y dejar un cambio a deber.
+ *
+ * No cambia la mascota todavía. El jugador elige especie, nombre y colores
+ * después, con calma, desde la tienda: canjear y elegir en el mismo botón
+ * acabaría con gente gastando el código sin querer.
+ */
+export function canjearCodigo(mascota: Mascota, texto: string): Canje {
+  const codigo = normalizarCodigo(texto);
+  if (!CODIGOS.includes(codigo)) return { ok: false, motivo: 'no-existe' };
+  if (codigosDe(mascota).includes(codigo)) return { ok: false, motivo: 'ya-usado' };
+  return {
+    ok: true,
+    mascota: {
+      ...mascota,
+      codigosUsados: [...codigosDe(mascota), codigo],
+      cambioLibre: cambiosLibresDe(mascota) + 1,
+    },
+  };
 }
 
 /**

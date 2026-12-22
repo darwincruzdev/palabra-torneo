@@ -188,7 +188,7 @@ describe('resucitarla', () => {
 });
 
 describe('empezar con otra', () => {
-  it('pasa: diez puntos, otra especie, otros colores y limpia las 4 ranuras', async () => {
+  it('pasa: se paga, cambia de especie y de colores y limpia las 4 ranuras', async () => {
     await sembrar();
     const nueva = readoptar(alDia(MUERTA, HOY), 'rana', 'Croqueta', AHORA, HOY, COLORES_NUEVOS);
     assert.equal(nueva.gastado, MUERTA.gastado + COSTE_READOPTAR);

@@ -93,6 +93,7 @@ import { FACTOR_LETRA_GRANDE, ProveedorEscala } from './escala';
 import * as datos from '../firebase/datos';
 import { construirMaqueta, MAQUETA_ACTIVA, UID_MAQUETA } from '../maqueta/datos';
 import { asientoDe, type VisitaGuardada } from '../game/visitas';
+import { estaDesbloqueada } from '../game/tiers';
 import { normalizarColores, type ColoresMascota } from '../game/colores';
 import {
   comprarAccesorio,
@@ -107,6 +108,12 @@ import {
   COSTE_RESUCITAR,
   adoptar,
   alDia,
+  cambioPromocional,
+  cambiosLibresDe,
+  canjearCodigo,
+  impedimentoParaJubilar,
+  jubilar,
+  jubiladasDe,
   estaMuerta,
   impedimentoParaRevivir,
   readoptar,
@@ -253,8 +260,36 @@ type Estado = {
    * nada de lo que había logrado. Devuelve por qué no se ha podido, o null.
    */
   resucitarMascota: (torneoId: string) => Promise<string | null>;
-  /** Pasar página con otra, por `COSTE_READOPTAR`. Empieza todo de cero. */
+  /**
+   * Pasar página con otra, por `COSTE_READOPTAR`. Empieza todo de cero, y
+   * sólo se puede elegir entre los niveles ya desbloqueados.
+   */
   readoptarMascota: (
+    torneoId: string,
+    especie: Especie,
+    nombre: string,
+    colores?: ColoresMascota | null
+  ) => Promise<string | null>;
+  /**
+   * Jubilar la mía, que tiene que estar viva y ser adulta, y quedarme con
+   * otra de los niveles desbloqueados. Gratis, y sube un nivel.
+   */
+  jubilarMascota: (
+    torneoId: string,
+    especie: Especie,
+    nombre: string,
+    colores?: ColoresMascota | null
+  ) => Promise<string | null>;
+  /**
+   * Canjear un código promocional en esa liga. Deja un cambio a deber, que se
+   * gasta con `cambiarPorCodigo`. Devuelve el motivo si no ha colado.
+   */
+  canjearCodigoEn: (torneoId: string, codigo: string) => Promise<string | null>;
+  /**
+   * Gastar un cambio regalado por un código: cualquiera de las doce, sin
+   * esperar el mes y sin subir de nivel.
+   */
+  cambiarPorCodigo: (
     torneoId: string,
     especie: Especie,
     nombre: string,
@@ -1307,6 +1342,8 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       colores?: ColoresMascota | null
     ) => {
       if (!uid) return;
+      // La primera es siempre de nivel 1: nadie ha jubilado nada todavía.
+      if (!estaDesbloqueada(especie, 0)) return;
       const bicho = adoptar(especie, nombre, Date.now(), hoy, colores);
       setMascotas((previo) => ({
         ...previo,
@@ -1454,11 +1491,120 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     [volverAEmpezar, hoy]
   );
   const readoptarMascota = useCallback(
-    (torneoId: string, especie: Especie, nombre: string, colores?: ColoresMascota | null) =>
-      volverAEmpezar(torneoId, COSTE_READOPTAR, (muerta) =>
+    async (torneoId: string, especie: Especie, nombre: string, colores?: ColoresMascota | null) => {
+      // Morirse no desbloquea nada: se elige entre lo que ya tenía.
+      const crudo = uid ? mascotas[torneoId]?.[uid] : null;
+      if (crudo && !estaDesbloqueada(especie, jubiladasDe(crudo))) {
+        return 'Esa mascota todavía no la tienes.';
+      }
+      return volverAEmpezar(torneoId, COSTE_READOPTAR, (muerta) =>
         readoptar(muerta, especie, nombre, Date.now(), hoy, colores)
+      );
+    },
+    [uid, mascotas, volverAEmpezar, hoy]
+  );
+
+  /**
+   * Cambiar de mascota sin que sea un castigo: jubilando o con un código.
+   *
+   * Las dos escriben lo mismo —una vida nueva que se queda el armario— y las
+   * dos tienen que deshacerse igual si el servidor dice que no, así que la
+   * parte de guardar es una sola y lo que cambia es la comprobación.
+   */
+  const relevar = useCallback(
+    async (
+      torneoId: string,
+      permiso: (vieja: Mascota, ahora: number) => string | null,
+      nueva: (vieja: Mascota, ahora: number) => Mascota
+    ): Promise<string | null> => {
+      if (!uid) return 'Hay que entrar para esto.';
+      const crudo = mascotas[torneoId]?.[uid];
+      if (!crudo) return 'Primero adopta una mascota en esta liga.';
+
+      const ahora = Date.now();
+      const vieja = alDia(crudo, hoy);
+      const falta = permiso(vieja, ahora);
+      if (falta) return falta;
+
+      const bicho = nueva(vieja, ahora);
+      setMascotas((previo) => ({
+        ...previo,
+        [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: bicho },
+      }));
+      if (!datos.hayFirebase) return null;
+      try {
+        await datos.guardarMascota(torneoId, uid, bicho);
+        return null;
+      } catch (error) {
+        avisarDelFallo('la mascota nueva')(error);
+        setMascotas((previo) => ({
+          ...previo,
+          [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: crudo },
+        }));
+        return 'No se ha podido. Prueba otra vez.';
+      }
+    },
+    [uid, mascotas, hoy]
+  );
+
+  const jubilarMascota = useCallback(
+    (torneoId: string, especie: Especie, nombre: string, colores?: ColoresMascota | null) =>
+      relevar(
+        torneoId,
+        (vieja, ahora) => {
+          const falta = impedimentoParaJubilar(vieja, ahora, hoy);
+          if (falta) return falta;
+          // Jubilar sube el nivel, así que ya puede elegir del que estrena.
+          return estaDesbloqueada(especie, jubiladasDe(vieja) + 1)
+            ? null
+            : 'Esa mascota todavía no la tienes.';
+        },
+        (vieja, ahora) => jubilar(vieja, especie, nombre, ahora, hoy, colores)
       ),
-    [volverAEmpezar, hoy]
+    [relevar, hoy]
+  );
+
+  const canjearCodigoEn = useCallback(
+    async (torneoId: string, codigo: string): Promise<string | null> => {
+      if (!uid) return 'Hay que entrar para canjear.';
+      const crudo = mascotas[torneoId]?.[uid];
+      if (!crudo) return 'Primero adopta una mascota en esta liga.';
+
+      const canje = canjearCodigo(alDia(crudo, hoy), codigo);
+      if (!canje.ok) {
+        return canje.motivo === 'ya-usado'
+          ? 'Ese código ya lo has canjeado aquí.'
+          : 'Ese código no vale.';
+      }
+      setMascotas((previo) => ({
+        ...previo,
+        [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: canje.mascota },
+      }));
+      if (!datos.hayFirebase) return null;
+      try {
+        await datos.guardarMascota(torneoId, uid, canje.mascota);
+        return null;
+      } catch (error) {
+        avisarDelFallo('el código canjeado')(error);
+        setMascotas((previo) => ({
+          ...previo,
+          [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: crudo },
+        }));
+        return 'No se ha podido canjear. Prueba otra vez.';
+      }
+    },
+    [uid, mascotas, hoy]
+  );
+
+  const cambiarPorCodigo = useCallback(
+    (torneoId: string, especie: Especie, nombre: string, colores?: ColoresMascota | null) =>
+      relevar(
+        torneoId,
+        (vieja) =>
+          cambiosLibresDe(vieja) > 0 ? null : 'No te queda ningún cambio de código.',
+        (vieja, ahora) => cambioPromocional(vieja, especie, nombre, ahora, hoy, colores)
+      ),
+    [relevar, hoy]
   );
   const comprarAccesorioDe = useCallback(
     async (torneoId: string, id: IdAccesorio): Promise<string | null> => {
@@ -1686,6 +1832,9 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     ponerAccesorio,
     resucitarMascota,
     readoptarMascota,
+    jubilarMascota,
+    canjearCodigoEn,
+    cambiarPorCodigo,
     comprarAccesorio: comprarAccesorioDe,
     escucharVisitas,
     cuidar,

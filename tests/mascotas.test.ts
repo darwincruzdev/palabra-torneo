@@ -1071,15 +1071,18 @@ describe('resucitar y volver a empezar', () => {
   });
 
   it('sin puntos no se puede, y se dice cuántos faltan', () => {
-    assert.equal(impedimentoParaRevivir(COSTE_RESUCITAR, 15), null);
     assert.equal(impedimentoParaRevivir(COSTE_RESUCITAR, 20), null);
-    assert.equal(impedimentoParaRevivir(COSTE_RESUCITAR, 14), 'Te falta 1 punto.');
-    assert.equal(impedimentoParaRevivir(COSTE_RESUCITAR, 3), 'Te faltan 12 puntos.');
-    assert.equal(impedimentoParaRevivir(COSTE_READOPTAR, 10), null);
-    assert.equal(impedimentoParaRevivir(COSTE_READOPTAR, 0), 'Te faltan 10 puntos.');
+    assert.equal(impedimentoParaRevivir(COSTE_RESUCITAR, 25), null);
+    assert.equal(impedimentoParaRevivir(COSTE_RESUCITAR, 19), 'Te falta 1 punto.');
+    assert.equal(impedimentoParaRevivir(COSTE_RESUCITAR, 3), 'Te faltan 17 puntos.');
+    assert.equal(impedimentoParaRevivir(COSTE_READOPTAR, 50), null);
+    assert.equal(impedimentoParaRevivir(COSTE_READOPTAR, 0), 'Te faltan 50 puntos.');
   });
 
-  it('resucitar es más caro que empezar de cero: querer a la tuya se paga', () => {
-    assert.ok(COSTE_RESUCITAR > COSTE_READOPTAR);
+  it('cambiarla por otra tras la muerte es lo más caro que hay', () => {
+    /* La vía barata para estrenar bicho es jubilar a una adulta, que es
+       gratis. Dejarla morir para cambiarla no puede salir mejor que eso, ni
+       mejor que resucitar a la que tenías. */
+    assert.ok(COSTE_READOPTAR > COSTE_RESUCITAR);
   });
 });
