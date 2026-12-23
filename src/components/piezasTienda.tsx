@@ -1,5 +1,6 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { GAMAS, type Gama } from '../game/casa';
 import { colores, espaciado, fuentes, radio, texto as escala } from '../tema';
 import { Texto } from './Texto';
 
@@ -9,7 +10,7 @@ import { Texto } from './Texto';
  */
 
 /** A partir de este precio, comprar pide confirmación. */
-export const PRECIO_CARO = 25;
+export const PRECIO_CARO = 15;
 
 export const pts = (n: number) => `${n} ${n === 1 ? 'pt' : 'pts'}`;
 
@@ -126,6 +127,117 @@ export function Prueba({
   );
 }
 
+/** Lo ancha que va cada tarjeta: tres por fila en un móvil, cuatro en la hoja. */
+export function anchoDeTarjeta(anchoCatalogo: number): number {
+  const columnas = anchoCatalogo >= 500 ? 4 : anchoCatalogo >= 310 ? 3 : 2;
+  return Math.floor((anchoCatalogo - espaciado.sm * (columnas - 1)) / columnas);
+}
+
+export const TINTA_DE_GAMA: Record<Gama, string> = {
+  humilde: '#B79A78',
+  media: '#7FB8E0',
+  alta: colores.oro,
+};
+
+/** Lo segundo que se filtra: la gama, o sólo lo que ya es tuyo. */
+export type FiltroGama = Gama | 'mios' | null;
+
+export function pasaElFiltro(filtro: FiltroGama, gama: Gama, esMio: boolean): boolean {
+  return filtro === null || (filtro === 'mios' ? esMio : filtro === gama);
+}
+
+/** Las dos filas de filtros: la ranura, y debajo la gama o lo tuyo. */
+export function Filtros<R extends string>({
+  ranuras,
+  nombres,
+  ranura,
+  elegirRanura,
+  nombresDeGama,
+  gama,
+  elegirGama,
+}: {
+  ranuras: readonly R[];
+  nombres: Record<R, string>;
+  ranura: R | null;
+  elegirRanura: (ranura: R | null) => void;
+  nombresDeGama: Record<Gama, string>;
+  gama: FiltroGama;
+  /** Tocar la que está puesta la quita. */
+  elegirGama: (gama: FiltroGama) => void;
+}) {
+  return (
+    <View style={estilosTienda.filtros}>
+      <View style={estilosTienda.pestanas} accessibilityRole="tablist">
+        {[null, ...ranuras].map((r) => {
+          const activa = ranura === r;
+          return (
+            <Pressable
+              key={r ?? 'todo'}
+              onPress={() => elegirRanura(r)}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: activa }}
+              hitSlop={{ top: 6, bottom: 2 }}
+              style={[estilosTienda.pestana, activa && estilosTienda.pestanaActiva]}
+            >
+              <Texto
+                numberOfLines={1}
+                style={[estilosTienda.pestanaTexto, activa && estilosTienda.pestanaTextoActiva]}
+              >
+                {r ? nombres[r] : 'Todo'}
+              </Texto>
+            </Pressable>
+          );
+        })}
+      </View>
+      <View style={estilosTienda.pestanas}>
+        {([...GAMAS, 'mios'] as const).map((g) => {
+          const activa = gama === g;
+          return (
+            <Pressable
+              key={g}
+              onPress={() => elegirGama(activa ? null : g)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: activa }}
+              hitSlop={{ top: 2, bottom: 6 }}
+              style={[
+                estilosTienda.pestana,
+                estilosTienda.pestanaGama,
+                activa && estilosTienda.pestanaActiva,
+              ]}
+            >
+              {g !== 'mios' && <PuntoDeGama gama={g} />}
+              <Texto
+                numberOfLines={1}
+                style={[estilosTienda.pestanaTexto, activa && estilosTienda.pestanaTextoActiva]}
+              >
+                {g === 'mios' ? 'Lo mío' : nombresDeGama[g]}
+              </Texto>
+            </Pressable>
+          );
+        })}
+      </View>
+    </View>
+  );
+}
+
+export function PuntoDeGama({ gama }: { gama: Gama }) {
+  return <View style={[estilosTienda.punto, { backgroundColor: TINTA_DE_GAMA[gama] }]} />;
+}
+
+/** Cuando con ese filtro no queda nada. */
+export function Vacio() {
+  return <Texto style={estilosTienda.vacio}>Nada por aquí</Texto>;
+}
+
+/** Siempre la misma función, que llama a la de la última vez que se pintó. */
+export function useEstable<A extends unknown[]>(fn: (...args: A) => void): (...args: A) => void {
+  const ultima = useRef(fn);
+  useEffect(() => {
+    ultima.current = fn;
+  });
+  return useCallback((...args: A) => ultima.current(...args), []);
+}
+
 export const estilosTienda = StyleSheet.create({
   prueba: { gap: espaciado.sm },
   pruebaCabeza: { flexDirection: 'row', alignItems: 'flex-start', gap: espaciado.xs },
@@ -173,18 +285,29 @@ export const estilosTienda = StyleSheet.create({
   pestanas: {
     flexDirection: 'row',
     gap: espaciado.xs,
+  },
+  filtros: {
+    gap: 6,
     paddingHorizontal: espaciado.md,
-    paddingTop: espaciado.md,
+    paddingTop: espaciado.sm,
     paddingBottom: espaciado.sm,
   },
+  // Cada una lo que mida su nombre: las seis de la casa caben en un móvil.
   pestana: {
-    flex: 1,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 'auto',
     alignItems: 'center',
-    paddingVertical: 7,
+    justifyContent: 'center',
+    paddingVertical: 6,
+    paddingHorizontal: 6,
     borderRadius: radio.pastilla,
     borderWidth: 1,
     borderColor: colores.borde,
   },
+  pestanaGama: { flexDirection: 'row', gap: 6, paddingVertical: 4 },
+  punto: { width: 7, height: 7, borderRadius: radio.pastilla },
+  vacio: { color: colores.textoTenue, fontSize: escala.pequeno, paddingVertical: espaciado.lg, textAlign: 'center', width: '100%' },
   pestanaActiva: { borderColor: colores.acento, backgroundColor: colores.acentoApagado },
   pestanaTexto: { color: colores.textoSuave, fontSize: 12 },
   pestanaTextoActiva: { color: colores.texto, fontFamily: fuentes.cuerpoFuerte },
@@ -208,7 +331,8 @@ export const estilosTienda = StyleSheet.create({
     justifyContent: 'center',
   },
   atenuado: { opacity: 0.45 },
-  articuloNombre: { color: colores.texto, fontSize: escala.pequeno },
+  // Dos líneas siempre: así las filas quedan parejas.
+  articuloNombre: { color: colores.texto, fontSize: 12, lineHeight: 15, minHeight: 30 },
   textoAtenuado: { color: colores.textoSuave },
   articuloPie: {
     flexDirection: 'row',

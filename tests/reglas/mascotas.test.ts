@@ -333,7 +333,7 @@ describe('mascota cargada al máximo (límite de 1.000 expresiones)', () => {
       cuello: 'cadena_oro',
       espalda: 'aura_dorada',
     },
-    // La casa entera: los treinta muebles y las cinco ranuras llenas.
+    // La casa entera: los cincuenta muebles y las cinco ranuras llenas.
     casaDesbloqueada: [...TODOS_LOS_MUEBLES],
     casa: {
       fondo: 'fondo_palacio',
@@ -345,6 +345,23 @@ describe('mascota cargada al máximo (límite de 1.000 expresiones)', () => {
     jubiladas: 3,
     codigosUsados: ['POLLA'],
     cambioLibre: 1,
+  };
+
+  /** Otra cosa en cada una de las nueve ranuras. */
+  const OTRO_CONJUNTO: Pick<Mascota, 'accesorios' | 'casa'> = {
+    accesorios: {
+      cabeza: 'corona_cristal',
+      ojos: 'gafas_estrella',
+      cuello: 'collar_diamantes',
+      espalda: 'alas_dragon',
+    },
+    casa: {
+      fondo: 'fondo_atico',
+      alfombra: 'alfombra_persa',
+      cama: 'cama_dosel',
+      cuenco: 'cuenco_marmol',
+      adorno: 'adorno_chimenea',
+    },
   };
 
   it('darle de comer pasa sin tocar el tope de expresiones', async () => {
@@ -385,7 +402,69 @@ describe('mascota cargada al máximo (límite de 1.000 expresiones)', () => {
     await assertSucceeds(setDoc(suMascota(), compra.mascota));
     // Y que rebote por la regla, no por quedarse sin expresiones.
     await sembrar(casi);
-    await assertFails(setDoc(suMascota(), { ...compra.mascota, gastado: casi.gastado + 99 }));
+    await assertFails(setDoc(suMascota(), { ...compra.mascota, gastado: casi.gastado + MUEBLES[ultimo].precio - 1 }));
+  });
+
+  it('comprar lo más caro de cada ranura, con lo demás comprado, pasa; con un punto menos, no', async () => {
+    for (const id of ['corona_cristal', 'gafas_estrella', 'collar_diamantes'] as IdAccesorio[]) {
+      const casi: Mascota = { ...CARGADA, desbloqueados: IDS.filter((x) => x !== id) };
+      const compra = comprarAccesorio(alDia(casi, HOY), id, 1000, HOY);
+      assert.equal(compra.ok, true);
+      if (!compra.ok) return;
+      await sembrar(casi);
+      await assertFails(setDoc(suMascota(), { ...compra.mascota, gastado: compra.mascota.gastado - 1 }));
+      await assertSucceeds(setDoc(suMascota(), compra.mascota));
+    }
+  });
+
+  it('cambiar las nueve ranuras de golpe, con los cien objetos, pasa', async () => {
+    assert.equal(IDS.length + TODOS_LOS_MUEBLES.length, 100);
+    await sembrar(CARGADA);
+    await assertSucceeds(setDoc(suMascota(), { ...CARGADA, ...OTRO_CONJUNTO }));
+  });
+
+  // Que pase no basta: tiene que sobrar. A la regla de verdad se le añaden
+  // cuarenta comparaciones, unas doscientas expresiones de las mil, y todo lo
+  // que se hace a diario con una mascota al máximo tiene que seguir pasando.
+  it('comer, comprar y equipar dejan libre una quinta parte del presupuesto', async () => {
+    const marca = 'allow update: if esMia() && datosEnUpdate()';
+    const reglas = readFileSync('firestore.rules', 'utf8');
+    assert.ok(reglas.includes(marca));
+    const relleno = `function relleno() { return ${Array(10).fill('1 == 1').join(' && ')}; }`;
+    const cargadas = await initializeTestEnvironment({
+      projectId: `${PROYECTO}-justo`,
+      firestore: {
+        rules: reglas.replace(
+          marca,
+          `${relleno}\n${marca.replace('esMia()', 'relleno() && relleno() && relleno() && relleno() && esMia()')}`
+        ),
+        host: '127.0.0.1',
+        port: 8080,
+      },
+    });
+    try {
+      const casiRopa: Mascota = { ...CARGADA, desbloqueados: IDS.slice(0, -1) };
+      const casiCasa: Mascota = { ...CARGADA, casaDesbloqueada: TODOS_LOS_MUEBLES.slice(0, -1), casa: { ...CARGADA.casa, adorno: null } };
+      const ropa = comprarAccesorio(alDia(casiRopa, HOY), IDS[IDS.length - 1], 1000, HOY);
+      const mueble = comprarMueble(alDia(casiCasa, HOY), TODOS_LOS_MUEBLES[TODOS_LOS_MUEBLES.length - 1], 1000, HOY);
+      assert.ok(ropa.ok && mueble.ok);
+      const pasos: [string, Mascota, Mascota][] = [
+        ['comer', CARGADA, hacer(alDia(CARGADA, HOY), 'alimentar', AHORA, HOY, { alimento: 'galleta' })],
+        ['comprar ropa', casiRopa, ropa.mascota],
+        ['comprar un mueble', casiCasa, mueble.mascota],
+        ['equipar', CARGADA, { ...CARGADA, ...OTRO_CONJUNTO }],
+      ];
+      for (const [nombre, antes, despues] of pasos) {
+        await cargadas.withSecurityRulesDisabled(async (libre) => {
+          await setDoc(doc(libre.firestore(), 'torneos', TORNEO), TORNEO_BASE);
+          await setDoc(doc(libre.firestore(), 'torneos', TORNEO, 'mascotas', 'ana'), antes);
+        });
+        const suya = doc(cargadas.authenticatedContext('ana').firestore(), 'torneos', TORNEO, 'mascotas', 'ana');
+        await assert.doesNotReject(assertSucceeds(setDoc(suya, despues)), nombre);
+      }
+    } finally {
+      await cargadas.cleanup();
+    }
   });
 
   it('cambiar los cinco muebles de golpe pasa', async () => {

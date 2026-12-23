@@ -1,7 +1,7 @@
 import { memo, useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Animated, Easing, Image, Platform, Pressable, StyleSheet, View } from 'react-native';
 import type { CasaMascota, IdMueble } from '../game/casa';
-import { ALTO_SALA, disposicion, type Colocada } from './disposicionCasa';
+import { ALTO_SALA, COLGADOS, disposicion, type Colocada } from './disposicionCasa';
 import { escalon } from './escalon';
 import { IMAGENES_CASA } from './imagenesCasa';
 import { MEDIDAS_CASA, type PiezaCasa } from './medidasCasa';
@@ -25,6 +25,11 @@ const VUELTA_MS: Partial<Record<PiezaCasa, number>> = {
   adorno_acuario: 5200,
   adorno_chimenea: 1300,
   adorno_vitrina: 3600,
+  // Los de dos fotogramas: medio tictac, media llama, medio aleteo cada uno.
+  adorno_reloj: 2000,
+  adorno_vela: 1000,
+  adorno_radio: 1200,
+  adorno_cactus: 900,
   cuenco_marmol: 1300,
 };
 
@@ -75,7 +80,7 @@ export function Habitacion({
           unidad={unidad}
         />
         {adorno && (
-          <Mueble pieza={adorno} sitio={sitio.adorno} unidad={unidad} sombra={adorno !== 'adorno_bombilla'} />
+          <Mueble pieza={adorno} sitio={sitio.adorno} unidad={unidad} sombra={COLGADOS[adorno] === undefined} />
         )}
         {alfombra && <Mueble pieza={alfombra} sitio={sitio.alfombra} unidad={unidad} />}
         {cama && <Mueble pieza={cama} sitio={sitio.cama} unidad={unidad} sombra />}

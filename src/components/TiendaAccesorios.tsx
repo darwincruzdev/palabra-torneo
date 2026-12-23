@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import {
   Image,
   Modal,
@@ -16,11 +16,24 @@ import { Texto } from './Texto';
 import { SpriteMascota } from './SpriteMascota';
 import { IMAGENES_ACCESORIOS } from './imagenesAccesorios';
 import { precargarCasa } from './precargaHojas';
-import { estilosTienda, Prueba, pts, useCompra } from './piezasTienda';
+import {
+  anchoDeTarjeta,
+  estilosTienda,
+  Filtros,
+  pasaElFiltro,
+  Prueba,
+  pts,
+  PuntoDeGama,
+  useCompra,
+  useEstable,
+  Vacio,
+  type FiltroGama,
+} from './piezasTienda';
 import { TiendaCasa } from './TiendaCasa';
 import {
   ACCESORIOS,
   catalogo,
+  gamaDe,
   NOMBRES_DE_RANURA,
   RANURAS,
   type AccesoriosMascota,
@@ -50,7 +63,8 @@ import { colores, espaciado, fuentes, radio, texto as escala } from '../tema';
  * ranura va a lo suyo.
  *
  * Arriba, fijo, el probador: la mascota con lo que lleva y lo que se está
- * probando. Debajo, el catálogo en cuadrícula, del más barato al más caro.
+ * probando. Debajo, el catálogo en cuadrícula, del más barato al más caro, con
+ * dos filtros que se combinan: la ranura, y la gama o lo que ya es suyo.
  * Tocar algo comprado se lo pone o se lo quita; tocar algo por comprar sólo
  * se lo prueba. Comprar es siempre un botón aparte, en el probador, y lo caro
  * pide una segunda pulsación: así no se compra nada al desplazar la lista.
@@ -117,8 +131,7 @@ const NOMBRES_DE_SECCION: Record<Seccion, string> = {
 const ANCHO_HOJA = 600;
 /** Lo más ancha que se pone la hoja en un monitor. */
 const TOPE_HOJA = 560;
-/** Con este ancho de catálogo caben tres tarjetas por fila. */
-const ANCHO_TRES = 440;
+const GAMAS_DE_ROPA = { humilde: 'Barato', media: 'Medio', alta: 'Caro' };
 /** Lo justo para que quepan las alas y el aura. */
 const LADO_PROBADOR = 116;
 /** El bicho dentro de su tarjeta del escaparate. */
@@ -143,11 +156,14 @@ export function TiendaAccesorios({
   const anchoHoja = ancha ? Math.min(TOPE_HOJA, ventana.width - espaciado.xl * 2) : ventana.width;
   // Sin el borde de la hoja, que también ocupa.
   const anchoCatalogo = anchoHoja - espaciado.md * 2 - (ancha ? 2 : 0);
-  const columnas = anchoCatalogo >= ANCHO_TRES ? 3 : 2;
-  const anchoTarjeta = Math.floor((anchoCatalogo - espaciado.sm * (columnas - 1)) / columnas);
+  const anchoTarjeta = anchoDeTarjeta(anchoCatalogo);
 
   const [seccion, setSeccion] = useState<Seccion>('accesorios');
   const [filtro, setFiltro] = useState<Ranura | null>(null);
+  const [gama, setGama] = useState<FiltroGama>(null);
+  const lista = useRef<ScrollView>(null);
+  // Otro filtro es otra lista: se empieza por arriba.
+  useEffect(() => lista.current?.scrollTo({ y: 0, animated: false }), [filtro, gama]);
   const { probando, probar, ...compra } = useCompra<IdAccesorio>(
     (id) => ACCESORIOS[id].precio,
     comprar
@@ -156,6 +172,17 @@ export function TiendaAccesorios({
   useEffect(() => {
     if (visible) precargarCasa();
   }, [visible]);
+
+  const ids = catalogo(filtro ?? undefined).filter((id) =>
+    pasaElFiltro(gama, gamaDe(id), comprados.includes(id))
+  );
+  // Lo comprado se pone o se quita; lo que no, sólo se prueba.
+  const tocar = useEstable((id: IdAccesorio) => {
+    const { ranura } = ACCESORIOS[id];
+    if (!comprados.includes(id)) return probar(probando === id ? null : id);
+    poner(ranura, puestos[ranura] === id ? null : id);
+    if (probando && ACCESORIOS[probando].ranura === ranura) probar(null);
+  });
 
   const salir = () => {
     probar(null);
@@ -263,63 +290,46 @@ export function TiendaAccesorios({
             <Corral
               escaparate={mascotas}
               actual={especie}
-              ancho={anchoTarjeta}
+              ancho={Math.floor((anchoCatalogo - espaciado.sm * (ancha ? 2 : 1)) / (ancha ? 3 : 2))}
               cerrar={salir}
             />
           ) : (
             <>
-              <View style={estilos.pestanas} accessibilityRole="tablist">
-                {([null, ...RANURAS] as (Ranura | null)[]).map((r) => {
-                  const activa = filtro === r;
-                  return (
-                    <Pressable
-                      key={r ?? 'todo'}
-                      onPress={() => setFiltro(r)}
-                      accessibilityRole="tab"
-                      accessibilityState={{ selected: activa }}
-                      style={[estilos.pestana, activa && estilos.pestanaActiva]}
-                    >
-                      <Texto
-                        numberOfLines={1}
-                        style={[estilos.pestanaTexto, activa && estilos.pestanaTextoActiva]}
-                      >
-                        {r ? NOMBRES_DE_RANURA[r] : 'Todo'}
-                      </Texto>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <Filtros
+                ranuras={RANURAS}
+                nombres={NOMBRES_DE_RANURA}
+                ranura={filtro}
+                elegirRanura={setFiltro}
+                nombresDeGama={GAMAS_DE_ROPA}
+                gama={gama}
+                elegirGama={setGama}
+              />
 
               <ScrollView
+                ref={lista}
                 style={estilos.catalogo}
                 contentContainerStyle={estilos.cuadricula}
                 showsVerticalScrollIndicator={false}
               >
-                {catalogo(filtro ?? undefined).map((id) => {
-                  const { ranura, nombre, precio } = ACCESORIOS[id];
-                  const tiene = comprados.includes(id);
-                  const puesto = puestos[ranura] === id;
+                {ids.length === 0 && <Vacio />}
+                {ids.map((id) => {
+                  const { ranura, precio } = ACCESORIOS[id];
                   return (
                     <Articulo
                       key={id}
                       id={id}
                       ancho={anchoTarjeta}
-                      estado={puesto ? 'puesto' : tiene ? 'armario' : precio > puntos ? 'caro' : 'venta'}
-                      elegido={probando === id}
-                      ranura={filtro ? null : NOMBRES_DE_RANURA[ranura]}
-                      onPress={() => {
-                        if (tiene) {
-                          poner(ranura, puesto ? null : id);
-                          if (probando && ACCESORIOS[probando].ranura === ranura) probar(null);
-                        } else {
-                          probar(probando === id ? null : id);
-                        }
-                      }}
-                      etiqueta={
-                        tiene
-                          ? `${puesto ? 'Quitarle' : 'Ponerle'} ${nombre}`
-                          : `Probarle ${nombre}, ${pts(precio)}`
+                      estado={
+                        puestos[ranura] === id
+                          ? 'puesto'
+                          : comprados.includes(id)
+                            ? 'armario'
+                            : precio > puntos
+                              ? 'caro'
+                              : 'venta'
                       }
+                      elegido={probando === id}
+                      tocar={tocar}
                     />
                   );
                 })}
@@ -380,28 +390,30 @@ function Lleva({ puestos }: { puestos: AccesoriosMascota }) {
 
 type EstadoArticulo = 'puesto' | 'armario' | 'venta' | 'caro';
 
-function Articulo({
+/** Con cincuenta en la lista, sólo se repinta la que cambia. */
+const Articulo = memo(function Articulo({
   id,
   ancho,
   estado,
   elegido,
-  ranura,
-  onPress,
-  etiqueta,
+  tocar,
 }: {
   id: IdAccesorio;
   ancho: number;
   estado: EstadoArticulo;
   elegido: boolean;
-  /** En «Todo», de qué ranura es. */
-  ranura: string | null;
-  onPress: () => void;
-  etiqueta: string;
+  tocar: (id: IdAccesorio) => void;
 }) {
   const { nombre, precio } = ACCESORIOS[id];
+  const etiqueta =
+    estado === 'puesto'
+      ? `Quitarle ${nombre}`
+      : estado === 'armario'
+        ? `Ponerle ${nombre}`
+        : `Probarle ${nombre}, ${pts(precio)}`;
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => tocar(id)}
       accessibilityRole="button"
       accessibilityState={{ selected: elegido || estado === 'puesto' }}
       accessibilityLabel={etiqueta}
@@ -422,7 +434,7 @@ function Articulo({
         />
       </View>
       <Texto
-        numberOfLines={1}
+        numberOfLines={2}
         style={[estilos.articuloNombre, estado === 'caro' && estilos.textoAtenuado]}
       >
         {nombre}
@@ -434,22 +446,18 @@ function Articulo({
           </View>
         ) : estado === 'armario' ? (
           <View style={estilos.chapa}>
-            <Texto style={estilos.chapaTexto}>En tu armario</Texto>
+            <Texto style={estilos.chapaTexto}>Comprado</Texto>
           </View>
         ) : (
           <Texto style={[estilos.precio, estado === 'caro' && estilos.precioCaro]}>
             {pts(precio)}
           </Texto>
         )}
-        {ranura && (
-          <Texto style={estilos.articuloRanura} numberOfLines={1}>
-            {ranura}
-          </Texto>
-        )}
+        <PuntoDeGama gama={gamaDe(id)} />
       </View>
     </Pressable>
   );
-}
+});
 
 /**
  * Las doce mascotas, por niveles.
@@ -779,7 +787,6 @@ const estilos = { ...estilosTienda, ...StyleSheet.create({
     paddingBottom: espaciado.lg,
   },
   miniatura: { width: 60, height: 48, ...pixelado },
-  articuloRanura: { flexShrink: 1, color: colores.textoTenue, fontSize: escala.micro },
 
   botonTienda: {
     flexDirection: 'row',

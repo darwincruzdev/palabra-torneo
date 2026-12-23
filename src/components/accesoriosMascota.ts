@@ -26,7 +26,8 @@ import type { EstadoSprite, Variante } from './hojasMascota';
  * - `DIBUJOS` (dibujosAccesorios.ts, generado al dibujarlos): de cada
  *   accesorio, su tamaño y qué punto de su dibujo se apoya en la ranura.
  *
- * Lo de la espalda (capa, alas, aura) se pinta detrás del bicho: `detras`.
+ * Lo de la espalda (capa, alas, aura) se pinta detrás del bicho: `detras`,
+ * menos el flotador, que lo lleva alrededor (`ALREDEDOR`).
  * Menos cuando se aleja (`run_up`), que la capa y las alas van por delante.
  *
  * Esto sólo cruza las dos y no pinta nada: sin `require` de imágenes, para
@@ -56,6 +57,10 @@ export const SIN_CUELLO: readonly EstadoSprite[] = ['eat', 'run_up'];
 const LOMO: Partial<Record<IdAccesorio, [number, number]>> = {
   capa_roja: [20, -6],
   aura_dorada: [24, -4],
+  capa_lluvia: [20, -6],
+  mochila_escolar: [22, -22],
+  guitarra: [22, -12],
+  flotador_patito: [34, -6],
 };
 const LOMO_DE_SERIE: [number, number] = [26, -6];
 /**
@@ -73,7 +78,21 @@ const ENCOGIDAS: readonly EstadoSprite[] = ['sit', 'groom', 'sniff'];
 export const SUELO_HOJA = 124;
 
 /** Lo que, además, ondea hacia atrás: su dibujo se tumba un cuarto de vuelta. */
-const ONDEA: readonly IdAccesorio[] = ['capa_roja'];
+const ONDEA: readonly IdAccesorio[] = ['capa_roja', 'capa_lluvia'];
+
+/** Lo que cuelga hasta abajo: donde el cuerpo se encoge, no pasa del suelo. */
+const HASTA_EL_SUELO: readonly IdAccesorio[] = [
+  'capa_roja',
+  'capa_lluvia',
+  'mochila_escolar',
+  'lazo_gigante',
+  'flotador_patito',
+  'guitarra',
+  'espada_madera',
+];
+
+/** Lo de la espalda que en realidad lo rodea: lo de delante, por delante. */
+export const ALREDEDOR: readonly IdAccesorio[] = ['flotador_patito'];
 
 /** Cómo se pinta un accesorio en una hoja: su caja y por dónde va. */
 export type Colocacion = {
@@ -162,7 +181,7 @@ export function colocar(
   const cuelga =
     ranura === 'cuello'
       ? ENCOGIDAS.includes(estado) || estado === 'stretch'
-      : id === 'capa_roja' && !alLomo && ENCOGIDAS.includes(estado);
+      : HASTA_EL_SUELO.includes(id) && !alLomo && ENCOGIDAS.includes(estado);
   if (cuelga) {
     for (let i = 0; i < FOTOGRAMAS; i += 1) y[i] = Math.min(y[i], SUELO_HOJA - alto);
   }
@@ -177,7 +196,9 @@ export function colocar(
     id,
     ranura,
     // Vista por detrás, la capa y las alas tapan el lomo; el aura la rodea igual.
-    detras: ranura === 'espalda' && (hoja.vista !== 'espalda' || id === 'aura_dorada'),
+    detras:
+      ranura === 'espalda' &&
+      (id === 'aura_dorada' || (hoja.vista === 'espalda') === ALREDEDOR.includes(id)),
     dibujo: conPerfil ? 'perfil' : 'frente',
     espejo,
     giro,

@@ -5,8 +5,8 @@
 - `src/components/medidasCasa.ts`: tamaño y fotogramas de cada pieza, aparte y
   sin imágenes para que se pueda probar en Node.
 
-Añadir un mueble es su función en `muebles.py` (o `fondos.py`), su entrada en
-`src/game/casa.ts` y su precio en `firestore.rules`.
+Añadir un mueble es su función en `muebles.py`, `fondos.py` o `segunda_tanda.py`,
+su entrada en `src/game/casa.ts` y su precio en `firestore.rules`.
 
 Uso:  python dibujar.py
 """
@@ -17,6 +17,7 @@ from PIL import Image
 from fondos import FONDOS
 from lienzo import guardar
 from muebles import ADORNOS, ALFOMBRAS, CAMAS, CUENCOS
+import segunda_tanda as mas
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 COMPONENTES = os.path.join(AQUI, '..', '..', '..', 'src', 'components')
@@ -39,15 +40,15 @@ def main():
     def saca(nombre, cuadros):
         guardar(cuadros, os.path.join(AQUI, nombre + '.png'))
 
-    for nombre, f in FONDOS.items():
+    for nombre, f in {**FONDOS, **mas.FONDOS}.items():
         cuadros = [f()]
         saca(nombre, cuadros)
         piezas[nombre] = (cuadros, False)
-    for f in ALFOMBRAS + CUENCOS + ADORNOS:
+    for f in ALFOMBRAS + mas.ALFOMBRAS + CUENCOS + mas.CUENCOS + ADORNOS + mas.ADORNOS:
         cuadros = f()
         saca(f.__name__, cuadros)
         piezas[f.__name__] = (cuadros, False)
-    for f in CAMAS:
+    for f in CAMAS + mas.CAMAS:
         detras, delante = f()
         saca(f.__name__, detras)
         if delante:

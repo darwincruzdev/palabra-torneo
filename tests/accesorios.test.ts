@@ -329,10 +329,10 @@ describe('la tienda', () => {
   const HOY = '2026-12-17';
   const nueva = (): Mascota => adoptar('panda', 'Nube', 0, HOY);
 
-  it('los precios: gafas de sol 1, gorro 3, gafas de meme 5', () => {
+  it('los precios: gafas de sol 1, gorro 2, gafas de meme 3', () => {
     assert.equal(ACCESORIOS.gafas_sol.precio, 1);
-    assert.equal(ACCESORIOS.gorro_navidad.precio, 3);
-    assert.equal(ACCESORIOS.gafas_meme.precio, 5);
+    assert.equal(ACCESORIOS.gorro_navidad.precio, 2);
+    assert.equal(ACCESORIOS.gafas_meme.precio, 3);
   });
 
   it('con puntos de sobra se compra, se paga y se lo pone', () => {
@@ -340,17 +340,17 @@ describe('la tienda', () => {
     assert.ok(compra.ok);
     const m = compra.mascota;
     assert.deepEqual(m.desbloqueados, ['gorro_navidad']);
-    assert.equal(m.gastado, 3);
-    assert.equal(compradoEl(m, HOY), 3);
+    assert.equal(m.gastado, 2);
+    assert.equal(compradoEl(m, HOY), 2);
     assert.deepEqual(m.accesorios, { cabeza: 'gorro_navidad', ojos: null, cuello: null, espalda: null });
   });
 
   it('con los puntos justos también', () => {
-    assert.ok(comprarAccesorio(nueva(), 'gafas_meme', 5, HOY).ok);
+    assert.ok(comprarAccesorio(nueva(), 'gafas_meme', 3, HOY).ok);
   });
 
   it('sin puntos suficientes no se compra', () => {
-    assert.deepEqual(comprarAccesorio(nueva(), 'gafas_meme', 4, HOY), { ok: false, motivo: 'sin-puntos' });
+    assert.deepEqual(comprarAccesorio(nueva(), 'gafas_meme', 2, HOY), { ok: false, motivo: 'sin-puntos' });
     assert.deepEqual(comprarAccesorio(nueva(), 'gafas_sol', 0, HOY), { ok: false, motivo: 'sin-puntos' });
   });
 
@@ -376,8 +376,8 @@ describe('la tienda', () => {
     }
     assert.deepEqual(m.desbloqueados, ['gafas_sol', 'gorro_navidad', 'gafas_meme']);
     assert.deepEqual(m.accesorios, { cabeza: 'gorro_navidad', ojos: 'gafas_meme', cuello: null, espalda: null });
-    assert.equal(compradoEl(m, HOY), 9);
-    assert.equal(m.gastado, 9);
+    assert.equal(compradoEl(m, HOY), 6);
+    assert.equal(m.gastado, 6);
   });
 
   it('la despensa descuenta lo comprado, sin que cuente como comida', () => {
@@ -386,7 +386,7 @@ describe('la tienda', () => {
     const compra = comprarAccesorio(antes, 'gorro_navidad', despensaDe(ganado, antes, HOY), HOY);
     assert.ok(compra.ok);
     assert.equal(despensaDe(ganado, antes, HOY), 7);
-    assert.equal(despensaDe(ganado, compra.mascota, HOY), 4);
+    assert.equal(despensaDe(ganado, compra.mascota, HOY), 5);
     assert.equal(comidoEl(compra.mascota, HOY), 0);
     assert.deepEqual(compra.mascota.comido, {});
     // Ni hambre ni peso: comprar no es comer.

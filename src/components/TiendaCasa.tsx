@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import {
   catalogoCasa,
@@ -7,7 +7,6 @@ import {
   NOMBRES_DE_RANURA_CASA,
   RANURAS_CASA,
   type CasaMascota,
-  type Gama,
   type IdMueble,
   type RanuraCasa,
 } from '../game/casa';
@@ -20,7 +19,18 @@ import { DibujoMueble, Habitacion, unidadPara } from './Habitacion';
 import type { EstadoSprite } from './hojasMascota';
 import { IMAGENES_CASA } from './imagenesCasa';
 import { MEDIDAS_CASA } from './medidasCasa';
-import { estilosTienda, Prueba, pts, useCompra } from './piezasTienda';
+import {
+  estilosTienda,
+  Filtros,
+  pasaElFiltro,
+  Prueba,
+  pts,
+  PuntoDeGama,
+  useCompra,
+  useEstable,
+  Vacio,
+  type FiltroGama,
+} from './piezasTienda';
 import { SpriteMascota } from './SpriteMascota';
 import { Texto } from './Texto';
 
@@ -73,6 +83,10 @@ export function TiendaCasa({
   apaisada,
 }: Props) {
   const [filtro, setFiltro] = useState<RanuraCasa | null>(null);
+  const [gama, setGama] = useState<FiltroGama>(null);
+  const lista = useRef<ScrollView>(null);
+  // Otro filtro es otra lista: se empieza por arriba.
+  useEffect(() => lista.current?.scrollTo({ y: 0, animated: false }), [filtro, gama]);
   const { probando, probar, ...compra } = useCompra<IdMueble>((id) => MUEBLES[id].precio, comprar);
 
   const ranuraProbada = probando && MUEBLES[probando].ranura;
@@ -81,12 +95,20 @@ export function TiendaCasa({
   // Sin los bordes del marco.
   const anchoSala = (apaisada ? ancho - ANCHO_FICHA - espaciado.md : ancho) - 2;
 
-  const tocar = (id: IdMueble) => {
+  const tocar = useEstable((id: IdMueble) => {
     const { ranura } = MUEBLES[id];
     if (!comprados.includes(id)) return probar(probando === id ? null : id);
     poner(ranura, puestos[ranura] === id ? null : id);
     if (ranuraProbada === ranura) probar(null);
-  };
+  });
+  const grupos = (filtro ? [filtro] : RANURAS_CASA)
+    .map((ranura) => ({
+      ranura,
+      ids: catalogoCasa(ranura).filter((id) =>
+        pasaElFiltro(gama, MUEBLES[id].gama, comprados.includes(id))
+      ),
+    }))
+    .filter(({ ids }) => ids.length > 0);
 
   return (
     <>
@@ -128,40 +150,30 @@ export function TiendaCasa({
         </View>
       </View>
 
-      <View style={estilosTienda.pestanas} accessibilityRole="tablist">
-        {([null, ...RANURAS_CASA] as (RanuraCasa | null)[]).map((r) => {
-          const activa = filtro === r;
-          return (
-            <Pressable
-              key={r ?? 'todo'}
-              onPress={() => setFiltro(r)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: activa }}
-              style={[estilosTienda.pestana, estilos.pestana, activa && estilosTienda.pestanaActiva]}
-            >
-              <Texto
-                numberOfLines={1}
-                style={[estilosTienda.pestanaTexto, activa && estilosTienda.pestanaTextoActiva]}
-              >
-                {r ? NOMBRES_DE_RANURA_CASA[r] : 'Todo'}
-              </Texto>
-            </Pressable>
-          );
-        })}
-      </View>
+      <Filtros
+        ranuras={RANURAS_CASA}
+        nombres={NOMBRES_DE_RANURA_CASA}
+        ranura={filtro}
+        elegirRanura={setFiltro}
+        nombresDeGama={GAMAS_EN_CORTO}
+        gama={gama}
+        elegirGama={setGama}
+      />
 
       <ScrollView
+        ref={lista}
         style={estilosTienda.catalogo}
         contentContainerStyle={estilos.catalogo}
         showsVerticalScrollIndicator={false}
       >
-        {(filtro ? [filtro] : RANURAS_CASA).map((ranura) => (
+        {grupos.length === 0 && <Vacio />}
+        {grupos.map(({ ranura, ids }) => (
           <View key={ranura} style={estilos.grupo}>
             {!filtro && (
               <Texto style={estilos.grupoNombre}>{NOMBRES_DE_RANURA_CASA[ranura]}</Texto>
             )}
             <View style={estilos.cuadricula}>
-              {catalogoCasa(ranura).map((id) => (
+              {ids.map((id) => (
                 <TarjetaMueble
                   key={id}
                   id={id}
@@ -176,7 +188,7 @@ export function TiendaCasa({
                           : 'venta'
                   }
                   elegido={probando === id}
-                  onPress={() => tocar(id)}
+                  tocar={tocar}
                 />
               ))}
             </View>
@@ -261,18 +273,19 @@ function Puestos({ puestos }: { puestos: CasaMascota }) {
 
 type EstadoMueble = 'puesto' | 'comprado' | 'venta' | 'caro';
 
-function TarjetaMueble({
+/** Con cincuenta en la lista, sólo se repinta la que cambia. */
+const TarjetaMueble = memo(function TarjetaMueble({
   id,
   ancho,
   estado,
   elegido,
-  onPress,
+  tocar,
 }: {
   id: IdMueble;
   ancho: number;
   estado: EstadoMueble;
   elegido: boolean;
-  onPress: () => void;
+  tocar: (id: IdMueble) => void;
 }) {
   const { nombre, precio, gama } = MUEBLES[id];
   const etiqueta =
@@ -283,7 +296,7 @@ function TarjetaMueble({
         : `Probar ${nombre}, ${pts(precio)}`;
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => tocar(id)}
       accessibilityRole="button"
       accessibilityState={{ selected: elegido || estado === 'puesto' }}
       accessibilityLabel={`${etiqueta}, ${NOMBRES_DE_GAMA[gama]}`}
@@ -316,13 +329,11 @@ function TarjetaMueble({
             {pts(precio)}
           </Texto>
         )}
-        <Texto style={[estilos.gama, { color: TINTA_DE_GAMA[gama] }]} numberOfLines={1}>
-          {NOMBRES_DE_GAMA[gama]}
-        </Texto>
+        <PuntoDeGama gama={gama} />
       </View>
     </Pressable>
   );
-}
+});
 
 /** El mueble en su tarjeta: entero, y los fondos por la ventana. */
 function Miniatura({ id, ancho, apagada }: { id: IdMueble; ancho: number; apagada: boolean }) {
@@ -350,11 +361,8 @@ function Miniatura({ id, ancho, apagada }: { id: IdMueble; ancho: number; apagad
   );
 }
 
-const TINTA_DE_GAMA: Record<Gama, string> = {
-  humilde: '#B79A78',
-  media: '#7FB8E0',
-  alta: colores.oro,
-};
+/** Los de los filtros, sin el «clase», que no cabe. */
+const GAMAS_EN_CORTO = { humilde: 'Humilde', media: 'Media', alta: 'Alta' };
 
 const estilos = StyleSheet.create({
   probador: { marginHorizontal: espaciado.md, marginTop: espaciado.md, gap: espaciado.sm },
@@ -385,9 +393,6 @@ const estilos = StyleSheet.create({
   puestosNombre: { flex: 1, color: colores.texto, fontSize: 12, lineHeight: 18 },
   puestosNada: { color: colores.textoTenue },
 
-  // Seis en un móvil: cada una lo que mida su nombre.
-  pestana: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', paddingHorizontal: 6 },
-
   catalogo: {
     gap: espaciado.md,
     paddingHorizontal: espaciado.md,
@@ -406,5 +411,4 @@ const estilos = StyleSheet.create({
   miniatura: { height: ALTO_MINIATURA, overflow: 'hidden' },
   miniaturaFondo: { justifyContent: 'flex-start' },
   encima: { position: 'absolute', left: 0, top: 0 },
-  gama: { flexShrink: 1, fontFamily: fuentes.titular, fontSize: escala.micro },
 });

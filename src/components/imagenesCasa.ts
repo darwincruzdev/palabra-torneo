@@ -27,6 +27,18 @@ export const IMAGENES_CASA: Record<PiezaCasa, { detras: number; delante?: number
   fondo_palacio: {
     detras: require('../../assets/mascotas/casa/fondo_palacio.png'),
   },
+  fondo_trastero: {
+    detras: require('../../assets/mascotas/casa/fondo_trastero.png'),
+  },
+  fondo_posteres: {
+    detras: require('../../assets/mascotas/casa/fondo_posteres.png'),
+  },
+  fondo_nordico: {
+    detras: require('../../assets/mascotas/casa/fondo_nordico.png'),
+  },
+  fondo_gamer: {
+    detras: require('../../assets/mascotas/casa/fondo_gamer.png'),
+  },
   alfombra_carton: {
     detras: require('../../assets/mascotas/casa/alfombra_carton.png'),
   },
@@ -44,6 +56,18 @@ export const IMAGENES_CASA: Record<PiezaCasa, { detras: number; delante?: number
   },
   alfombra_real: {
     detras: require('../../assets/mascotas/casa/alfombra_real.png'),
+  },
+  alfombra_periodico: {
+    detras: require('../../assets/mascotas/casa/alfombra_periodico.png'),
+  },
+  alfombra_esterilla: {
+    detras: require('../../assets/mascotas/casa/alfombra_esterilla.png'),
+  },
+  alfombra_redonda: {
+    detras: require('../../assets/mascotas/casa/alfombra_redonda.png'),
+  },
+  alfombra_cuadros: {
+    detras: require('../../assets/mascotas/casa/alfombra_cuadros.png'),
   },
   cuenco_lata: {
     detras: require('../../assets/mascotas/casa/cuenco_lata.png'),
@@ -63,6 +87,18 @@ export const IMAGENES_CASA: Record<PiezaCasa, { detras: number; delante?: number
   cuenco_oro: {
     detras: require('../../assets/mascotas/casa/cuenco_oro.png'),
   },
+  cuenco_taper: {
+    detras: require('../../assets/mascotas/casa/cuenco_taper.png'),
+  },
+  cuenco_platito: {
+    detras: require('../../assets/mascotas/casa/cuenco_platito.png'),
+  },
+  cuenco_mantelito: {
+    detras: require('../../assets/mascotas/casa/cuenco_mantelito.png'),
+  },
+  cuenco_elevado: {
+    detras: require('../../assets/mascotas/casa/cuenco_elevado.png'),
+  },
   adorno_bombilla: {
     detras: require('../../assets/mascotas/casa/adorno_bombilla.png'),
   },
@@ -80,6 +116,18 @@ export const IMAGENES_CASA: Record<PiezaCasa, { detras: number; delante?: number
   },
   adorno_vitrina: {
     detras: require('../../assets/mascotas/casa/adorno_vitrina.png'),
+  },
+  adorno_reloj: {
+    detras: require('../../assets/mascotas/casa/adorno_reloj.png'),
+  },
+  adorno_vela: {
+    detras: require('../../assets/mascotas/casa/adorno_vela.png'),
+  },
+  adorno_radio: {
+    detras: require('../../assets/mascotas/casa/adorno_radio.png'),
+  },
+  adorno_cactus: {
+    detras: require('../../assets/mascotas/casa/adorno_cactus.png'),
   },
   cama_caja: {
     detras: require('../../assets/mascotas/casa/cama_caja.png'),
@@ -103,5 +151,20 @@ export const IMAGENES_CASA: Record<PiezaCasa, { detras: number; delante?: number
   cama_real: {
     detras: require('../../assets/mascotas/casa/cama_real.png'),
     delante: require('../../assets/mascotas/casa/cama_real_delante.png'),
+  },
+  cama_manta: {
+    detras: require('../../assets/mascotas/casa/cama_manta.png'),
+  },
+  cama_saco: {
+    detras: require('../../assets/mascotas/casa/cama_saco.png'),
+    delante: require('../../assets/mascotas/casa/cama_saco_delante.png'),
+  },
+  cama_puff: {
+    detras: require('../../assets/mascotas/casa/cama_puff.png'),
+    delante: require('../../assets/mascotas/casa/cama_puff_delante.png'),
+  },
+  cama_sofa: {
+    detras: require('../../assets/mascotas/casa/cama_sofa.png'),
+    delante: require('../../assets/mascotas/casa/cama_sofa_delante.png'),
   },
 };

@@ -37,11 +37,11 @@ const nueva = (): Mascota => adoptar('gatito', 'Bigotes', 0, HOY);
 
 /** Los precios que pidió Darwin, por ranura y de menos a más. */
 const PRECIOS: Record<RanuraCasa, number[]> = {
-  fondo: [6, 10, 20, 32, 65, 110],
-  alfombra: [3, 6, 14, 24, 48, 75],
-  cama: [4, 8, 18, 30, 60, 95],
-  cuenco: [3, 7, 16, 28, 55, 85],
-  adorno: [5, 9, 22, 36, 65, 100],
+  fondo: [3, 4, 5, 5, 10, 13, 15, 16, 32, 55],
+  alfombra: [2, 2, 3, 3, 7, 9, 11, 12, 24, 38],
+  cama: [2, 3, 4, 4, 9, 11, 14, 15, 30, 48],
+  cuenco: [2, 2, 3, 4, 8, 10, 13, 14, 28, 42],
+  adorno: [3, 3, 4, 5, 11, 13, 15, 18, 32, 50],
 };
 
 /** Con estos muebles comprados y puestos (el último de cada ranura). */
@@ -54,14 +54,14 @@ function conCasa(ids: IdMueble[], m = nueva()): Mascota {
 }
 
 describe('el catálogo de la casa', () => {
-  it('son treinta: cinco ranuras, dos de cada gama, a su precio', () => {
-    assert.equal(IDS.length, 30);
+  it('son cincuenta: en cada ranura cuatro humildes, cuatro medios y dos altos, a su precio', () => {
+    assert.equal(IDS.length, 50);
     for (const ranura of RANURAS_CASA) {
       const suyos = catalogoCasa(ranura);
       assert.deepEqual(suyos.map((id) => MUEBLES[id].precio), PRECIOS[ranura], ranura);
       assert.deepEqual(
         suyos.map((id) => MUEBLES[id].gama),
-        GAMAS.flatMap((g) => [g, g]),
+        GAMAS.flatMap((g) => (g === 'alta' ? [g, g] : [g, g, g, g])),
         ranura
       );
     }
@@ -72,7 +72,7 @@ describe('el catálogo de la casa', () => {
   });
 
   it('sin nombres repetidos', () => {
-    assert.equal(new Set(IDS.map((id) => MUEBLES[id].nombre)).size, 30);
+    assert.equal(new Set(IDS.map((id) => MUEBLES[id].nombre)).size, 50);
   });
 
   it('la regla de Firestore tiene los mismos ids a los mismos precios', () => {
@@ -102,7 +102,7 @@ describe('comprar muebles', () => {
 
   it('sale de la despensa', () => {
     const m = conCasa(['cama_cesta']);
-    assert.equal(despensaDe({ [HOY]: 40 }, m, HOY), 10);
+    assert.equal(despensaDe({ [HOY]: 40 }, m, HOY), 25);
   });
 
   it('ni dos veces el mismo, ni lo que no existe', () => {
@@ -119,7 +119,7 @@ describe('comprar muebles', () => {
     assert.deepEqual(m.desbloqueados, ['corona']);
     assert.equal(m.accesorios?.cabeza, 'corona');
     assert.deepEqual(m.casaDesbloqueada, ['fondo_cabana', 'cama_real']);
-    assert.equal(m.gastado, 20 + 75 + 95);
+    assert.equal(m.gastado, 10 + 38 + 48);
   });
 
   it('un mueble de una versión más nueva no se pierde al comprar otro', () => {

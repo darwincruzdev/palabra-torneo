@@ -26,11 +26,11 @@ describe('los dibujos', () => {
     }
   });
 
-  it('entre todos no llegan a 64 KB', () => {
+  it('entre todos no llegan a 96 KB', () => {
     const peso = readdirSync(CARPETA)
       .filter((f) => f.endsWith('.png'))
       .reduce((suma, f) => suma + statSync(join(CARPETA, f)).size, 0);
-    assert.ok(peso < 64 * 1024, `${peso} bytes`);
+    assert.ok(peso < 96 * 1024, `${peso} bytes`);
   });
 
   it('los adornos se mueven; lo demás, salvo la fuente, no', () => {
@@ -87,6 +87,9 @@ describe('dónde va cada cosa', () => {
   it('la bombilla cuelga del techo', () => {
     const d = disposicion(157, 1, { adorno: 'adorno_bombilla' });
     assert.equal(d.adorno.y, MEDIDAS_CASA.adorno_bombilla.alto);
+    // El reloj, en la pared: ni toca el techo ni el suelo.
+    const reloj = disposicion(157, 1, { adorno: 'adorno_reloj' }).adorno.y;
+    assert.ok(reloj - MEDIDAS_CASA.adorno_reloj.alto > 8 && reloj < 90, `${reloj}`);
   });
 });
 

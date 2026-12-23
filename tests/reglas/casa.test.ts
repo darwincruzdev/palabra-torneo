@@ -129,7 +129,7 @@ describe('comprar cada mueble', () => {
   it('un mueble y un accesorio con un solo pago, tampoco', async () => {
     const conRopa = comprarAccesorio(comprado(BASE, 'cama_real'), 'gafas_sol', 999, HOY);
     if (!conRopa.ok) throw new Error(conRopa.motivo);
-    await assertFails(setDoc(suMascota(), { ...conRopa.mascota, gastado: BASE.gastado + 95 }));
+    await assertFails(setDoc(suMascota(), { ...conRopa.mascota, gastado: BASE.gastado + MUEBLES.cama_real.precio }));
   });
 
   it('ni repetido, ni inventado, ni de otra tienda', async () => {
@@ -174,7 +174,7 @@ describe('poner, cambiar y quitar', () => {
     await assertFails(
       setDoc(suMascota(), {
         ...AMUEBLADA,
-        gastado: AMUEBLADA.gastado + 5,
+        gastado: AMUEBLADA.gastado + MUEBLES.adorno_bombilla.precio,
         casaDesbloqueada: [...sin, 'adorno_vitrina', 'adorno_bombilla'],
       })
     );

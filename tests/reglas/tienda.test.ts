@@ -93,7 +93,7 @@ describe('comprar cada cosmético', () => {
     const m = comprada(BASE, 'pajarita');
     await sembrar(m);
     await assertFails(
-      setDoc(suMascota(), { ...m, desbloqueados: [...m.desbloqueados!, 'pajarita'], gastado: m.gastado + 6 })
+      setDoc(suMascota(), { ...m, desbloqueados: [...m.desbloqueados!, 'pajarita'], gastado: m.gastado + ACCESORIOS.pajarita.precio })
     );
   });
 });

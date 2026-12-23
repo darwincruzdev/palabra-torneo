@@ -648,7 +648,7 @@ service cloud.firestore {
           let d = request.resource.data;
           return (!('accesorios' in d) || accesoriosCreibles(d.accesorios))
             && (!('comprado' in d) || (d.comprado is map && d.comprado.size() <= 40))
-            && (!('desbloqueados' in d) || desbloqueadosCreibles(d.desbloqueados))
+            && (!('desbloqueados' in d) || (d.desbloqueados is list && d.desbloqueados.size() == 0))
             && soloLoComprado();
         }
 
@@ -682,50 +682,43 @@ service cloud.firestore {
                 && ahora.get('coloresV', 0) == 2);
         }
 
-        // La tienda: el precio y la ranura de cada id, los de `ACCESORIOS` en
-        // src/game/accesorios.ts. En mapas y no en listas: buscar una clave
-        // cuesta una expresión, y una regla de Firestore sólo puede evaluar
-        // mil por escritura; con listas y una suma por artículo, una mascota
-        // con tres cosas compradas ya no podía ni guardar un cuidado.
-        function precios() {
-          return {
-            'gafas_sol': 1,
-            'gorro_navidad': 3,
-            'gafas_meme': 5,
-            'gorra_atras': 5,
-            'boina': 8,
-            'sombrero_vaquero': 15,
-            'casco_vikingo': 30,
-            'corona': 75,
-            'gafas_3d': 3,
-            'parche_pirata': 10,
-            'monoculo': 25,
-            'panuelo_rojo': 4,
-            'pajarita': 6,
-            'bufanda_rayas': 12,
-            'cadena_oro': 40,
-            'capa_roja': 35,
-            'alas_angel': 60,
-            'aura_dorada': 100
-          };
-        }
-
-        // Los de cada ranura. Por ranura y no en un mapa con todos: sólo se
-        // construye la lista de la que cambia, que es una al comprar.
-        function idsDe(ranura) {
+        // La tienda: qué va en cada ranura y lo que cuesta, lo de `ACCESORIOS`
+        // en src/game/accesorios.ts (lo comprueba tests/tienda.test.ts).
+        //
+        // Una regla de Firestore evalúa como mucho mil expresiones por
+        // escritura, y cada entrada de un mapa o de una lista cuesta. Por eso
+        // los ids van en un patrón, que es una expresión tenga los que tenga,
+        // y el mapa de precios que se construye es sólo el de la ranura de lo
+        // que se compra.
+        function patronDe(ranura) {
           return ranura == 'cabeza'
-            ? ['gorro_navidad', 'gorra_atras', 'boina', 'sombrero_vaquero', 'casco_vikingo', 'corona']
-            : (ranura == 'ojos' ? ['gafas_sol', 'gafas_meme', 'gafas_3d', 'parche_pirata', 'monoculo']
-            : (ranura == 'cuello' ? ['panuelo_rojo', 'pajarita', 'bufanda_rayas', 'cadena_oro']
-            : ['capa_roja', 'alas_angel', 'aura_dorada']));
+            ? 'gorro_navidad|cinta_deportiva|gorra_atras|gorro_lana|flor_cabeza|boina|visera_playa|sombrero_paja|sombrero_vaquero|auriculares_gamer|sombrero_mago|casco_vikingo|corona|corona_cristal'
+            : (ranura == 'ojos'
+            ? 'gafas_sol|gafas_3d|gafas_redondas|gafas_meme|gafas_corazon|antifaz_heroe|gafas_buceo|parche_pirata|gafas_aviador|gafas_neon|visor_futurista|monoculo|gafas_estrella'
+            : (ranura == 'cuello'
+            ? 'panuelo_rojo|collar_cascabel|pajarita|collar_flores|babero|corbata|bufanda_rayas|panuelo_pirata|bufanda_invierno|medalla_campeon|cadena_oro|collar_diamantes'
+            : 'mochila_escolar|lazo_gigante|flotador_patito|capa_lluvia|espada_madera|guitarra|capa_roja|alas_mariposa|alas_angel|aura_dorada|alas_dragon'));
         }
 
-        // Lo comprado en la tienda: ids que existen, sin repetir y pocos.
-        function desbloqueadosCreibles(l) {
-          return l is list && l.size() <= 40
-            && (l.size() == 0
-                || (l.toSet().size() == l.size()
-                    && precios().keys().hasAll(l)));
+        function preciosDe(id) {
+          return id.matches(patronDe('cabeza'))
+            ? {'gorro_navidad': 2, 'cinta_deportiva': 2, 'gorra_atras': 3, 'gorro_lana': 3,
+               'flor_cabeza': 3, 'boina': 4, 'visera_playa': 4, 'sombrero_paja': 7,
+               'sombrero_vaquero': 8, 'auriculares_gamer': 10, 'sombrero_mago': 12,
+               'casco_vikingo': 15, 'corona': 38, 'corona_cristal': 42}
+            : (id.matches(patronDe('ojos'))
+            ? {'gafas_sol': 1, 'gafas_3d': 2, 'gafas_redondas': 2, 'gafas_meme': 3,
+               'gafas_corazon': 3, 'antifaz_heroe': 4, 'gafas_buceo': 4, 'parche_pirata': 5,
+               'gafas_aviador': 7, 'gafas_neon': 9, 'visor_futurista': 11, 'monoculo': 12,
+               'gafas_estrella': 35}
+            : (id.matches(patronDe('cuello'))
+            ? {'panuelo_rojo': 2, 'collar_cascabel': 2, 'pajarita': 3, 'collar_flores': 3,
+               'babero': 3, 'corbata': 5, 'bufanda_rayas': 6, 'panuelo_pirata': 7,
+               'bufanda_invierno': 10, 'medalla_campeon': 12, 'cadena_oro': 20,
+               'collar_diamantes': 38}
+            : {'mochila_escolar': 3, 'lazo_gigante': 4, 'flotador_patito': 5,
+               'capa_lluvia': 5, 'espada_madera': 9, 'guitarra': 13, 'capa_roja': 18,
+               'alas_mariposa': 18, 'alas_angel': 30, 'aura_dorada': 50, 'alas_dragon': 55}));
         }
 
         // Nadie lleva puesto lo que no ha comprado.
@@ -749,7 +742,7 @@ service cloud.firestore {
         }
 
         function compraUno(antes, nuevo) {
-          let p = precios();
+          let p = preciosDe(nuevo);
           return nuevo is string
             && nuevo in p
             && !(nuevo in antes)
@@ -757,7 +750,7 @@ service cloud.firestore {
         }
 
         function desbloqueadosEnUpdate(antes, ahora) {
-          return ahora is list && ahora.size() <= 40
+          return ahora is list && ahora.size() <= 50
             && compraPagada(antes, ahora)
             && (ahora.size() == 0 || ahora[0:antes.size()] == antes || ahora.toSet().hasAll(antes));
         }
@@ -766,7 +759,7 @@ service cloud.firestore {
           let id = accAhora.get(ranura, null);
           return id == accAntes.get(ranura, null)
             || id == null
-            || (id in desAhora && id in idsDe(ranura));
+            || (id in desAhora && id.matches(patronDe(ranura)));
         }
 
         function accesoriosEnUpdate(accAntes, accAhora, desAhora) {
@@ -795,22 +788,31 @@ service cloud.firestore {
 
         // La casa: los precios de `MUEBLES` en src/game/casa.ts. Sólo se
         // construye el mapa de la ranura del mueble, que va delante en su id
-        // (`cama_dosel`): seis entradas en vez de treinta.
+        // (`cama_dosel`): diez entradas en vez de cincuenta.
         function preciosDeCasa(id) {
           return id.matches('fondo_.*')
-            ? {'fondo_sotano': 6, 'fondo_buhardilla': 10, 'fondo_cabana': 20,
-               'fondo_estudio': 32, 'fondo_atico': 65, 'fondo_palacio': 110}
+            ? {'fondo_sotano': 3, 'fondo_trastero': 4, 'fondo_buhardilla': 5,
+               'fondo_posteres': 5, 'fondo_cabana': 10, 'fondo_nordico': 13,
+               'fondo_gamer': 15, 'fondo_estudio': 16, 'fondo_atico': 32,
+               'fondo_palacio': 55}
             : (id.matches('alfombra_.*')
-            ? {'alfombra_carton': 3, 'alfombra_felpudo': 6, 'alfombra_rayas': 14,
-               'alfombra_nube': 24, 'alfombra_persa': 48, 'alfombra_real': 75}
+            ? {'alfombra_carton': 2, 'alfombra_periodico': 2, 'alfombra_felpudo': 3,
+               'alfombra_esterilla': 3, 'alfombra_rayas': 7, 'alfombra_redonda': 9,
+               'alfombra_cuadros': 11, 'alfombra_nube': 12, 'alfombra_persa': 24,
+               'alfombra_real': 38}
             : (id.matches('cama_.*')
-            ? {'cama_caja': 4, 'cama_colchon': 8, 'cama_cojin': 18,
-               'cama_cesta': 30, 'cama_dosel': 60, 'cama_real': 95}
+            ? {'cama_caja': 2, 'cama_manta': 3, 'cama_colchon': 4, 'cama_saco': 4,
+               'cama_cojin': 9, 'cama_puff': 11, 'cama_sofa': 14, 'cama_cesta': 15,
+               'cama_dosel': 30, 'cama_real': 48}
             : (id.matches('cuenco_.*')
-            ? {'cuenco_lata': 3, 'cuenco_plastico': 7, 'cuenco_ceramica': 16,
-               'cuenco_doble': 28, 'cuenco_marmol': 55, 'cuenco_oro': 85}
-            : ({'adorno_bombilla': 5, 'adorno_planta': 9, 'adorno_lava': 22,
-               'adorno_acuario': 36, 'adorno_chimenea': 65, 'adorno_vitrina': 100}))));
+            ? {'cuenco_lata': 2, 'cuenco_taper': 2, 'cuenco_platito': 3,
+               'cuenco_plastico': 4, 'cuenco_ceramica': 8, 'cuenco_mantelito': 10,
+               'cuenco_elevado': 13, 'cuenco_doble': 14, 'cuenco_marmol': 28,
+               'cuenco_oro': 42}
+            : {'adorno_bombilla': 3, 'adorno_reloj': 3, 'adorno_vela': 4,
+               'adorno_planta': 5, 'adorno_lava': 11, 'adorno_radio': 13,
+               'adorno_cactus': 15, 'adorno_acuario': 18, 'adorno_chimenea': 32,
+               'adorno_vitrina': 50})));
         }
 
         // Los muebles comprados sólo crecen, de uno en uno y pagando. Lo que
@@ -888,7 +890,7 @@ service cloud.firestore {
 
         function enSuRanura(a, ranura) {
           let id = a.get(ranura, null);
-          return id == null || id in idsDe(ranura);
+          return id == null || id.matches(patronDe(ranura));
         }
 
         function visitaCreible(v) {

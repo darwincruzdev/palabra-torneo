@@ -309,6 +309,12 @@ export function construirMaqueta(hoy: string): {
   // De las de antes: sólo cabeza y ojos.
   conPuesto(mascotasFamilia.mama, { cabeza: 'gorro_navidad', ojos: 'gafas_sol' });
   conPuesto(mascotasFamilia.carmen, { cabeza: 'gorro_navidad', ojos: 'gafas_meme' });
+  conPuesto(mascotasFamilia.paco, {
+    cabeza: 'auriculares_gamer',
+    ojos: 'gafas_redondas',
+    cuello: 'corbata',
+    espalda: 'mochila_escolar',
+  });
   // Con puntos para probar la tienda: los últimos días no le dio nada de la
   // despensa (ya cerrados, así que ni el tamaño ni el peso cambian), y le
   // quedan para algo de los que piden confirmación.
@@ -321,13 +327,13 @@ export function construirMaqueta(hoy: string): {
     m.casa = Object.fromEntries(puestos.map((id) => [MUEBLES[id].ranura, id]));
   };
   conCasa(mascotasFamilia.lucia, ['fondo_palacio', 'alfombra_real', 'cama_real', 'cuenco_oro', 'adorno_vitrina']);
-  conCasa(mascotasFamilia.mama, ['fondo_estudio', 'alfombra_rayas', 'cama_cesta', 'cuenco_ceramica', 'adorno_acuario']);
-  conCasa(mascotasFamilia.papa, ['fondo_sotano', 'alfombra_carton', 'cama_caja', 'cuenco_lata', 'adorno_bombilla']);
-  conCasa(mascotasFamilia.paco, ['fondo_buhardilla', 'alfombra_felpudo', 'cama_colchon', 'cuenco_plastico', 'adorno_planta']);
+  conCasa(mascotasFamilia.mama, ['fondo_nordico', 'alfombra_redonda', 'cama_sofa', 'cuenco_mantelito', 'adorno_radio']);
+  conCasa(mascotasFamilia.papa, ['fondo_trastero', 'alfombra_periodico', 'cama_manta', 'cuenco_taper', 'adorno_reloj']);
+  conCasa(mascotasFamilia.paco, ['fondo_posteres', 'alfombra_esterilla', 'cama_saco', 'cuenco_platito', 'adorno_vela']);
   conCasa(
     mascotasFamilia.darwin,
     ['fondo_cabana', 'cama_caja', 'cuenco_doble', 'adorno_chimenea'],
-    ['fondo_atico', 'alfombra_persa', 'cama_dosel', 'cuenco_marmol', 'adorno_lava']
+    ['fondo_gamer', 'alfombra_cuadros', 'cama_puff', 'cuenco_elevado', 'adorno_cactus', 'cama_dosel']
   );
   // Unas con sus colores, para verlas en el parque. La mía no tiene: es de
   // las de antes y se puede pintar una vez desde su casa.
@@ -344,6 +350,14 @@ export function construirMaqueta(hoy: string): {
    */
   const ESPECIES_VECINAS: Mascota['especie'][] = ['perro', 'pinguino', 'unicornio', 'dinosaurio', 'zorro', 'tortuga'];
   const NOMBRES_VECINOS = ['Coco', 'Trufa', 'Mota', 'Pipa', 'Lúa', 'Bruno'];
+  const ROPA_VECINA: NonNullable<Mascota['accesorios']>[] = [
+    { cabeza: 'sombrero_paja', cuello: 'collar_flores', espalda: 'flotador_patito' },
+    { cabeza: 'sombrero_mago', cuello: 'bufanda_invierno', espalda: 'guitarra' },
+    { cabeza: 'corona_cristal', ojos: 'gafas_estrella', cuello: 'collar_diamantes', espalda: 'alas_mariposa' },
+    { ojos: 'visor_futurista', cuello: 'medalla_campeon', espalda: 'alas_dragon' },
+    { ojos: 'antifaz_heroe', cuello: 'panuelo_pirata', espalda: 'espada_madera' },
+    { cabeza: 'visera_playa', ojos: 'gafas_buceo', espalda: 'capa_lluvia' },
+  ];
   VECINOS.forEach((id, i) => {
     mascotasFamilia[id] = bicho(ESPECIES_VECINAS[i], NOMBRES_VECINOS[i], {
       felicidad: 50 + i * 8,
@@ -351,6 +365,7 @@ export function construirMaqueta(hoy: string): {
       raciones: [3, 1, 3, 2, 7, 3][i],
       dias: [2, 14, 21, 14, 21, 9][i],
     });
+    conPuesto(mascotasFamilia[id], ROPA_VECINA[i]);
   });
 
   /**

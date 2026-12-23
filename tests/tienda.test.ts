@@ -7,6 +7,7 @@ import {
   catalogo,
   comprarAccesorio,
   conAccesorio,
+  gamaDe,
   normalizarAccesorios,
   ORDEN_DE_CAPAS,
   RANURAS,
@@ -14,6 +15,7 @@ import {
   type Ranura,
 } from '../src/game/accesorios';
 import {
+  ALREDEDOR,
   colocar,
   colocarTodos,
   DIBUJOS,
@@ -25,7 +27,7 @@ import type { EstadoSprite, Variante } from '../src/components/hojasMascota';
 import { adoptar, ESPECIES, type Mascota } from '../src/game/mascotas';
 
 /**
- * La tienda ampliada: dieciocho cosméticos en cuatro ranuras, con la espalda
+ * La tienda de ropa: cincuenta cosméticos en cuatro ranuras, con la espalda
  * pintada detrás del bicho.
  */
 
@@ -35,39 +37,71 @@ const RAIZ = join(__dirname, '..');
 const HOY = '2026-12-19';
 
 const PRECIOS: Record<IdAccesorio, [Ranura, number]> = {
+  gorro_navidad: ['cabeza', 2],
+  gorra_atras: ['cabeza', 3],
+  boina: ['cabeza', 4],
+  sombrero_vaquero: ['cabeza', 8],
+  casco_vikingo: ['cabeza', 15],
+  corona: ['cabeza', 38],
+  cinta_deportiva: ['cabeza', 2],
+  gorro_lana: ['cabeza', 3],
+  flor_cabeza: ['cabeza', 3],
+  visera_playa: ['cabeza', 4],
+  sombrero_paja: ['cabeza', 7],
+  auriculares_gamer: ['cabeza', 10],
+  sombrero_mago: ['cabeza', 12],
+  corona_cristal: ['cabeza', 42],
   gafas_sol: ['ojos', 1],
-  gorro_navidad: ['cabeza', 3],
-  gafas_meme: ['ojos', 5],
-  gorra_atras: ['cabeza', 5],
-  boina: ['cabeza', 8],
-  sombrero_vaquero: ['cabeza', 15],
-  casco_vikingo: ['cabeza', 30],
-  corona: ['cabeza', 75],
-  gafas_3d: ['ojos', 3],
-  parche_pirata: ['ojos', 10],
-  monoculo: ['ojos', 25],
-  panuelo_rojo: ['cuello', 4],
-  pajarita: ['cuello', 6],
-  bufanda_rayas: ['cuello', 12],
-  cadena_oro: ['cuello', 40],
-  capa_roja: ['espalda', 35],
-  alas_angel: ['espalda', 60],
-  aura_dorada: ['espalda', 100],
+  gafas_3d: ['ojos', 2],
+  gafas_meme: ['ojos', 3],
+  parche_pirata: ['ojos', 5],
+  monoculo: ['ojos', 12],
+  gafas_redondas: ['ojos', 2],
+  gafas_corazon: ['ojos', 3],
+  antifaz_heroe: ['ojos', 4],
+  gafas_buceo: ['ojos', 4],
+  gafas_aviador: ['ojos', 7],
+  gafas_neon: ['ojos', 9],
+  visor_futurista: ['ojos', 11],
+  gafas_estrella: ['ojos', 35],
+  panuelo_rojo: ['cuello', 2],
+  pajarita: ['cuello', 3],
+  bufanda_rayas: ['cuello', 6],
+  cadena_oro: ['cuello', 20],
+  collar_cascabel: ['cuello', 2],
+  collar_flores: ['cuello', 3],
+  babero: ['cuello', 3],
+  corbata: ['cuello', 5],
+  panuelo_pirata: ['cuello', 7],
+  bufanda_invierno: ['cuello', 10],
+  medalla_campeon: ['cuello', 12],
+  collar_diamantes: ['cuello', 38],
+  capa_roja: ['espalda', 18],
+  alas_angel: ['espalda', 30],
+  aura_dorada: ['espalda', 50],
+  mochila_escolar: ['espalda', 3],
+  lazo_gigante: ['espalda', 4],
+  flotador_patito: ['espalda', 5],
+  capa_lluvia: ['espalda', 5],
+  espada_madera: ['espalda', 9],
+  guitarra: ['espalda', 13],
+  alas_mariposa: ['espalda', 18],
+  alas_dragon: ['espalda', 55],
 };
 
 describe('el catálogo', () => {
-  it('son dieciocho, cada uno en su ranura y a su precio', () => {
-    assert.equal(IDS.length, 18);
+  it('son cincuenta, cada uno en su ranura y a su precio', () => {
+    assert.equal(IDS.length, 50);
     assert.deepEqual(Object.keys(PRECIOS).sort(), [...IDS].sort());
     for (const id of IDS) {
       assert.deepEqual([ACCESORIOS[id].ranura, ACCESORIOS[id].precio], PRECIOS[id], id);
     }
   });
 
-  it('cuatro ranuras: seis para la cabeza, cinco para los ojos, cuatro para el cuello y tres para la espalda', () => {
+  it('cuatro ranuras: catorce para la cabeza, trece para los ojos, doce para el cuello y once para la espalda', () => {
     assert.deepEqual([...RANURAS], ['cabeza', 'ojos', 'cuello', 'espalda']);
     const cuantos = Object.fromEntries(RANURAS.map((r) => [r, catalogo(r).length]));
-    assert.deepEqual(cuantos, { cabeza: 6, ojos: 5, cuello: 4, espalda: 3 });
+    assert.deepEqual(cuantos, { cabeza: 14, ojos: 13, cuello: 12, espalda: 11 });
   });
 
   it('se recorre del más barato al más caro, todo o por ranura', () => {
@@ -76,8 +110,35 @@ describe('el catálogo', () => {
       assert.deepEqual(precios, [...precios].sort((a, b) => a - b));
     }
     assert.equal(catalogo()[0], 'gafas_sol');
-    assert.equal(catalogo().at(-1), 'aura_dorada');
-    assert.equal(catalogo().length, 18);
+    assert.equal(catalogo().at(-1), 'alas_dragon');
+    assert.equal(catalogo().length, 50);
+  });
+
+  it('las gamas: hasta 5, de 6 a 18 y de 20 en adelante', () => {
+    const topes = { humilde: [1, 5], media: [6, 18], alta: [20, 55] } as const;
+    for (const id of IDS) {
+      const [min, max] = topes[gamaDe(id)];
+      assert.ok(ACCESORIOS[id].precio >= min && ACCESORIOS[id].precio <= max, id);
+    }
+    // En cada ranura hay de todo.
+    for (const r of RANURAS) assert.equal(new Set(catalogo(r).map(gamaDe)).size, 3, r);
+  });
+
+  it('la regla de Firestore tiene los mismos ids, en su ranura y a su precio', () => {
+    const reglas = readFileSync(join(RAIZ, 'firestore.rules'), 'utf8');
+    const cuerpo = (nombre: string) => {
+      const desde = reglas.indexOf(`function ${nombre}(`);
+      return reglas.slice(desde, reglas.indexOf('function', desde + 9));
+    };
+    const patrones = [...cuerpo('patronDe').matchAll(/[?:] '([\w|]+)'/g)].map(([, p]) => p.split('|').sort());
+    assert.deepEqual(patrones, RANURAS.map((r) => catalogo(r).sort()));
+    const mapas = [...cuerpo('preciosDe').matchAll(/\{('[^}]+)\}/g)].map(([, m]) =>
+      Object.fromEntries([...m.matchAll(/'(\w+)': (\d+)/g)].map(([, id, precio]) => [id, Number(precio)]))
+    );
+    assert.deepEqual(
+      mapas,
+      RANURAS.map((r) => Object.fromEntries(catalogo(r).map((id) => [id, ACCESORIOS[id].precio])))
+    );
   });
 
   it('sin nombres repetidos', () => {
@@ -157,7 +218,7 @@ describe('comprar en la tienda ampliada', () => {
       cuello: 'panuelo_rojo',
       espalda: 'alas_angel',
     });
-    assert.equal(m.gastado, 1 + 3 + 4 + 60);
+    assert.equal(m.gastado, 1 + 2 + 2 + 30);
   });
 });
 
@@ -176,8 +237,11 @@ describe('colocar lo del cuello y la espalda', () => {
   it('la espalda va detrás y se escala con el cuerpo; lo demás, delante', () => {
     for (const id of IDS) {
       const sitio = colocar('panda', 'normal', 'idle', id)!;
-      assert.equal(sitio.detras, ACCESORIOS[id].ranura === 'espalda', id);
+      assert.equal(sitio.detras, ACCESORIOS[id].ranura === 'espalda' && !ALREDEDOR.includes(id), id);
     }
+    // El flotador lo rodea: la mitad que se ve, siempre del lado de quien mira.
+    assert.equal(colocar('panda', 'normal', 'walk_right', 'flotador_patito')!.detras, false);
+    assert.equal(colocar('panda', 'normal', 'run_up', 'flotador_patito')!.detras, true);
     const flaca = escalas(MEDIDAS.panda.enclenque, 'espalda');
     const gorda = escalas(MEDIDAS.panda.obeso, 'espalda');
     assert.ok(gorda[0] > flaca[0], 'más ancha en la gorda');

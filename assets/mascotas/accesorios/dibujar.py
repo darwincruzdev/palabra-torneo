@@ -14,6 +14,8 @@ el resto de especies los escala según `medir.py`.
 - gorro_navidad.png: el mismo de frente y de lado, con la punta caída hacia
   atrás (de perfil se espeja para que caiga detrás de la cabeza).
 
+Los de la segunda tanda están en `ampliacion.py`.
+
 Uso:  python dibujar.py
 """
 import json
@@ -21,6 +23,8 @@ import os
 
 import numpy as np
 from PIL import Image
+
+import ampliacion
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 UP = 2
@@ -703,4 +707,5 @@ if __name__ == '__main__':
     capa()
     alas()
     aura()
+    ampliacion.dibujar(registrar)
     escribir_ts()

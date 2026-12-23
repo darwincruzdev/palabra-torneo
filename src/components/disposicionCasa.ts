@@ -14,6 +14,13 @@ export const ALTO_SALA = MEDIDAS_CASA.fondo_base.alto;
 export const LINEA_SUELO = 96;
 /** Donde pisa la mascota cuando está en su sitio. */
 export const PISA = 125.5;
+/** Lo que cuelga: del techo o de la pared. Lo demás va en el suelo, contra ella. */
+export const COLGADOS: Partial<Record<string, number>> = {
+  adorno_bombilla: MEDIDAS_CASA.adorno_bombilla.alto,
+  adorno_reloj: 74,
+};
+/** Donde se apoya un adorno de pie. */
+const PIE_ADORNO = 104;
 /** Lo que levanta el colchón los pies del bicho del suelo. */
 const ALTO_COLCHON = 6;
 
@@ -62,8 +69,7 @@ export function disposicion(ancho: number, tam: number, casa: CasaMascota): Disp
     servir: { x: cuenco.x, y: cuenco.y - 19 },
     adorno: {
       x: Math.min(ancho - 31, centro + 64),
-      // La bombilla cuelga del techo; lo demás, contra la pared.
-      y: casa.adorno === 'adorno_bombilla' ? MEDIDAS_CASA.adorno_bombilla.alto : 104,
+      y: COLGADOS[casa.adorno ?? ''] ?? PIE_ADORNO,
       escala: 1,
     },
   };

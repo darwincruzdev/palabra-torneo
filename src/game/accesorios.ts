@@ -1,4 +1,5 @@
 import type { AccesoriosGuardados } from '../tipos';
+import type { Gama } from './casa';
 import { compradoEl, type Mascota } from './mascotas';
 
 /**
@@ -6,7 +7,7 @@ import { compradoEl, type Mascota } from './mascotas';
  *
  * Las cuatro ranuras son independientes —gafas sin gorro, capa sin nada más,
  * todo a la vez o nada— y cada accesorio dice en cuál va. Añadir uno es sumar
- * aquí su entrada y su dibujo en `assets/mascotas/accesorios/dibujar.py`, que
+ * aquí su entrada y su dibujo en `assets/mascotas/accesorios/`, que
  * escribe sus medidas y su `require`; la regla de Firestore tiene su propia
  * lista de ids, y sus precios, que hay que ampliar a la vez.
  *
@@ -34,30 +35,71 @@ export const NOMBRES_DE_RANURA: Record<Ranura, string> = {
 };
 
 export const ACCESORIOS = {
+  gorro_navidad: { ranura: 'cabeza', nombre: 'Gorro de Navidad', emoji: '🎅', precio: 2 },
+  cinta_deportiva: { ranura: 'cabeza', nombre: 'Cinta deportiva', emoji: '🏃', precio: 2 },
+  gorra_atras: { ranura: 'cabeza', nombre: 'Gorra hacia atrás', emoji: '🧢', precio: 3 },
+  gorro_lana: { ranura: 'cabeza', nombre: 'Gorro de lana', emoji: '🧶', precio: 3 },
+  flor_cabeza: { ranura: 'cabeza', nombre: 'Flor en la cabeza', emoji: '🌸', precio: 3 },
+  boina: { ranura: 'cabeza', nombre: 'Boina francesa', emoji: '🥖', precio: 4 },
+  visera_playa: { ranura: 'cabeza', nombre: 'Visera de playa', emoji: '🏖️', precio: 4 },
+  sombrero_paja: { ranura: 'cabeza', nombre: 'Sombrero de paja', emoji: '👒', precio: 7 },
+  sombrero_vaquero: { ranura: 'cabeza', nombre: 'Sombrero de vaquero', emoji: '🤠', precio: 8 },
+  auriculares_gamer: { ranura: 'cabeza', nombre: 'Auriculares gamer', emoji: '🎧', precio: 10 },
+  sombrero_mago: { ranura: 'cabeza', nombre: 'Sombrero de mago', emoji: '🧙', precio: 12 },
+  casco_vikingo: { ranura: 'cabeza', nombre: 'Casco vikingo', emoji: '🪓', precio: 15 },
+  corona: { ranura: 'cabeza', nombre: 'Corona de oro', emoji: '👑', precio: 38 },
+  corona_cristal: { ranura: 'cabeza', nombre: 'Corona de cristal', emoji: '💎', precio: 42 },
+
   gafas_sol: { ranura: 'ojos', nombre: 'Gafas de sol', emoji: '🕶️', precio: 1 },
-  gorro_navidad: { ranura: 'cabeza', nombre: 'Gorro de Navidad', emoji: '🎅', precio: 3 },
-  gafas_meme: { ranura: 'ojos', nombre: 'Gafas de meme', emoji: '😎', precio: 5 },
-  gorra_atras: { ranura: 'cabeza', nombre: 'Gorra hacia atrás', emoji: '🧢', precio: 5 },
-  boina: { ranura: 'cabeza', nombre: 'Boina francesa', emoji: '🥖', precio: 8 },
-  sombrero_vaquero: { ranura: 'cabeza', nombre: 'Sombrero de vaquero', emoji: '🤠', precio: 15 },
-  casco_vikingo: { ranura: 'cabeza', nombre: 'Casco vikingo', emoji: '🪓', precio: 30 },
-  corona: { ranura: 'cabeza', nombre: 'Corona de oro', emoji: '👑', precio: 75 },
-  gafas_3d: { ranura: 'ojos', nombre: 'Gafas 3D', emoji: '🎬', precio: 3 },
-  parche_pirata: { ranura: 'ojos', nombre: 'Parche de pirata', emoji: '🏴‍☠️', precio: 10 },
-  monoculo: { ranura: 'ojos', nombre: 'Monóculo dorado', emoji: '🧐', precio: 25 },
-  panuelo_rojo: { ranura: 'cuello', nombre: 'Pañuelo rojo', emoji: '🧣', precio: 4 },
-  pajarita: { ranura: 'cuello', nombre: 'Pajarita', emoji: '🎀', precio: 6 },
-  bufanda_rayas: { ranura: 'cuello', nombre: 'Bufanda de rayas', emoji: '🧶', precio: 12 },
-  cadena_oro: { ranura: 'cuello', nombre: 'Cadena de oro', emoji: '⛓️', precio: 40 },
-  capa_roja: { ranura: 'espalda', nombre: 'Capa de superhéroe', emoji: '🦸', precio: 35 },
-  alas_angel: { ranura: 'espalda', nombre: 'Alas de ángel', emoji: '👼', precio: 60 },
-  aura_dorada: { ranura: 'espalda', nombre: 'Aura dorada', emoji: '✨', precio: 100 },
+  gafas_3d: { ranura: 'ojos', nombre: 'Gafas 3D', emoji: '🎬', precio: 2 },
+  gafas_redondas: { ranura: 'ojos', nombre: 'Gafas redondas', emoji: '🤓', precio: 2 },
+  gafas_meme: { ranura: 'ojos', nombre: 'Gafas de meme', emoji: '😎', precio: 3 },
+  gafas_corazon: { ranura: 'ojos', nombre: 'Gafas de corazón', emoji: '💕', precio: 3 },
+  antifaz_heroe: { ranura: 'ojos', nombre: 'Antifaz de héroe', emoji: '🦸', precio: 4 },
+  gafas_buceo: { ranura: 'ojos', nombre: 'Gafas de buceo', emoji: '🤿', precio: 4 },
+  parche_pirata: { ranura: 'ojos', nombre: 'Parche de pirata', emoji: '🏴‍☠️', precio: 5 },
+  gafas_aviador: { ranura: 'ojos', nombre: 'Gafas de aviador', emoji: '🛩️', precio: 7 },
+  gafas_neon: { ranura: 'ojos', nombre: 'Gafas pixeladas neón', emoji: '👾', precio: 9 },
+  visor_futurista: { ranura: 'ojos', nombre: 'Visor futurista', emoji: '🤖', precio: 11 },
+  monoculo: { ranura: 'ojos', nombre: 'Monóculo dorado', emoji: '🧐', precio: 12 },
+  gafas_estrella: { ranura: 'ojos', nombre: 'Gafas de estrella', emoji: '🌟', precio: 35 },
+
+  panuelo_rojo: { ranura: 'cuello', nombre: 'Pañuelo rojo', emoji: '🧣', precio: 2 },
+  collar_cascabel: { ranura: 'cuello', nombre: 'Collar con cascabel', emoji: '🔔', precio: 2 },
+  pajarita: { ranura: 'cuello', nombre: 'Pajarita', emoji: '🎀', precio: 3 },
+  collar_flores: { ranura: 'cuello', nombre: 'Collar hawaiano', emoji: '🌺', precio: 3 },
+  babero: { ranura: 'cuello', nombre: 'Babero gracioso', emoji: '🍼', precio: 3 },
+  corbata: { ranura: 'cuello', nombre: 'Corbata', emoji: '👔', precio: 5 },
+  bufanda_rayas: { ranura: 'cuello', nombre: 'Bufanda de rayas', emoji: '🧶', precio: 6 },
+  panuelo_pirata: { ranura: 'cuello', nombre: 'Pañuelo pirata', emoji: '☠️', precio: 7 },
+  bufanda_invierno: { ranura: 'cuello', nombre: 'Bufanda de invierno', emoji: '❄️', precio: 10 },
+  medalla_campeon: { ranura: 'cuello', nombre: 'Medalla de campeón', emoji: '🥇', precio: 12 },
+  cadena_oro: { ranura: 'cuello', nombre: 'Cadena de oro', emoji: '⛓️', precio: 20 },
+  collar_diamantes: { ranura: 'cuello', nombre: 'Collar de diamantes', emoji: '💎', precio: 38 },
+
+  mochila_escolar: { ranura: 'espalda', nombre: 'Mochilita escolar', emoji: '🎒', precio: 3 },
+  lazo_gigante: { ranura: 'espalda', nombre: 'Lazo gigante', emoji: '🎀', precio: 4 },
+  flotador_patito: { ranura: 'espalda', nombre: 'Flotador de patito', emoji: '🦆', precio: 5 },
+  capa_lluvia: { ranura: 'espalda', nombre: 'Capa de lluvia', emoji: '🌧️', precio: 5 },
+  espada_madera: { ranura: 'espalda', nombre: 'Espada de madera', emoji: '🗡️', precio: 9 },
+  guitarra: { ranura: 'espalda', nombre: 'Guitarra acústica', emoji: '🎸', precio: 13 },
+  capa_roja: { ranura: 'espalda', nombre: 'Capa de superhéroe', emoji: '🦸', precio: 18 },
+  alas_mariposa: { ranura: 'espalda', nombre: 'Alas de mariposa', emoji: '🦋', precio: 18 },
+  alas_angel: { ranura: 'espalda', nombre: 'Alas de ángel', emoji: '👼', precio: 30 },
+  aura_dorada: { ranura: 'espalda', nombre: 'Aura dorada', emoji: '✨', precio: 50 },
+  alas_dragon: { ranura: 'espalda', nombre: 'Alas de dragón', emoji: '🐉', precio: 55 },
 } as const satisfies Record<
   string,
   { ranura: Ranura; nombre: string; emoji: string; precio: number }
 >;
 
 export type IdAccesorio = keyof typeof ACCESORIOS;
+
+/** Hasta 5, un capricho; hasta 18, de ahorrar algo; de ahí en adelante, lo caro. */
+export function gamaDe(id: IdAccesorio): Gama {
+  const { precio } = ACCESORIOS[id];
+  return precio <= 5 ? 'humilde' : precio < 20 ? 'media' : 'alta';
+}
 
 /** Los de una ranura, o todos, del más barato al más caro. */
 export function catalogo(ranura?: Ranura): IdAccesorio[] {
