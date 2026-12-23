@@ -305,15 +305,6 @@ export function PantallaTabla({
                           />
                         </Pressable>
                       )}
-                      {/*
-                        La pegatina que se ha puesto hoy, del tamaño de los
-                        demás distintivos de la fila. Quien hoy no se haya
-                        puesto ninguna no deja hueco: la línea del nombre se
-                        reparte entre lo que hay, y un sitio vacío reservado
-                        para una pegatina que casi nunca está descolocaría los
-                        nombres de toda la tabla.
-                      */}
-                      {pegatina && <SprayIcono logro={pegatina} lado={LADO_PEGATINA} />}
                       {fila.uid === uid && <Texto style={estilos.tu}>TÚ</Texto>}
                       <Copas copas={trofeosDe[fila.uid] ?? 0} />
                       {fila.uid === lider && reglas.penalizacionLider && (
@@ -324,6 +315,29 @@ export function PantallaTabla({
                         <Texto style={estilos.distintivo}>🔵×{recibidas}</Texto>
                       )}
                     </View>
+                    {/*
+                      La pegatina que se ha puesto hoy, con su nombre al lado:
+                      el dibujo solo se reconoce cuando ya te lo sabes, y en una
+                      tabla de veinte el de al lado es la primera vez que lo ves.
+
+                      Va en su propia línea y no en la del nombre, que ya se
+                      reparte entre el bicho, las copas y los distintivos: una
+                      etiqueta de "PARTE DEL MOBILIARIO" ahí dentro empujaría el
+                      nombre del jugador a un renglón suyo. Quien hoy no se haya
+                      puesto ninguna sigue sin dejar hueco, que un sitio vacío
+                      reservado para lo que casi nunca está descolocaría la
+                      tabla entera.
+                    */}
+                    {pegatina && (
+                      <View style={estilos.pegatinas}>
+                        <View style={estilos.pegatina}>
+                          <SprayIcono logro={pegatina} lado={LADO_PEGATINA} />
+                          <Texto style={estilos.pegatinaTexto} numberOfLines={1}>
+                            {pegatina.texto}
+                          </Texto>
+                        </View>
+                      </View>
+                    )}
                     <EtiquetaTitulo titulo={tituloDeLaFila(fila)} compacta />
                     <Texto style={estilos.detalle} numberOfLines={1}>
                       {fila.jugadas} jugadas
@@ -551,6 +565,29 @@ const estilos = StyleSheet.create({
     overflow: 'hidden',
   },
   distintivo: { fontSize: 12 },
+  /*
+    Envuelve a las pegatinas en vez de encogerlas: si algún día alguien pone
+    más de una, la segunda baja a su renglón entera y no se parte a medias.
+  */
+  pegatinas: { flexDirection: 'row', flexWrap: 'wrap', gap: 4, marginTop: 3 },
+  pegatina: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 5,
+    maxWidth: '100%',
+    backgroundColor: colores.elevado,
+    borderRadius: 6,
+    paddingVertical: 2,
+    paddingHorizontal: 5,
+  },
+  pegatinaTexto: {
+    color: colores.texto,
+    fontFamily: fuentes.titular,
+    fontSize: 10,
+    letterSpacing: 0.6,
+    flexShrink: 1,
+  },
   detalle: {
     color: colores.textoSuave,
     fontFamily: fuentes.cuerpo,
