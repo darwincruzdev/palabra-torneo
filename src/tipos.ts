@@ -433,3 +433,15 @@ export type AccesoriosGuardados = {
   cuello?: string | null;
   espalda?: string | null;
 };
+
+/**
+ * Lo que hay puesto en la casa de una mascota: un id por ranura, o null. Se
+ * lee siempre a través de `normalizarCasa` (src/game/casa.ts).
+ */
+export type CasaGuardada = {
+  fondo?: string | null;
+  alfombra?: string | null;
+  cama?: string | null;
+  cuenco?: string | null;
+  adorno?: string | null;
+};

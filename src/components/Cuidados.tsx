@@ -106,6 +106,11 @@ export type Mando = {
    * bloqueada y al tocarla se dice esto.
    */
   sinDespensa?: string | null;
+  /**
+   * Su comedero, si tiene uno en casa: adónde va a comer y dónde se le sirve.
+   * En el parque no hay.
+   */
+  comedero?: { comer: Punto; servir: Punto } | null;
 };
 
 /* --------------------------------------------------------------- chispas */
@@ -287,9 +292,20 @@ function BarraHerramientas({
 /** Lo cerca que hay que acercarle la comida para que abra la boca. */
 const CERCA_DE_LA_BOCA = 58;
 
+/** A qué paso va al comedero: con ganas, pero sin correr. */
+const PASO_AL_COMEDERO = 90;
+
 /** Lo que ocupa cada ración en la bandeja, y el hueco entre ellas. */
 const LADO_RACION = 48;
 const HUECO_RACION = 26;
+
+/** Si ahí se la puede comer: cerca de la boca, o echada en su comedero. */
+function alAlcance(mando: Mando, dedo: Punto): boolean {
+  return (
+    distancia(dedo, laBoca(mando)) < CERCA_DE_LA_BOCA ||
+    Boolean(mando.comedero && distancia(dedo, mando.comedero.servir) < CERCA_DE_LA_BOCA)
+  );
+}
 
 function Alimentar({
   mando,
@@ -303,8 +319,12 @@ function Alimentar({
   const { pintura, soltar } = useChispas();
   const [arrastrando, setArrastrando] = useState<Alimento | null>(null);
   const [dedo, setDedo] = useState<Punto>({ x: 0, y: 0 });
+  /** Lo que hay echado en el comedero mientras se lo come. */
+  const [servida, setServida] = useState<Alimento | null>(null);
   const bocaAbierta = useRef(false);
   const agarrado = useRef<Alimento | null>(null);
+  const relojes = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => relojes.current.forEach(clearTimeout), []);
 
   /*
     La bandeja se coloca a mano en vez de con flexbox porque hay que saber
@@ -340,24 +360,50 @@ function Alimentar({
         return;
       }
 
-      mando.poner('eat', 1500);
-      golpe();
-      // Migas: lo que se le cae mientras mastica.
-      soltar(
-        Array.from({ length: 7 }, (_, i) => ({
-          x: boca.x - 6 + (i % 3) * 6,
-          y: boca.y + 4,
-          dx: -22 + Math.random() * 44,
-          dy: 26 + Math.random() * 24,
-          tam: 3 + Math.random() * 2,
-          color: '#C9A227',
-          vida: 520 + Math.random() * 320,
-        }))
-      );
+      const masticar = () => {
+        const aqui = laBoca(mando);
+        mando.poner('eat', 1500);
+        golpe();
+        // Migas: lo que se le cae mientras mastica.
+        soltar(
+          Array.from({ length: 7 }, (_, i) => ({
+            x: aqui.x - 6 + (i % 3) * 6,
+            y: aqui.y + 4,
+            dx: -22 + Math.random() * 44,
+            dy: 26 + Math.random() * 24,
+            tam: 3 + Math.random() * 2,
+            color: '#C9A227',
+            vida: 520 + Math.random() * 320,
+          }))
+        );
+      };
+
+      /*
+        Con comedero, la ración cae en él y ella va a comérsela allí. Se
+        guarda al soltarla y no al llegar: si cierras por el camino, ya ha
+        contado.
+      */
+      const comedero = mando.comedero;
+      let paseo = 0;
+      if (comedero) {
+        const aqui = mando.donde();
+        if (distancia(aqui, comedero.comer) > 6) {
+          paseo = mando.mover(comedero.comer, PASO_AL_COMEDERO);
+          mando.poner(comedero.comer.x >= aqui.x ? 'walk_right' : 'walk_left', paseo + 60);
+        }
+        relojes.current.forEach(clearTimeout);
+        setServida(cual);
+        relojes.current = [
+          setTimeout(masticar, paseo),
+          setTimeout(() => setServida(null), paseo + 1300),
+        ];
+      } else {
+        masticar();
+      }
       mando.terminar('alimentar', { alimento: cual });
       if (cura) {
         // Que se note: celebra, y salen corazones y el bocadillo.
-        setTimeout(() => mando.poner('celebrate', 1700), 1500);
+        relojes.current.push(setTimeout(() => mando.poner('celebrate', 1700), paseo + 1500));
         aviso(`¡${mando.mascota.nombre} se ha curado!`);
         soltar(
           Array.from({ length: 6 }, (_, i) => ({
@@ -405,7 +451,7 @@ function Alimentar({
           setDedo({ x: locationX, y: locationY });
 
           // Abre la boca al acercarte, y la cierra si te alejas.
-          const cerca = distancia({ x: locationX, y: locationY }, laBoca(mando)) < CERCA_DE_LA_BOCA;
+          const cerca = alAlcance(mando, { x: locationX, y: locationY });
           if (cerca !== bocaAbierta.current) {
             bocaAbierta.current = cerca;
             if (cerca) {
@@ -423,7 +469,7 @@ function Alimentar({
           if (!cual) return;
           const { locationX, locationY } = evt.nativeEvent;
           bocaAbierta.current = false;
-          if (distancia({ x: locationX, y: locationY }, laBoca(mando)) < CERCA_DE_LA_BOCA) {
+          if (alAlcance(mando, { x: locationX, y: locationY })) {
             comer(cual);
           } else {
             mando.poner('idle', 200);
@@ -455,6 +501,17 @@ function Alimentar({
           </View>
         );
       })}
+
+      {servida && mando.comedero && (
+        <Texto
+          style={[
+            estilos.servida,
+            { left: mando.comedero.servir.x - 13, top: mando.comedero.servir.y - 17 },
+          ]}
+        >
+          {COMIDAS[servida].emoji}
+        </Texto>
+      )}
 
       {arrastrando && (
         <Texto style={[estilos.enElDedo, { left: dedo.x - 15, top: dedo.y - 18 }]}>
@@ -951,6 +1008,7 @@ const estilos = StyleSheet.create({
   },
 
   enElDedo: { position: 'absolute', fontSize: 30 },
+  servida: { position: 'absolute', fontSize: 22, width: 30, textAlign: 'center' },
   pelota: { position: 'absolute', fontSize: 20 },
 
   marcador: { position: 'absolute', top: 8, right: 10 },

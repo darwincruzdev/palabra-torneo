@@ -1,4 +1,4 @@
-import type { AccesoriosGuardados, DiaTorneo } from '../tipos';
+import type { AccesoriosGuardados, CasaGuardada, DiaTorneo } from '../tipos';
 import type { IdAccesorio } from './accesorios';
 import { normalizarColores, type ColoresMascota } from './colores';
 import { sumarDias } from './fecha';
@@ -188,6 +188,19 @@ export type Mascota = {
    * dueño. Ver `src/game/accesorios.ts`.
    */
   accesorios?: AccesoriosGuardados;
+
+  /**
+   * Los muebles que hay puestos en su casa, uno por ranura. Las de antes no
+   * lo traen: habitación vacía. Ver `src/game/casa.ts`.
+   *
+   * La casa es del jugador y no del bicho, así que estos dos campos pasan
+   * intactos por morirse, resucitar, empezar con otra, jubilarla y los
+   * cambios por código.
+   */
+  casa?: CasaGuardada;
+
+  /** Los muebles comprados en esta liga. Sólo crece. Ver `comprarMueble`. */
+  casaDesbloqueada?: string[];
 
   /**
    * Sus colores, uno por zona (`#RRGGBB`). Se eligen al adoptarla y ya no
@@ -1344,9 +1357,10 @@ const RECIEN: Pick<Mascota, 'hambre' | 'limpieza' | 'felicidad' | 'salud' | 'pes
 /**
  * Lo que una vida nueva borra. Lo comparten resucitar y re-adoptar.
  *
- * Pierde **todo** menos la despensa: tamaño, racha, ayunos y los accesorios
- * comprados. Es el precio de haberla dejado morir, y es lo que hace que el
- * castigo duela de verdad sin tocar los puntos, que no se tocan nunca.
+ * Pierde **todo** menos la despensa y la casa: tamaño, racha, ayunos y los
+ * accesorios comprados. Es el precio de haberla dejado morir, y es lo que
+ * hace que el castigo duela de verdad sin tocar los puntos, que no se tocan
+ * nunca. Los muebles son del jugador, no del bicho, y pasan con `...muerta`.
  *
  * `desde` no se mueve: es de dónde cuelga la cuenta de la despensa, y
  * moverlo sería regalar o robar comida ganada.
@@ -1482,7 +1496,7 @@ export function impedimentoParaJubilar(
  * Una vida nueva que no es un castigo.
  *
  * Lo que comparten jubilar y el cambio por código: la mascota se va y entra
- * otra de cachorro, pero **el armario se queda**. Es la diferencia con morirse,
+ * otra de cachorro, pero **el armario y la casa se quedan**. Es la diferencia con morirse,
  * donde se pierde todo: aquí no has fallado, has cumplido.
  *
  * La despensa tampoco se toca —ni `gastado`, ni `desde`, ni `comido`—, que es

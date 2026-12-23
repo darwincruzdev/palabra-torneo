@@ -1,3 +1,4 @@
+import { MUEBLES, type IdMueble } from '../game/casa';
 import { puntosDe } from '../game/evaluar';
 import { sumarDias } from '../game/fecha';
 import { mesAnterior, mesDe, primerDiaDelMes } from '../game/temporada';
@@ -308,10 +309,26 @@ export function construirMaqueta(hoy: string): {
   // De las de antes: sólo cabeza y ojos.
   conPuesto(mascotasFamilia.mama, { cabeza: 'gorro_navidad', ojos: 'gafas_sol' });
   conPuesto(mascotasFamilia.carmen, { cabeza: 'gorro_navidad', ojos: 'gafas_meme' });
-  // Con puntos para probar la tienda: los dos últimos días no le dio nada de
-  // la despensa (ya cerrados, así que ni el tamaño ni el peso cambian), y le
-  // quedan diez, uno más de lo que cuesta todo.
-  for (const atras of [1, 2]) mascotasFamilia.darwin.comido[sumarDias(hoy, -atras)] = 0;
+  // Con puntos para probar la tienda: los últimos días no le dio nada de la
+  // despensa (ya cerrados, así que ni el tamaño ni el peso cambian), y le
+  // quedan para algo de los que piden confirmación.
+  for (let atras = 1; atras <= 12; atras += 1) {
+    mascotasFamilia.darwin.comido[sumarDias(hoy, -atras)] = 0;
+  }
+  // Una casa de cada: de clase alta, media y humilde. La de Carmen, vacía.
+  const conCasa = (m: Mascota, puestos: IdMueble[], guardados: IdMueble[] = []) => {
+    m.casaDesbloqueada = [...puestos, ...guardados];
+    m.casa = Object.fromEntries(puestos.map((id) => [MUEBLES[id].ranura, id]));
+  };
+  conCasa(mascotasFamilia.lucia, ['fondo_palacio', 'alfombra_real', 'cama_real', 'cuenco_oro', 'adorno_vitrina']);
+  conCasa(mascotasFamilia.mama, ['fondo_estudio', 'alfombra_rayas', 'cama_cesta', 'cuenco_ceramica', 'adorno_acuario']);
+  conCasa(mascotasFamilia.papa, ['fondo_sotano', 'alfombra_carton', 'cama_caja', 'cuenco_lata', 'adorno_bombilla']);
+  conCasa(mascotasFamilia.paco, ['fondo_buhardilla', 'alfombra_felpudo', 'cama_colchon', 'cuenco_plastico', 'adorno_planta']);
+  conCasa(
+    mascotasFamilia.darwin,
+    ['fondo_cabana', 'cama_caja', 'cuenco_doble', 'adorno_chimenea'],
+    ['fondo_atico', 'alfombra_persa', 'cama_dosel', 'cuenco_marmol', 'adorno_lava']
+  );
   // Unas con sus colores, para verlas en el parque. La mía no tiene: es de
   // las de antes y se puede pintar una vez desde su casa.
   mascotasFamilia.lucia.colores = { principal: '#3A3640', secundario: '#5A5560', ojos: '#E3B52E' };

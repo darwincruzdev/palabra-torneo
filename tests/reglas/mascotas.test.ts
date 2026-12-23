@@ -9,7 +9,18 @@ import {
 } from '@firebase/rules-unit-testing';
 import { doc, getDoc, setDoc } from 'firebase/firestore';
 import { ACCESORIOS, comprarAccesorio, type IdAccesorio } from '../../src/game/accesorios';
-import { adoptar, alDia, ESPECIES, hacer, readoptar, resucitar, type Mascota } from '../../src/game/mascotas';
+import { comprarMueble, MUEBLES, type IdMueble } from '../../src/game/casa';
+import {
+  adoptar,
+  alDia,
+  cambioPromocional,
+  ESPECIES,
+  hacer,
+  jubilar,
+  readoptar,
+  resucitar,
+  type Mascota,
+} from '../../src/game/mascotas';
 import { sumarDias } from '../../src/game/fecha';
 import { NIVEL_DE, POR_NIVEL } from '../../src/game/tiers';
 
@@ -240,8 +251,54 @@ describe('adoptar, por especie', () => {
   });
 });
 
+describe('datos imposibles', () => {
+  const BUENA = alCuidarla(VIEJA);
+  const FALSOS: Record<string, unknown[]> = {
+    hambre: [-1, 101, 'cien', null],
+    limpieza: [101, '50'],
+    felicidad: [-0.5, true],
+    salud: [100.1, []],
+    peso: [54, 151, '100'],
+    medida: ['ahora'],
+    gastado: ['9999', -1],
+    racha: [-1, 1.5, '3'],
+    etapa: [4, '3'],
+    crecimiento: [1.31, '1.2'],
+    ayunos: [-1, '0'],
+    ayunosTotales: [-1, 0.5],
+    cerrado: ['2026-06-1', 20260614],
+    ultimoDia: ['hoy', 7],
+    comido: ['nada', []],
+    nombre: ['', 'Un nombre larguísimo', 4],
+    regalado: ['nada'],
+    donado: [3],
+    curadaEl: ['ayer'],
+    coloresV: [3, '2'],
+    inventado: [1],
+  };
+
+  for (const [campo, valores] of Object.entries(FALSOS)) {
+    it(`${campo}: ${valores.map((v) => JSON.stringify(v)).join(', ')}`, async () => {
+      await sembrar(BUENA);
+      for (const valor of valores) {
+        await assertFails(setDoc(suMascota(), { ...BUENA, [campo]: valor }));
+      }
+      if (campo in BUENA && campo !== 'ayunosTotales') {
+        const { [campo as keyof Mascota]: _fuera, ...sin } = BUENA;
+        await assertFails(setDoc(suMascota(), sin));
+      }
+    });
+  }
+
+  it('y la buena, sí', async () => {
+    await sembrar(BUENA);
+    await assertSucceeds(setDoc(suMascota(), BUENA));
+  });
+});
+
 describe('mascota cargada al máximo (límite de 1.000 expresiones)', () => {
   const IDS = Object.keys(ACCESORIOS) as IdAccesorio[];
+  const TODOS_LOS_MUEBLES = Object.keys(MUEBLES) as IdMueble[];
   const dias = (n: number, v: number) =>
     Object.fromEntries(
       Array.from({ length: n }, (_, i) => [sumarDias(HOY, -(i + 1)), v])
@@ -276,6 +333,18 @@ describe('mascota cargada al máximo (límite de 1.000 expresiones)', () => {
       cuello: 'cadena_oro',
       espalda: 'aura_dorada',
     },
+    // La casa entera: los treinta muebles y las cinco ranuras llenas.
+    casaDesbloqueada: [...TODOS_LOS_MUEBLES],
+    casa: {
+      fondo: 'fondo_palacio',
+      alfombra: 'alfombra_real',
+      cama: 'cama_real',
+      cuenco: 'cuenco_oro',
+      adorno: 'adorno_vitrina',
+    },
+    jubiladas: 3,
+    codigosUsados: ['POLLA'],
+    cambioLibre: 1,
   };
 
   it('darle de comer pasa sin tocar el tope de expresiones', async () => {
@@ -300,6 +369,51 @@ describe('mascota cargada al máximo (límite de 1.000 expresiones)', () => {
     assert.equal(compra.ok, true);
     if (!compra.ok) return;
     await assertSucceeds(setDoc(suMascota(), compra.mascota));
+  });
+
+  it('comprar el último mueble con todo lo demás lleno también pasa', async () => {
+    const ultimo = TODOS_LOS_MUEBLES[TODOS_LOS_MUEBLES.length - 1];
+    const casi: Mascota = {
+      ...CARGADA,
+      casaDesbloqueada: TODOS_LOS_MUEBLES.slice(0, -1),
+      casa: { ...CARGADA.casa, adorno: 'adorno_chimenea' },
+    };
+    await sembrar(casi);
+    const compra = comprarMueble(alDia(casi, HOY), ultimo, 1000, HOY);
+    assert.equal(compra.ok, true);
+    if (!compra.ok) return;
+    await assertSucceeds(setDoc(suMascota(), compra.mascota));
+    // Y que rebote por la regla, no por quedarse sin expresiones.
+    await sembrar(casi);
+    await assertFails(setDoc(suMascota(), { ...compra.mascota, gastado: casi.gastado + 99 }));
+  });
+
+  it('cambiar los cinco muebles de golpe pasa', async () => {
+    await sembrar(CARGADA);
+    await assertSucceeds(
+      setDoc(suMascota(), {
+        ...CARGADA,
+        casa: {
+          fondo: 'fondo_atico',
+          alfombra: 'alfombra_persa',
+          cama: 'cama_dosel',
+          cuenco: 'cuenco_marmol',
+          adorno: 'adorno_chimenea',
+        },
+      })
+    );
+  });
+
+  it('jubilarla y cambiarla por código, cargada, pasan', async () => {
+    const colores = { principal: '#FFFFFF', secundario: '#FF88CC', ojos: '#4488FF' };
+    await sembrar(CARGADA);
+    await assertSucceeds(
+      setDoc(suMascota(), jubilar(alDia(CARGADA, HOY), 'unicornio', 'Chispa', AHORA, HOY, colores))
+    );
+    await sembrar(CARGADA);
+    await assertSucceeds(
+      setDoc(suMascota(), cambioPromocional(alDia(CARGADA, HOY), 'tortuga', 'Bruno', AHORA, HOY, colores))
+    );
   });
 
   it('cambiar accesorios en una mascota cargada pasa', async () => {

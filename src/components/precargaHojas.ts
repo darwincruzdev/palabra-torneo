@@ -2,6 +2,7 @@ import { Image } from 'react-native';
 import type { Especie, Hechura } from '../game/mascotas';
 import { hojasDeViva, VARIANTE } from './hojasMascota';
 import { IMAGENES_ACCESORIOS } from './imagenesAccesorios';
+import { IMAGENES_CASA } from './imagenesCasa';
 
 /**
  * Pedir de antemano las veintiséis hojas de un bicho, para que cambiar de pose no
@@ -23,7 +24,16 @@ export function precargarHojas(especie: Especie, hechura: Hechura) {
   hechas.add(clave);
   // Con los dibujos de los accesorios: son pocos y los comparten todas.
   const accesorios = Object.values(IMAGENES_ACCESORIOS).flatMap((a) => Object.values(a));
-  for (const fuente of [...hojasDeViva(especie, variante), ...accesorios]) {
+  traer([...hojasDeViva(especie, variante), ...accesorios]);
+}
+
+/** Los muebles, al abrir la tienda: que al probarlos no parpadee la habitación. */
+export function precargarCasa() {
+  traer(Object.values(IMAGENES_CASA).flatMap((c) => Object.values(c)));
+}
+
+function traer(fuentes: number[]) {
+  for (const fuente of fuentes) {
     const uri = Image.resolveAssetSource(fuente)?.uri;
     if (uri && /^https?:/.test(uri)) Image.prefetch(uri).catch(() => {});
   }

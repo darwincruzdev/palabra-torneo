@@ -99,9 +99,17 @@ import {
   comprarAccesorio,
   conAccesorio,
   desbloqueadosDe,
+  type Compra,
   type IdAccesorio,
   type Ranura,
 } from '../game/accesorios';
+import {
+  comprarMueble,
+  conMueble,
+  mueblesDe,
+  type IdMueble,
+  type RanuraCasa,
+} from '../game/casa';
 import { puestoEn, suerteDe as suerteDelPuesto, type Puesto } from '../game/puesto';
 import {
   COSTE_READOPTAR,
@@ -302,6 +310,13 @@ type Estado = {
    * Devuelve por qué no se ha podido, o null si se compró.
    */
   comprarAccesorio: (torneoId: string, id: IdAccesorio) => Promise<string | null>;
+  /** Poner o quitar un mueble de los comprados, sin tocar las otras ranuras. */
+  ponerMueble: (torneoId: string, ranura: RanuraCasa, id: IdMueble | null) => Promise<void>;
+  /**
+   * Comprar un mueble con puntos de la despensa de esa liga, y ponerlo.
+   * Devuelve por qué no se ha podido, o null si se compró.
+   */
+  comprarMueble: (torneoId: string, id: IdMueble) => Promise<string | null>;
   /** El libro de visitas de mi mascota en esa liga, en vivo. Devuelve cómo dejar de escuchar. */
   escucharVisitas: (torneoId: string, callback: (visitas: VisitaGuardada[]) => void) => () => void;
   /** Hacerle algo. Devuelve por qué no se ha podido, o null si se hizo. */
@@ -1441,6 +1456,24 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [uid, mascotas, hoy]
   );
+  const ponerMueble = useCallback(
+    async (torneoId: string, ranura: RanuraCasa, id: IdMueble | null) => {
+      if (!uid) return;
+      const crudo = mascotas[torneoId]?.[uid];
+      if (!crudo) return;
+      const tiene = mueblesDe(crudo);
+      if (id !== null && !tiene.includes(id)) return;
+      const casa = conMueble(crudo.casa, ranura, id, tiene);
+      const bicho = { ...alDia(crudo, hoy), casa };
+      setMascotas((previo) => ({
+        ...previo,
+        [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: bicho },
+      }));
+      if (!datos.hayFirebase) return;
+      await datos.guardarMascota(torneoId, uid, bicho).catch(avisarDelFallo('la casa'));
+    },
+    [uid, mascotas, hoy]
+  );
   /**
    * Resucitarla o cambiarla por otra. Devuelve por qué no se ha podido.
    *
@@ -1606,20 +1639,24 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       ),
     [relevar, hoy]
   );
-  const comprarAccesorioDe = useCallback(
-    async (torneoId: string, id: IdAccesorio): Promise<string | null> => {
+  /** Comprar en la tienda, sea ropa o un mueble: sólo cambia quién hace la cuenta. */
+  const comprarEn = useCallback(
+    async (
+      torneoId: string,
+      comprar: (mascota: Mascota, despensa: number) => Compra
+    ): Promise<string | null> => {
       if (!uid) return 'Hay que entrar para comprar.';
       const crudo = mascotas[torneoId]?.[uid];
       if (!crudo) return 'Primero adopta una mascota en esta liga.';
       // El saldo lo calcula el cliente con el historial de la liga; la regla
       // sólo puede comprobar que lo gastado suba lo que vale.
-      const compra = comprarAccesorio(alDia(crudo, hoy), id, comidaDe(torneoId), hoy);
+      const compra = comprar(alDia(crudo, hoy), comidaDe(torneoId));
       if (!compra.ok) {
         return compra.motivo === 'sin-puntos'
           ? 'No te llegan los puntos.'
           : compra.motivo === 'ya-comprado'
             ? 'Ya lo tienes.'
-            : 'Ese accesorio no existe.';
+            : 'Eso no está en la tienda.';
       }
       const antes = mascotas[torneoId]?.[uid];
       setMascotas((previo) => ({
@@ -1640,6 +1677,16 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       }
     },
     [uid, mascotas, hoy, comidaDe]
+  );
+  const comprarAccesorioDe = useCallback(
+    (torneoId: string, id: IdAccesorio) =>
+      comprarEn(torneoId, (mascota, despensa) => comprarAccesorio(mascota, id, despensa, hoy)),
+    [comprarEn, hoy]
+  );
+  const comprarMuebleDe = useCallback(
+    (torneoId: string, id: IdMueble) =>
+      comprarEn(torneoId, (mascota, despensa) => comprarMueble(mascota, id, despensa, hoy)),
+    [comprarEn, hoy]
   );
   /**
    * Cuidarla. Devuelve el motivo si no se ha podido, o null si sí.
@@ -1836,6 +1883,8 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     canjearCodigoEn,
     cambiarPorCodigo,
     comprarAccesorio: comprarAccesorioDe,
+    ponerMueble,
+    comprarMueble: comprarMuebleDe,
     escucharVisitas,
     cuidar,
     cuidarAjena,

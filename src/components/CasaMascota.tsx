@@ -3,13 +3,17 @@ import { Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-n
 import { useApp } from '../estado/AppContext';
 import { hechuraDe, reluce, tamanoDe, type Estado, type Mascota } from '../game/mascotas';
 import { dentroDelSuelo, distancia, type Punto, type Suelo } from '../game/parque';
+import { normalizarCasa } from '../game/casa';
 import { reposoDe } from '../game/rutina';
 import { colores, radio } from '../tema';
 import { Cuidados, type Mando } from './Cuidados';
+import { ALTO_SALA, disposicion, LINEA_SUELO, PISA, type Sitio } from './disposicionCasa';
+import { Habitacion } from './Habitacion';
 import type { EstadoSprite } from './hojasMascota';
 import { precargarHojas } from './precargaHojas';
 import type { Ritmo } from './SpriteMascota';
 import { useRutina } from './useRutina';
+import { useSiesta } from './useSiesta';
 import { animoDelPuesto, nivelDeBrillo, type Zona } from '../game/puesto';
 import { VistaMascota } from './VistaMascota';
 
@@ -23,17 +27,17 @@ import { VistaMascota } from './VistaMascota';
  * mando mueve y pone caras directamente.
  *
  * Mientras no la cuidas va a su rutina: de pie, y de vez en cuando un gesto.
+ *
+ * El escenario es su casa, con lo que su dueño tenga puesto: si hay cama se
+ * echa la siesta en ella, y si hay comedero come allí. De visita se ve igual.
  */
 
 const NATIVO = Platform.OS !== 'web';
 /** El lado del sprite a tamaño de adulta. Crece o encoge con la etapa. */
 const LADO = 140;
 const ALTO = 340;
-/**
- * Lo que se aparta del borde de abajo. Deja sitio debajo para las raciones al
- * darle de comer, que si no le tapaban los pies.
- */
-const PIES = 66;
+/** Puntos por unidad de la rejilla: la de la casa y la del sprite, la misma. */
+const UNIDAD = LADO / 64;
 
 type Props = {
   torneoId: string;
@@ -75,9 +79,27 @@ export function CasaMascota({
   const [medidas, setMedidas] = useState({ ancho: 0, alto: ALTO });
   const [fija, setFija] = useState<EstadoSprite | null>(null);
   const [manchasVivas, setManchasVivas] = useState<number[] | null>(null);
-  const rutina = useRutina(estado, !cuidando, animoDelPuesto(zona));
 
   const tam = tamanoDe(mascota);
+  const { fondo, alfombra, cama, cuenco, adorno } = normalizarCasa(mascota.casa);
+  const muebles = useMemo(
+    () => ({ fondo, alfombra, cama, cuenco, adorno }),
+    [fondo, alfombra, cama, cuenco, adorno]
+  );
+  /** Dónde cae cada cosa, ya en puntos de pantalla. */
+  const sitios = useMemo(() => {
+    const d = disposicion(medidas.ancho / UNIDAD, tam, muebles);
+    // La sala se apoya abajo, igual que en `Habitacion`.
+    const techo = medidas.alto - ALTO_SALA * UNIDAD;
+    const punto = (s: Sitio): Punto => ({ x: s.x * UNIDAD, y: techo + s.y * UNIDAD });
+    return {
+      hogar: punto(d.hogar),
+      dormir: punto(d.dormir),
+      comedero: { comer: punto(d.comer), servir: punto(d.servir) },
+      pared: techo + LINEA_SUELO * UNIDAD,
+      frente: techo + PISA * UNIDAD,
+    };
+  }, [medidas, tam, muebles]);
   const hechura = hechuraDe(estado.peso);
   const pesada = hechura === 'gordita' || hechura === 'enclenque';
 
@@ -89,27 +111,25 @@ export function CasaMascota({
   /*
     Por dónde se puede mover: una franja abajo, que es adonde va a por la
     pelota. Lo justo para que la carrera se vea sin que se salga del marco.
+    Con cama, sin meterse por detrás de ella.
   */
   const suelo = useMemo<Suelo>(
     () => ({
       x0: LADO * 0.4,
-      y0: medidas.alto * 0.62,
+      y0: sitios.pared + (cama ? 34 : 4),
       x1: Math.max(LADO * 0.4, medidas.ancho - LADO * 0.4),
-      y1: medidas.alto - PIES,
+      y1: sitios.frente,
     }),
-    [medidas]
+    [medidas, sitios, cama]
   );
-  const casa = useMemo<Punto>(
-    () => ({ x: medidas.ancho / 2, y: medidas.alto - PIES }),
-    [medidas]
-  );
+  const casa = sitios.hogar;
 
   /* ---------------------------------------------------- dónde está ahora */
 
   const ax = useRef(new Animated.Value(0)).current;
-  const ay = useRef(new Animated.Value(ALTO - PIES)).current;
+  const ay = useRef(new Animated.Value(casa.y)).current;
   const temblor = useRef(new Animated.Value(0)).current;
-  const tramo = useRef({ x0: 0, y0: ALTO - PIES, x1: 0, y1: ALTO - PIES, t0: 0, t1: 0 });
+  const tramo = useRef({ x0: 0, y0: casa.y, x1: 0, y1: casa.y, t0: 0, t1: 0 });
 
   const donde = useCallback((): Punto => {
     const t = tramo.current;
@@ -136,13 +156,41 @@ export function CasaMascota({
     [ax, ay, donde]
   );
 
+  /** Su cama y dónde queda, o null si no hay. Si cambia, se levanta de golpe. */
+  const suCama =
+    cama && medidas.ancho > 0 && !estado.muerta
+      ? `${cama} ${sitios.dormir.x} ${sitios.dormir.y}`
+      : null;
+
   // En cuanto se sabe lo ancho que es el escenario, a su sitio, sin paseo.
   useEffect(() => {
     if (medidas.ancho === 0) return;
     tramo.current = { x0: casa.x, y0: casa.y, x1: casa.x, y1: casa.y, t0: 0, t1: 0 };
     ax.setValue(casa.x);
     ay.setValue(casa.y);
-  }, [medidas.ancho, casa, ax, ay]);
+  }, [medidas.ancho, casa.x, casa.y, suCama, ax, ay]);
+
+  /* ------------------------------------------------------------ la siesta */
+
+  /** Un paseo, con la pose de ir hacia ese lado. */
+  const pasear = useCallback(
+    (destino: Punto, velocidad: number) => {
+      const pose: EstadoSprite = destino.x >= donde().x ? 'walk_right' : 'walk_left';
+      return { ms: mover(destino, velocidad), pose };
+    },
+    [donde, mover]
+  );
+  const siesta = useSiesta({
+    sitio: suCama,
+    // Con hambre no pega ojo: que se vea lo que le pasa.
+    puede: reposoDe(estado) !== 'hungry',
+    hayQueLevantarse: cuidando,
+    irALaCama: () => pasear(sitios.dormir, 55),
+    volver: () => pasear(casa, cuidando ? 130 : 55),
+  });
+  const rutina = useRutina(estado, !cuidando && !siesta.pose, animoDelPuesto(zona));
+  // Hasta que no ha vuelto de la cama no se la puede cuidar.
+  const lista = cuidando && !siesta.pose;
 
   /* ------------------------------------------------------- cara y gestos */
 
@@ -172,8 +220,9 @@ export function CasaMascota({
     que cambia se lee de aquí. Si cambiara, los minijuegos guardarían a medias
     cada vez que baja una barra.
   */
-  const alDia = useRef({ mascota, estado, comida, suelo, tam, sinDespensa });
-  alDia.current = { mascota, estado, comida, suelo, tam, sinDespensa };
+  const comedero = cuenco ? sitios.comedero : null;
+  const alDia = useRef({ mascota, estado, comida, suelo, tam, sinDespensa, comedero });
+  alDia.current = { mascota, estado, comida, suelo, tam, sinDespensa, comedero };
   const hacerle: Mando['terminar'] = (accion, detalle) => {
     void (duenyo
       ? cuidarAjena(torneoId, duenyo, accion, detalle)
@@ -183,7 +232,7 @@ export function CasaMascota({
   cuidarRef.current = hacerle;
 
   const mando = useMemo<Mando | null>(() => {
-    if (!cuidando) return null;
+    if (!lista) return null;
     return {
       get mascota() {
         return alDia.current.mascota;
@@ -200,6 +249,9 @@ export function CasaMascota({
       get sinDespensa() {
         return alDia.current.sinDespensa;
       },
+      get comedero() {
+        return alDia.current.comedero;
+      },
       lado: LADO,
       donde,
       escala: () => alDia.current.tam,
@@ -211,13 +263,13 @@ export function CasaMascota({
         cuidarRef.current(accion, detalle);
       },
     };
-  }, [cuidando, donde, poner, mover, sacudir]);
+  }, [lista, donde, poner, mover, sacudir]);
 
   const empezar = useCallback(() => {
     if (cuidando) return;
     setCuidando(true);
-    poner('surprised', 800);
-  }, [cuidando, setCuidando, poner]);
+    if (!siesta.pose) poner('surprised', 800);
+  }, [cuidando, setCuidando, poner, siesta.pose]);
 
   const terminar = useCallback(() => setCuidando(false), [setCuidando]);
 
@@ -233,15 +285,18 @@ export function CasaMascota({
     if (!antes || cuidando) return;
     setManchasVivas(null);
     const aqui = donde();
-    if (distancia(aqui, casa) > 4) {
+    if (!siesta.pose && distancia(aqui, casa) > 4) {
       const ms = mover(casa, 60);
       poner(casa.x >= aqui.x ? 'walk_right' : 'walk_left', ms);
     }
-  }, [cuidando, donde, casa, mover, poner]);
+  }, [cuidando, donde, casa, mover, poner, siesta.pose]);
 
   /* ------------------------------------------------------------ pintarla */
 
-  const pose: EstadoSprite = fija ?? (cuidando ? reposoDe(estado) : rutina.pose);
+  const pose: EstadoSprite =
+    siesta.pose ?? fija ?? (cuidando ? reposoDe(estado) : rutina.pose);
+  // Dormir va siempre despacio; lo demás, a lo suyo.
+  const deBase: Ritmo = siesta.pose ? 'lento' : fija ? 'normal' : rutina.ritmo;
   const lado = Math.round(LADO * tam);
 
   return (
@@ -251,42 +306,53 @@ export function CasaMascota({
         setMedidas({ ancho: e.nativeEvent.layout.width, alto: e.nativeEvent.layout.height })
       }
     >
-      <View style={estilos.suelo} />
-
       {medidas.ancho > 0 && (
-        <Animated.View
-          style={[
-            estilos.bicho,
-            {
-              width: lado,
-              height: lado,
-              left: -lado / 2,
-              top: -lado,
-              transform: [{ translateX: ax }, { translateY: ay }],
-            },
-          ]}
+        <Habitacion
+          casa={muebles}
+          ancho={medidas.ancho}
+          alto={medidas.alto}
+          unidad={UNIDAD}
+          tam={tam}
+          enLaCama={siesta.enLaCama}
+          alTocarCama={cuidando || estado.muerta ? undefined : siesta.acostar}
+          etiquetaCama={`Mandar a ${mascota.nombre} a la cama`}
         >
-          <Pressable
-            onPress={empezar}
-            disabled={cuidando}
-            accessibilityRole="button"
-            accessibilityLabel={`Cuidar a ${mascota.nombre}`}
+          <Animated.View
+            style={[
+              estilos.bicho,
+              {
+                width: lado,
+                height: lado,
+                left: -lado / 2,
+                top: -lado,
+                transform: [{ translateX: ax }, { translateY: ay }],
+              },
+            ]}
           >
-            <View style={[estilos.sombra, { width: lado * 0.5, height: lado * 0.14, left: lado * 0.25 }]} />
-            <Animated.View style={{ transform: [{ translateX: temblor }] }}>
-              <VistaMascota
-                mascota={mascota}
-                estado={estado}
-                lado={lado}
-                sprite={pose}
-                ritmo={ritmoDe(pose, pesada, fija ? 'normal' : rutina.ritmo)}
-                conEtapa={false}
-                brillo={nivelDeBrillo(zona, reluce(estado))}
-                manchasVivas={manchasVivas ?? undefined}
-              />
-            </Animated.View>
-          </Pressable>
-        </Animated.View>
+            <Pressable
+              onPress={empezar}
+              disabled={cuidando}
+              accessibilityRole="button"
+              accessibilityLabel={`Cuidar a ${mascota.nombre}`}
+            >
+              {!siesta.enLaCama && (
+                <View style={[estilos.sombra, { width: lado * 0.5, height: lado * 0.14, left: lado * 0.25 }]} />
+              )}
+              <Animated.View style={{ transform: [{ translateX: temblor }] }}>
+                <VistaMascota
+                  mascota={mascota}
+                  estado={estado}
+                  lado={lado}
+                  sprite={pose}
+                  ritmo={ritmoDe(pose, pesada, deBase)}
+                  conEtapa={false}
+                  brillo={nivelDeBrillo(zona, reluce(estado))}
+                  manchasVivas={manchasVivas ?? undefined}
+                />
+              </Animated.View>
+            </Pressable>
+          </Animated.View>
+        </Habitacion>
       )}
 
       {mando && <Cuidados mando={mando} medidas={medidas} cerrar={terminar} />}
@@ -303,20 +369,14 @@ const estilos = StyleSheet.create({
     backgroundColor: colores.superficie,
     borderWidth: 1,
     borderColor: colores.borde,
+    // Que arrastrar con el ratón no seleccione los emojis y corte el gesto.
+    userSelect: 'none',
     /*
       En web, `hidden` recorta pero deja desplazar: el resplandor asoma por
       debajo y, al pulsarla, el navegador corría el escenario para enfocarla y
       la dejaba flotando. `clip` recorta sin dejar desplazar nada.
     */
     ...(Platform.OS === 'web' ? ({ overflow: 'clip' } as object) : {}),
-  },
-  suelo: {
-    position: 'absolute',
-    left: 0,
-    right: 0,
-    bottom: 0,
-    height: '38%',
-    backgroundColor: 'rgba(255,255,255,0.03)',
   },
   bicho: { position: 'absolute' },
   sombra: {

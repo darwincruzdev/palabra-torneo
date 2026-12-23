@@ -12,8 +12,8 @@ export const FOTOGRAMAS = 6;
 const SALTO = 1e-7;
 
 /**
- * Una escalera de seis peldaños: un valor por fotograma, quieto su sexto de
- * vuelta y luego un salto.
+ * Una escalera con un peldaño por valor: quieto su parte de la vuelta —un
+ * sexto en las mascotas, que llevan seis fotogramas— y luego un salto.
  *
  * Los pares de puntos van pegados —uno justo antes del siguiente— porque
  * `interpolate` exige que la entrada no retroceda.
@@ -21,11 +21,12 @@ const SALTO = 1e-7;
 export function escalon(valores: number[]) {
   const entrada: number[] = [];
   const salida: number[] = [];
-  for (let i = 0; i < FOTOGRAMAS; i += 1) {
-    entrada.push(i / FOTOGRAMAS, (i + 1) / FOTOGRAMAS - SALTO);
+  const n = valores.length;
+  for (let i = 0; i < n; i += 1) {
+    entrada.push(i / n, (i + 1) / n - SALTO);
     salida.push(valores[i], valores[i]);
   }
   entrada.push(1);
-  salida.push(valores[FOTOGRAMAS - 1]);
+  salida.push(valores[n - 1]);
   return { inputRange: entrada, outputRange: salida };
 }

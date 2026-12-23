@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Image,
   Modal,
@@ -15,6 +15,9 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { Texto } from './Texto';
 import { SpriteMascota } from './SpriteMascota';
 import { IMAGENES_ACCESORIOS } from './imagenesAccesorios';
+import { precargarCasa } from './precargaHojas';
+import { estilosTienda, Prueba, pts, useCompra } from './piezasTienda';
+import { TiendaCasa } from './TiendaCasa';
 import {
   ACCESORIOS,
   catalogo,
@@ -24,6 +27,7 @@ import {
   type IdAccesorio,
   type Ranura,
 } from '../game/accesorios';
+import type { CasaMascota, IdMueble, RanuraCasa } from '../game/casa';
 import type { ColoresMascota } from '../game/colores';
 import type { Especie, Hechura } from '../game/mascotas';
 import {
@@ -50,6 +54,9 @@ import { colores, espaciado, fuentes, radio, texto as escala } from '../tema';
  * Tocar algo comprado se lo pone o se lo quita; tocar algo por comprar sólo
  * se lo prueba. Comprar es siempre un botón aparte, en el probador, y lo caro
  * pide una segunda pulsación: así no se compra nada al desplazar la lista.
+ *
+ * Los muebles van en su propia pestaña, con la habitación entera de probador
+ * (`TiendaCasa`), y con las mismas reglas.
  */
 type Props = {
   visible: boolean;
@@ -62,8 +69,20 @@ type Props = {
   comprados: IdAccesorio[];
   poner: (ranura: Ranura, id: IdAccesorio | null) => void;
   comprar: (id: IdAccesorio) => Promise<string | null>;
-  /** El escaparate de mascotas. Sin esto, la tienda es sólo de accesorios. */
+  /** La casa: lo que hay puesto y lo que se puede poner. */
+  casa: MueblesDeCasa;
+  /** El escaparate de mascotas. Sin esto, la tienda no lo enseña. */
   mascotas?: Escaparate;
+};
+
+/** Lo que la tienda necesita saber de la casa. */
+export type MueblesDeCasa = {
+  /** Lo grande que está la mascota: en el probador sale a su tamaño. */
+  tam: number;
+  puestos: CasaMascota;
+  comprados: IdMueble[];
+  poner: (ranura: RanuraCasa, id: IdMueble | null) => void;
+  comprar: (id: IdMueble) => Promise<string | null>;
 };
 
 /**
@@ -86,8 +105,13 @@ export type Escaparate = {
   elegir: (especie: Especie, con: 'jubilar' | 'codigo') => void;
 };
 
-/** Las dos mitades de la tienda. */
-type Seccion = 'accesorios' | 'mascotas';
+type Seccion = 'accesorios' | 'casa' | 'mascotas';
+
+const NOMBRES_DE_SECCION: Record<Seccion, string> = {
+  accesorios: 'Accesorios',
+  casa: 'Casa',
+  mascotas: 'Mascotas',
+};
 
 /** Desde aquí la tienda es una hoja centrada; por debajo, pantalla entera. */
 const ANCHO_HOJA = 600;
@@ -97,12 +121,8 @@ const TOPE_HOJA = 560;
 const ANCHO_TRES = 440;
 /** Lo justo para que quepan las alas y el aura. */
 const LADO_PROBADOR = 116;
-/** A partir de este precio, comprar pide confirmación. */
-const PRECIO_CARO = 25;
 /** El bicho dentro de su tarjeta del escaparate. */
 const LADO_BICHO = 64;
-
-const pts = (n: number) => `${n} ${n === 1 ? 'pt' : 'pts'}`;
 
 export function TiendaAccesorios({
   visible,
@@ -115,6 +135,7 @@ export function TiendaAccesorios({
   comprados,
   poner,
   comprar,
+  casa,
   mascotas,
 }: Props) {
   const ventana = useWindowDimensions();
@@ -127,34 +148,18 @@ export function TiendaAccesorios({
 
   const [seccion, setSeccion] = useState<Seccion>('accesorios');
   const [filtro, setFiltro] = useState<Ranura | null>(null);
-  const [probando, setProbando] = useState<IdAccesorio | null>(null);
-  const [confirmando, setConfirmando] = useState(false);
-  const [comprando, setComprando] = useState(false);
-  const [fallo, setFallo] = useState<string | null>(null);
+  const { probando, probar, ...compra } = useCompra<IdAccesorio>(
+    (id) => ACCESORIOS[id].precio,
+    comprar
+  );
 
-  const probar = (id: IdAccesorio | null) => {
-    setProbando(id);
-    setConfirmando(false);
-    setFallo(null);
-  };
+  useEffect(() => {
+    if (visible) precargarCasa();
+  }, [visible]);
 
   const salir = () => {
     probar(null);
     cerrar();
-  };
-
-  const alComprar = async (id: IdAccesorio) => {
-    if (ACCESORIOS[id].precio >= PRECIO_CARO && !confirmando) {
-      setConfirmando(true);
-      return;
-    }
-    setComprando(true);
-    setFallo(null);
-    const motivo = await comprar(id);
-    setComprando(false);
-    setConfirmando(false);
-    if (motivo) setFallo(motivo);
-    else setProbando(null);
   };
 
   const enElProbador: AccesoriosMascota = probando
@@ -188,125 +193,139 @@ export function TiendaAccesorios({
         </Pressable>
       </View>
 
-      {mascotas && (
-        <View style={estilos.secciones} accessibilityRole="tablist">
-          {(['accesorios', 'mascotas'] as Seccion[]).map((cual) => {
-            const activa = seccion === cual;
-            return (
-              <Pressable
-                key={cual}
-                onPress={() => {
-                  setSeccion(cual);
-                  probar(null);
-                }}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: activa }}
-                style={[estilos.seccion, activa && estilos.seccionActiva]}
-              >
-                <Texto
-                  style={[estilos.seccionTexto, activa && estilos.seccionTextoActiva]}
-                >
-                  {cual === 'accesorios' ? 'Accesorios' : 'Mascotas'}
-                </Texto>
-              </Pressable>
-            );
-          })}
-        </View>
-      )}
-
-      <View style={estilos.probador}>
-        <View style={estilos.peana}>
-          <SpriteMascota
-            especie={especie}
-            estado="idle"
-            lado={LADO_PROBADOR}
-            hechura={hechura}
-            colores={pintura}
-            accesorios={enElProbador}
-          />
-        </View>
-        <View style={estilos.ficha}>
-          {probando ? (
-            <Prueba
-              id={probando}
-              puntos={puntos}
-              confirmando={confirmando}
-              comprando={comprando}
-              fallo={fallo}
-              comprar={() => alComprar(probando)}
-              quitar={() => probar(null)}
-            />
-          ) : (
-            <Lleva puestos={puestos} />
-          )}
-        </View>
-      </View>
-
-      {mascotas && seccion === 'mascotas' ? (
-        <Corral
-          escaparate={mascotas}
-          actual={especie}
-          ancho={anchoTarjeta}
-          cerrar={salir}
-        />
-      ) : (
-        <>
-      <View style={estilos.pestanas} accessibilityRole="tablist">
-        {([null, ...RANURAS] as (Ranura | null)[]).map((r) => {
-          const activa = filtro === r;
+      <View style={estilos.secciones} accessibilityRole="tablist">
+        {(['accesorios', 'casa', ...(mascotas ? ['mascotas'] : [])] as Seccion[]).map((cual) => {
+          const activa = seccion === cual;
           return (
             <Pressable
-              key={r ?? 'todo'}
-              onPress={() => setFiltro(r)}
+              key={cual}
+              onPress={() => {
+                setSeccion(cual);
+                probar(null);
+              }}
               accessibilityRole="tab"
               accessibilityState={{ selected: activa }}
-              style={[estilos.pestana, activa && estilos.pestanaActiva]}
+              style={[estilos.seccion, activa && estilos.seccionActiva]}
             >
               <Texto
                 numberOfLines={1}
-                style={[estilos.pestanaTexto, activa && estilos.pestanaTextoActiva]}
+                style={[estilos.seccionTexto, activa && estilos.seccionTextoActiva]}
               >
-                {r ? NOMBRES_DE_RANURA[r] : 'Todo'}
+                {NOMBRES_DE_SECCION[cual]}
               </Texto>
             </Pressable>
           );
         })}
       </View>
 
-      <ScrollView
-        style={estilos.catalogo}
-        contentContainerStyle={estilos.cuadricula}
-        showsVerticalScrollIndicator={false}
-      >
-        {catalogo(filtro ?? undefined).map((id) => {
-          const { ranura, nombre, precio } = ACCESORIOS[id];
-          const tiene = comprados.includes(id);
-          const puesto = puestos[ranura] === id;
-          return (
-            <Articulo
-              key={id}
-              id={id}
+      {seccion === 'casa' ? (
+        <TiendaCasa
+          {...casa}
+          especie={especie}
+          hechura={hechura}
+          pintura={pintura}
+          accesorios={puestos}
+          puntos={puntos}
+          ancho={anchoCatalogo}
+          anchoTarjeta={anchoTarjeta}
+          apaisada={ancha}
+        />
+      ) : (
+        <>
+          <View style={estilos.probador}>
+            <View style={estilos.peana}>
+              <SpriteMascota
+                especie={especie}
+                estado="idle"
+                lado={LADO_PROBADOR}
+                hechura={hechura}
+                colores={pintura}
+                accesorios={enElProbador}
+              />
+            </View>
+            <View style={estilos.ficha}>
+              {probando ? (
+                <Prueba
+                  sobre={NOMBRES_DE_RANURA[ACCESORIOS[probando].ranura]}
+                  nombre={ACCESORIOS[probando].nombre}
+                  precio={ACCESORIOS[probando].precio}
+                  puntos={puntos}
+                  {...compra}
+                  quitar={() => probar(null)}
+                />
+              ) : (
+                <Lleva puestos={puestos} />
+              )}
+            </View>
+          </View>
+
+          {mascotas && seccion === 'mascotas' ? (
+            <Corral
+              escaparate={mascotas}
+              actual={especie}
               ancho={anchoTarjeta}
-              estado={puesto ? 'puesto' : tiene ? 'armario' : precio > puntos ? 'caro' : 'venta'}
-              elegido={probando === id}
-              ranura={filtro ? null : NOMBRES_DE_RANURA[ranura]}
-              onPress={() => {
-                if (tiene) {
-                  poner(ranura, puesto ? null : id);
-                  if (probando && ACCESORIOS[probando].ranura === ranura) probar(null);
-                } else {
-                  probar(probando === id ? null : id);
-                }
-              }}
-              etiqueta={
-                tiene
-                  ? `${puesto ? 'Quitarle' : 'Ponerle'} ${nombre}`
-                  : `Probarle ${nombre}, ${pts(precio)}`
-              }
+              cerrar={salir}
             />
-          );
-        })}
-      </ScrollView>
+          ) : (
+            <>
+              <View style={estilos.pestanas} accessibilityRole="tablist">
+                {([null, ...RANURAS] as (Ranura | null)[]).map((r) => {
+                  const activa = filtro === r;
+                  return (
+                    <Pressable
+                      key={r ?? 'todo'}
+                      onPress={() => setFiltro(r)}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: activa }}
+                      style={[estilos.pestana, activa && estilos.pestanaActiva]}
+                    >
+                      <Texto
+                        numberOfLines={1}
+                        style={[estilos.pestanaTexto, activa && estilos.pestanaTextoActiva]}
+                      >
+                        {r ? NOMBRES_DE_RANURA[r] : 'Todo'}
+                      </Texto>
+                    </Pressable>
+                  );
+                })}
+              </View>
+
+              <ScrollView
+                style={estilos.catalogo}
+                contentContainerStyle={estilos.cuadricula}
+                showsVerticalScrollIndicator={false}
+              >
+                {catalogo(filtro ?? undefined).map((id) => {
+                  const { ranura, nombre, precio } = ACCESORIOS[id];
+                  const tiene = comprados.includes(id);
+                  const puesto = puestos[ranura] === id;
+                  return (
+                    <Articulo
+                      key={id}
+                      id={id}
+                      ancho={anchoTarjeta}
+                      estado={puesto ? 'puesto' : tiene ? 'armario' : precio > puntos ? 'caro' : 'venta'}
+                      elegido={probando === id}
+                      ranura={filtro ? null : NOMBRES_DE_RANURA[ranura]}
+                      onPress={() => {
+                        if (tiene) {
+                          poner(ranura, puesto ? null : id);
+                          if (probando && ACCESORIOS[probando].ranura === ranura) probar(null);
+                        } else {
+                          probar(probando === id ? null : id);
+                        }
+                      }}
+                      etiqueta={
+                        tiene
+                          ? `${puesto ? 'Quitarle' : 'Ponerle'} ${nombre}`
+                          : `Probarle ${nombre}, ${pts(precio)}`
+                      }
+                    />
+                  );
+                })}
+              </ScrollView>
+            </>
+          )}
         </>
       )}
     </SafeAreaView>
@@ -355,78 +374,6 @@ function Lleva({ puestos }: { puestos: AccesoriosMascota }) {
           </View>
         );
       })}
-    </View>
-  );
-}
-
-/** El artículo que se está probando y el botón para comprarlo. */
-function Prueba({
-  id,
-  puntos,
-  confirmando,
-  comprando,
-  fallo,
-  comprar,
-  quitar,
-}: {
-  id: IdAccesorio;
-  puntos: number;
-  confirmando: boolean;
-  comprando: boolean;
-  fallo: string | null;
-  comprar: () => void;
-  quitar: () => void;
-}) {
-  const { nombre, precio, ranura } = ACCESORIOS[id];
-  const falta = precio - puntos;
-  const puede = falta <= 0 && !comprando;
-  return (
-    <View style={estilos.prueba}>
-      <View style={estilos.pruebaCabeza}>
-        <View style={estilos.pruebaTexto}>
-          <Texto style={estilos.pruebaRanura}>{NOMBRES_DE_RANURA[ranura]}</Texto>
-          <Texto style={estilos.pruebaNombre} numberOfLines={2}>
-            {nombre}
-          </Texto>
-        </View>
-        <Pressable
-          onPress={quitar}
-          accessibilityRole="button"
-          accessibilityLabel="Dejar de probarlo"
-          hitSlop={8}
-          style={estilos.quitar}
-        >
-          <Texto style={estilos.quitarTexto}>✕</Texto>
-        </Pressable>
-      </View>
-      <Pressable
-        onPress={comprar}
-        disabled={!puede}
-        accessibilityRole="button"
-        accessibilityState={{ disabled: !puede }}
-        accessibilityLabel={`Comprar ${nombre} por ${pts(precio)}`}
-        style={({ pressed }) => [
-          estilos.comprar,
-          confirmando && estilos.comprarConfirma,
-          falta > 0 && estilos.comprarNo,
-          pressed && puede && estilos.comprarPulsado,
-        ]}
-      >
-        <Texto style={[estilos.comprarTexto, falta > 0 && estilos.comprarTextoNo]}>
-          {comprando
-            ? 'Comprando…'
-            : falta > 0
-              ? `Faltan ${pts(falta)}`
-              : confirmando
-                ? `Confirmar · ${pts(precio)}`
-                : `Comprar · ${pts(precio)}`}
-        </Texto>
-      </Pressable>
-      {fallo && (
-        <Texto style={estilos.fallo} numberOfLines={2}>
-          {fallo}
-        </Texto>
-      )}
     </View>
   );
 }
@@ -675,7 +622,7 @@ const pixelado = Platform.select({
   default: {},
 }) as object;
 
-const estilos = StyleSheet.create({
+const estilos = { ...estilosTienda, ...StyleSheet.create({
   velo: {
     flex: 1,
     backgroundColor: 'rgba(0,0,0,0.6)',
@@ -767,55 +714,13 @@ const estilos = StyleSheet.create({
   llevaNombre: { flex: 1, color: colores.texto, fontSize: escala.pequeno },
   llevaNada: { color: colores.textoTenue },
 
-  prueba: { gap: espaciado.sm },
-  pruebaCabeza: { flexDirection: 'row', alignItems: 'flex-start', gap: espaciado.xs },
-  pruebaTexto: { flex: 1 },
-  pruebaRanura: {
-    color: colores.textoTenue,
-    fontFamily: fuentes.titular,
-    fontSize: escala.micro,
-    letterSpacing: 1.2,
-    textTransform: 'uppercase',
-  },
-  pruebaNombre: { color: colores.texto, fontFamily: fuentes.cuerpoFuerte, fontSize: escala.normal },
-  quitar: {
-    width: 26,
-    height: 26,
-    borderRadius: radio.pastilla,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colores.elevado,
-  },
-  quitarTexto: { color: colores.textoSuave, fontSize: 12 },
-  comprar: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingVertical: 10,
-    paddingHorizontal: espaciado.sm,
-    borderRadius: radio.md,
-    backgroundColor: colores.correcta,
-    borderWidth: 1,
-    borderColor: '#2E7A46',
-    borderBottomWidth: 3,
-  },
-  comprarConfirma: { backgroundColor: '#2E7A46', borderColor: colores.oro },
-  comprarNo: { backgroundColor: colores.elevado, borderColor: colores.borde },
-  comprarPulsado: { borderBottomWidth: 1, marginTop: 2 },
-  comprarTexto: {
-    color: colores.texto,
-    fontFamily: fuentes.titularNegro,
-    fontSize: escala.normal,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-  },
-  comprarTextoNo: { color: colores.textoTenue },
-  fallo: { color: colores.peligro, fontSize: escala.micro },
 
-  /* El conmutador grande: accesorios o mascotas. */
+  /* El conmutador grande: accesorios, casa o mascotas. */
   secciones: {
     flexDirection: 'row',
     gap: espaciado.sm,
     paddingHorizontal: espaciado.md,
+    paddingTop: espaciado.sm,
     paddingBottom: espaciado.sm,
   },
   seccion: {
@@ -864,26 +769,7 @@ const estilos = StyleSheet.create({
   },
   nivelCerrado: { color: colores.textoTenue },
   requisito: { color: colores.textoTenue, fontFamily: fuentes.cuerpo, fontSize: escala.micro },
-  pestanas: {
-    flexDirection: 'row',
-    gap: espaciado.xs,
-    paddingHorizontal: espaciado.md,
-    paddingTop: espaciado.md,
-    paddingBottom: espaciado.sm,
-  },
-  pestana: {
-    flex: 1,
-    alignItems: 'center',
-    paddingVertical: 7,
-    borderRadius: radio.pastilla,
-    borderWidth: 1,
-    borderColor: colores.borde,
-  },
-  pestanaActiva: { borderColor: colores.acento, backgroundColor: colores.acentoApagado },
-  pestanaTexto: { color: colores.textoSuave, fontSize: 12 },
-  pestanaTextoActiva: { color: colores.texto, fontFamily: fuentes.cuerpoFuerte },
 
-  catalogo: { flex: 1 },
   cuadricula: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -892,47 +778,8 @@ const estilos = StyleSheet.create({
     paddingTop: espaciado.xs,
     paddingBottom: espaciado.lg,
   },
-  articulo: {
-    padding: espaciado.sm,
-    gap: 6,
-    borderRadius: radio.md,
-    borderWidth: 1,
-    borderColor: colores.borde,
-    backgroundColor: colores.superficie,
-  },
-  articuloPuesto: { borderColor: colores.acento },
-  articuloElegido: { borderColor: colores.oro, backgroundColor: colores.elevado },
-  articuloPulsado: { opacity: 0.8 },
-  escaparate: {
-    height: 64,
-    borderRadius: radio.md - 2,
-    backgroundColor: colores.elevado,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   miniatura: { width: 60, height: 48, ...pixelado },
-  atenuado: { opacity: 0.45 },
-  articuloNombre: { color: colores.texto, fontSize: escala.pequeno },
-  textoAtenuado: { color: colores.textoSuave },
-  articuloPie: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: espaciado.xs,
-    minHeight: 22,
-  },
   articuloRanura: { flexShrink: 1, color: colores.textoTenue, fontSize: escala.micro },
-  precio: { color: colores.oro, fontFamily: fuentes.titularNegro, fontSize: escala.normal },
-  precioCaro: { color: colores.textoTenue },
-  chapa: {
-    paddingHorizontal: 7,
-    paddingVertical: 2,
-    borderRadius: radio.pastilla,
-    backgroundColor: colores.elevado,
-  },
-  chapaPuesto: { backgroundColor: colores.acentoApagado },
-  chapaTexto: { color: colores.textoSuave, fontSize: escala.micro },
-  chapaTextoPuesto: { color: colores.acento, fontFamily: fuentes.cuerpoFuerte },
 
   botonTienda: {
     flexDirection: 'row',
@@ -962,4 +809,4 @@ const estilos = StyleSheet.create({
     alignItems: 'center',
   },
   botonTiendaCifra: { color: colores.oro, fontFamily: fuentes.titular, fontSize: escala.pequeno },
-});
+}) };

@@ -469,7 +469,8 @@ service cloud.firestore {
                  'ayunosTotales',
                  'regalado', 'donado', 'visita', 'curadaEl', 'accesorios',
                  'desbloqueados', 'comprado', 'colores', 'coloresV',
-                 'jubiladas', 'codigosUsados', 'cambioLibre']);
+                 'jubiladas', 'codigosUsados', 'cambioLibre',
+                 'casa', 'casaDesbloqueada']);
         }
 
         function datosCreibles() {
@@ -504,40 +505,67 @@ service cloud.firestore {
             && (!('coloresV' in d) || (d.coloresV is int && d.coloresV >= 1 && d.coloresV <= 2));
         }
 
-        // En update del duenyo, evitar revalidar campos sin cambios mantiene
-        // toda operacion (incluida comprar el ultimo accesorio con todos los
-        // campos llenos) muy por debajo del tope de 1.000 expresiones.
+        // En update del duenyo sólo se mira lo que cambia, por grupos: lo que
+        // sigue igual ya pasó por aquí cuando se escribió. Comprar no toca las
+        // barras y cuidarla no toca la tienda, así que ninguna escritura paga
+        // por todo y quedan muy por debajo del tope de 1.000 expresiones.
+        //
+        // El `diff` se hace una vez y se reparte. Los números no llevan
+        // `is number` cuando se comparan con otro: comparar un texto con un
+        // número es un error, y un error es que no.
         function datosEnUpdate() {
           let d = request.resource.data;
           let a = resource.data;
+          let c = d.diff(a).affectedKeys();
           return (d.keys() == a.keys() || clavesPermitidas(d))
-            && (d.especie == a.especie || nivelDeEspecie(d.especie) > 0)
-            && (d.nombre == a.nombre || (d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 12))
-            && d.hambre is number && d.hambre >= 0 && d.hambre <= 100
-            && d.limpieza is number && d.limpieza >= 0 && d.limpieza <= 100
-            && d.felicidad is number && d.felicidad >= 0 && d.felicidad <= 100
-            && d.salud is number && d.salud >= 0 && d.salud <= 100
-            && d.peso is number && d.peso >= 55 && d.peso <= 150
-            && d.medida is number
-            && d.adoptada is number
-            && d.gastado is number && d.gastado >= 0
-            && d.ultimoDia is string && d.ultimoDia.size() == 10
+            && d.gastado >= 0
+            && (!c.hasAny(['hambre', 'limpieza', 'felicidad', 'salud', 'peso', 'medida'])
+                || barrasEnUpdate(d))
+            && (!c.hasAny(['ultimoDia', 'racha', 'etapa', 'cerrado', 'comido',
+                           'crecimiento', 'ayunos', 'ayunosTotales'])
+                || diasEnUpdate(d, a))
+            && (!c.hasAny(['especie', 'nombre', 'adoptada', 'desde', 'coloresV'])
+                || quienEsEnUpdate(d, a))
+            && (!c.hasAny(['regalado', 'donado', 'curadaEl', 'visita'])
+                || visitasEnUpdate(d));
+        }
+
+        function barrasEnUpdate(d) {
+          return d.hambre >= 0 && d.hambre <= 100
+            && d.limpieza >= 0 && d.limpieza <= 100
+            && d.felicidad >= 0 && d.felicidad <= 100
+            && d.salud >= 0 && d.salud <= 100
+            && d.peso >= 55 && d.peso <= 150
+            && d.medida is number;
+        }
+
+        function diasEnUpdate(d, a) {
+          return d.ultimoDia is string && d.ultimoDia.size() == 10
             && d.racha is int && d.racha >= 0
             && d.etapa is int && d.etapa >= 0 && d.etapa <= 3
-            && d.desde is string && d.desde.size() == 10
             && d.cerrado is string && d.cerrado.size() == 10
             && (d.comido == a.get('comido', null) || (d.comido is map && d.comido.size() <= 40))
-            && d.crecimiento is number && d.crecimiento >= 0.6 && d.crecimiento <= 1.3
+            && d.crecimiento >= 0.6 && d.crecimiento <= 1.3
             && d.ayunos is int && d.ayunos >= 0
-            && (!('ayunosTotales' in d) || (d.ayunosTotales is int && d.ayunosTotales >= 0))
-            && (!('regalado' in d) || d.regalado == a.get('regalado', null) || (d.regalado is map && d.regalado.size() <= 40))
-            && (!('donado' in d) || d.donado == a.get('donado', null) || (d.donado is map && d.donado.size() <= 40))
-            && (!('curadaEl' in d) || d.curadaEl == a.get('curadaEl', null) || (d.curadaEl is string && d.curadaEl.size() == 10))
-            && (!('visita' in d) || d.visita == a.get('visita', null) || visitaCreible(d.visita))
+            && (!('ayunosTotales' in d) || (d.ayunosTotales is int && d.ayunosTotales >= 0));
+        }
+
+        function quienEsEnUpdate(d, a) {
+          return (d.especie == a.especie || nivelDeEspecie(d.especie) > 0)
+            && (d.nombre == a.nombre || (d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 12))
+            && d.adoptada is number
+            && d.desde is string && d.desde.size() == 10
             && (!('coloresV' in d) || (d.coloresV is int && d.coloresV >= 1 && d.coloresV <= 2));
         }
 
-                function contadoresCreibles() {
+        function visitasEnUpdate(d) {
+          return (!('regalado' in d) || (d.regalado is map && d.regalado.size() <= 40))
+            && (!('donado' in d) || (d.donado is map && d.donado.size() <= 40))
+            && (!('curadaEl' in d) || (d.curadaEl is string && d.curadaEl.size() == 10))
+            && (!('visita' in d) || visitaCreible(d.visita));
+        }
+
+        function contadoresCreibles() {
           let d = request.resource.data;
           return (!('jubiladas' in d) || (d.jubiladas is int && d.jubiladas >= 0))
             && (!('cambioLibre' in d) || (d.cambioLibre is int && d.cambioLibre >= 0))
@@ -591,8 +619,7 @@ service cloud.firestore {
         // En los relevos gratis esto es lo que impide que cambiar de mascota
         // sea una forma de llenarse el armario sin pagar.
         function armarioIntacto() {
-          return request.resource.data.get('desbloqueados', []).toSet()
-              == resource.data.get('desbloqueados', []).toSet()
+          return request.resource.data.get('desbloqueados', []) == resource.data.get('desbloqueados', [])
             && request.resource.data.gastado == resource.data.gastado;
         }
 
@@ -683,27 +710,14 @@ service cloud.firestore {
           };
         }
 
-        function ranuras() {
-          return {
-            'gafas_sol': 'ojos',
-            'gorro_navidad': 'cabeza',
-            'gafas_meme': 'ojos',
-            'gorra_atras': 'cabeza',
-            'boina': 'cabeza',
-            'sombrero_vaquero': 'cabeza',
-            'casco_vikingo': 'cabeza',
-            'corona': 'cabeza',
-            'gafas_3d': 'ojos',
-            'parche_pirata': 'ojos',
-            'monoculo': 'ojos',
-            'panuelo_rojo': 'cuello',
-            'pajarita': 'cuello',
-            'bufanda_rayas': 'cuello',
-            'cadena_oro': 'cuello',
-            'capa_roja': 'espalda',
-            'alas_angel': 'espalda',
-            'aura_dorada': 'espalda'
-          };
+        // Los de cada ranura. Por ranura y no en un mapa con todos: sólo se
+        // construye la lista de la que cambia, que es una al comprar.
+        function idsDe(ranura) {
+          return ranura == 'cabeza'
+            ? ['gorro_navidad', 'gorra_atras', 'boina', 'sombrero_vaquero', 'casco_vikingo', 'corona']
+            : (ranura == 'ojos' ? ['gafas_sol', 'gafas_meme', 'gafas_3d', 'parche_pirata', 'monoculo']
+            : (ranura == 'cuello' ? ['panuelo_rojo', 'pajarita', 'bufanda_rayas', 'cadena_oro']
+            : ['capa_roja', 'alas_angel', 'aura_dorada']));
         }
 
         // Lo comprado en la tienda: ids que existen, sin repetir y pocos.
@@ -748,22 +762,21 @@ service cloud.firestore {
             && (ahora.size() == 0 || ahora[0:antes.size()] == antes || ahora.toSet().hasAll(antes));
         }
 
-        function ranuraYComprado(r, accAntes, accAhora, desAhora, ranura) {
+        function ranuraYComprado(accAntes, accAhora, desAhora, ranura) {
           let id = accAhora.get(ranura, null);
           return id == accAntes.get(ranura, null)
             || id == null
-            || (id is string && r.get(id, '') == ranura && id in desAhora);
+            || (id in desAhora && id in idsDe(ranura));
         }
 
         function accesoriosEnUpdate(accAntes, accAhora, desAhora) {
-          let r = ranuras();
           return accAhora is map
             && (accAhora.size() == 0
                 || (accAhora.keys().hasOnly(['cabeza', 'ojos', 'cuello', 'espalda'])
-                    && ranuraYComprado(r, accAntes, accAhora, desAhora, 'cabeza')
-                    && ranuraYComprado(r, accAntes, accAhora, desAhora, 'ojos')
-                    && ranuraYComprado(r, accAntes, accAhora, desAhora, 'cuello')
-                    && ranuraYComprado(r, accAntes, accAhora, desAhora, 'espalda')));
+                    && ranuraYComprado(accAntes, accAhora, desAhora, 'cabeza')
+                    && ranuraYComprado(accAntes, accAhora, desAhora, 'ojos')
+                    && ranuraYComprado(accAntes, accAhora, desAhora, 'cuello')
+                    && ranuraYComprado(accAntes, accAhora, desAhora, 'espalda')));
         }
 
         function tiendaEnUpdate() {
@@ -780,6 +793,87 @@ service cloud.firestore {
             && (mismoAcc || !('accesorios' in d) || accesoriosEnUpdate(accAntes, accAhora, desAhora));
         }
 
+        // La casa: los precios de `MUEBLES` en src/game/casa.ts. Sólo se
+        // construye el mapa de la ranura del mueble, que va delante en su id
+        // (`cama_dosel`): seis entradas en vez de treinta.
+        function preciosDeCasa(id) {
+          return id.matches('fondo_.*')
+            ? {'fondo_sotano': 6, 'fondo_buhardilla': 10, 'fondo_cabana': 20,
+               'fondo_estudio': 32, 'fondo_atico': 65, 'fondo_palacio': 110}
+            : (id.matches('alfombra_.*')
+            ? {'alfombra_carton': 3, 'alfombra_felpudo': 6, 'alfombra_rayas': 14,
+               'alfombra_nube': 24, 'alfombra_persa': 48, 'alfombra_real': 75}
+            : (id.matches('cama_.*')
+            ? {'cama_caja': 4, 'cama_colchon': 8, 'cama_cojin': 18,
+               'cama_cesta': 30, 'cama_dosel': 60, 'cama_real': 95}
+            : (id.matches('cuenco_.*')
+            ? {'cuenco_lata': 3, 'cuenco_plastico': 7, 'cuenco_ceramica': 16,
+               'cuenco_doble': 28, 'cuenco_marmol': 55, 'cuenco_oro': 85}
+            : ({'adorno_bombilla': 5, 'adorno_planta': 9, 'adorno_lava': 22,
+               'adorno_acuario': 36, 'adorno_chimenea': 65, 'adorno_vitrina': 100}))));
+        }
+
+        // Los muebles comprados sólo crecen, de uno en uno y pagando. Lo que
+        // había se queda igual y en su orden, y lo nuevo va al final, como lo
+        // pone `comprarMueble`.
+        //
+        // En la misma escritura no se puede comprar además un accesorio: lo
+        // gastado subiría una vez y valdría para los dos.
+        function muebleComprado(antes, ahora) {
+          let n = antes.size();
+          return ahora is list
+            && ahora.size() == n + 1
+            && (n == 0 || ahora[0:n] == antes)
+            && request.resource.data.get('desbloqueados', []) == resource.data.get('desbloqueados', [])
+            && mueblePagado(antes, ahora[n]);
+        }
+
+        function mueblePagado(antes, nuevo) {
+          let p = preciosDeCasa(nuevo);
+          return nuevo in p
+            && !(nuevo in antes)
+            && request.resource.data.gastado - resource.data.gastado >= p[nuevo];
+        }
+
+        // Vacía, o con un mueble de los comprados y de los de esa ranura. Que
+        // el id exista no hay que mirarlo: si está comprado, ya se miró.
+        function muebleEnSuSitio(casa, tiene, ranura) {
+          let id = casa.get(ranura, null);
+          return id == null || (id in tiene && id.matches(ranura + '_.*'));
+        }
+
+        function casaAmueblada(casa, tiene) {
+          return casa is map
+            && casa.keys().hasOnly(['fondo', 'alfombra', 'cama', 'cuenco', 'adorno'])
+            && muebleEnSuSitio(casa, tiene, 'fondo')
+            && muebleEnSuSitio(casa, tiene, 'alfombra')
+            && muebleEnSuSitio(casa, tiene, 'cama')
+            && muebleEnSuSitio(casa, tiene, 'cuenco')
+            && muebleEnSuSitio(casa, tiene, 'adorno');
+        }
+
+        // Lo que no cambia no se vuelve a mirar. Las de antes no traen ni
+        // `casa` ni `casaDesbloqueada`, y eso es la habitación vacía.
+        function casaEnUpdate() {
+          let d = request.resource.data;
+          let a = resource.data;
+          let antes = a.get('casaDesbloqueada', []);
+          let ahora = d.get('casaDesbloqueada', []);
+          let casa = d.get('casa', {});
+          return (ahora == antes || muebleComprado(antes, ahora))
+            && (casa == a.get('casa', {}) || casaAmueblada(casa, ahora));
+        }
+
+        // La casa es del jugador y no del bicho: al morirse, al resucitar, al
+        // empezar con otra, al jubilarla o con un código se queda tal cual. Ni
+        // se pierde ni se aprovecha el cambio para colar un mueble.
+        function casaIntacta() {
+          let d = request.resource.data;
+          let a = resource.data;
+          return d.get('casa', null) == a.get('casa', null)
+            && d.get('casaDesbloqueada', null) == a.get('casaDesbloqueada', null);
+        }
+
         function accesoriosCreibles(a) {
           return a is map
             && (a.size() == 0
@@ -788,17 +882,13 @@ service cloud.firestore {
         }
 
         function accesoriosEnSuRanura(a) {
-          let r = ranuras();
-          return enSuRanura(r, a, 'cabeza') && enSuRanura(r, a, 'ojos')
-            && enSuRanura(r, a, 'cuello') && enSuRanura(r, a, 'espalda');
+          return enSuRanura(a, 'cabeza') && enSuRanura(a, 'ojos')
+            && enSuRanura(a, 'cuello') && enSuRanura(a, 'espalda');
         }
 
-        // El mapa de ranuras se construye una vez (`r`) y se pasa: cada vez
-        // que se escribe `ranuras()` se vuelven a contar sus dieciocho
-        // entradas.
-        function enSuRanura(r, a, ranura) {
+        function enSuRanura(a, ranura) {
           let id = a.get(ranura, null);
-          return id == null || (id is string && r.get(id, '') == ranura);
+          return id == null || id in idsDe(ranura);
         }
 
         function visitaCreible(v) {
@@ -838,6 +928,9 @@ service cloud.firestore {
           && request.resource.data.comido.size() == 0
           && request.resource.data.get('desbloqueados', []).size() == 0
           && request.resource.data.get('comprado', {}).size() == 0
+          // Y con la habitación vacía: los muebles se compran después.
+          && !('casa' in request.resource.data)
+          && !('casaDesbloqueada' in request.resource.data)
           // La primera es de nivel 1: no se ha jubilado nada todavía, y los
           // contadores de los niveles empiezan a cero o no están.
           && jubiladasDe(request.resource.data) == 0
@@ -890,7 +983,8 @@ service cloud.firestore {
             && gastoSoloSube() && etapaSoloSube() && cierreSoloAvanza()
             && desdeSeFijaUnaVez() && coloresSeFijanUnaVez()
             && nivelesQuietos()
-            && tiendaEnUpdate();
+            && tiendaEnUpdate()
+            && casaEnUpdate();
         }
 
         // Y la otra puerta: la que se abre cuando se ha muerto.
@@ -910,15 +1004,14 @@ service cloud.firestore {
             && cierreSoloAvanza() && desdeSeFijaUnaVez()
             && d.crecimiento == 0.6
             && d.etapa == 0
-            && d.get('desbloqueados', []) is list
-            && d.get('desbloqueados', []).size() == 0
-            && d.get('accesorios', {}) is map
-            && d.get('accesorios', {}).size() == 0
+            && d.get('desbloqueados', []) == []
+            && d.get('accesorios', {}) == {}
             && (!('comprado' in d) || (d.comprado is map && d.comprado.size() <= 40))
             // Lo que la muerte **no** se lleva: lo que costó meses de jugar.
             // El armario se pierde porque se vuelve a comprar; los niveles,
-            // no, que son un mes de cuidados cada uno.
-            && nivelesQuietos();
+            // no, que son un mes de cuidados cada uno. Y la casa, tampoco.
+            && nivelesQuietos()
+            && casaIntacta();
         }
 
         // Resucitarla: quince puntos, y sigue siendo la misma. Por eso la
@@ -941,7 +1034,6 @@ service cloud.firestore {
         function readopta() {
           let d = request.resource.data;
           return d.adoptada > resource.data.adoptada
-            && d.gastado >= resource.data.gastado + 50
             && vuelveAEmpezar(50)
             && (!('colores' in d) || (coloresCreibles(d.colores) && d.get('coloresV', 0) == 2))
             // Morirse no desbloquea nada: se elige de lo que ya tenía.
@@ -963,9 +1055,9 @@ service cloud.firestore {
             && d.etapa == 0
             && d.racha == 1
             && armarioIntacto()
+            && casaIntacta()
             && cierreSoloAvanza() && desdeSeFijaUnaVez()
             && (!('colores' in d) || (coloresCreibles(d.colores) && d.get('coloresV', 0) == 2))
-            && (!('comprado' in d) || (d.comprado is map && d.comprado.size() <= 40))
             && d.get('comprado', {}) == resource.data.get('comprado', {});
         }
 
@@ -992,7 +1084,7 @@ service cloud.firestore {
           let d = request.resource.data;
           let a = resource.data;
           return jubiladasDe(d) == jubiladasDe(a) + 1
-            && contadoresCreibles()
+            && d.jubiladas is int
             && d.get('cambioLibre', null) == a.get('cambioLibre', null)
             && d.get('codigosUsados', null) == a.get('codigosUsados', null)
             && a.salud > 0
@@ -1009,7 +1101,7 @@ service cloud.firestore {
           let d = request.resource.data;
           let a = resource.data;
           return d.get('cambioLibre', 0) == a.get('cambioLibre', 0) - 1
-            && contadoresCreibles()
+            && d.cambioLibre is int && d.cambioLibre >= 0
             && d.get('jubiladas', null) == a.get('jubiladas', null)
             && d.get('codigosUsados', null) == a.get('codigosUsados', null)
             && relevoGratis();

@@ -4,6 +4,7 @@ import { getAssetByID } from 'react-native-web/dist/modules/AssetRegistry';
 import type { Especie, Hechura } from '../game/mascotas';
 import { hojasDeViva, VARIANTE } from './hojasMascota';
 import { IMAGENES_ACCESORIOS } from './imagenesAccesorios';
+import { IMAGENES_CASA } from './imagenesCasa';
 
 /**
  * La dirección de una hoja, sacada igual que la saca el `<Image>` de
@@ -42,7 +43,16 @@ export function precargarHojas(especie: Especie, hechura: Hechura) {
   hechas.add(clave);
   // Con los dibujos de los accesorios: son pocos y los comparten todas.
   const accesorios = Object.values(IMAGENES_ACCESORIOS).flatMap((a) => Object.values(a));
-  for (const fuente of [...hojasDeViva(especie, variante), ...accesorios]) {
+  traer([...hojasDeViva(especie, variante), ...accesorios]);
+}
+
+/** Los muebles, al abrir la tienda: que al probarlos no parpadee la habitación. */
+export function precargarCasa() {
+  if (typeof window !== 'undefined') traer(Object.values(IMAGENES_CASA).flatMap((c) => Object.values(c)));
+}
+
+function traer(fuentes: unknown[]) {
+  for (const fuente of fuentes) {
     const uri = uriDe(fuente);
     if (!uri || vivas.has(uri)) continue;
     const imagen = new window.Image();

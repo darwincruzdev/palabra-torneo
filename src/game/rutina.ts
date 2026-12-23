@@ -134,3 +134,25 @@ export function reposoMs(
   const [desde, hasta] = REPOSO_MS[hechuraDe(estado.peso)];
   return (desde + (hasta - desde) * dado()) * (puesto === 'abajo' ? 1.5 : 1);
 }
+
+/* ------------------------------------------------------------- la siesta */
+
+/** De noche duerme antes y más rato. */
+function esDeNoche(hora: number): boolean {
+  return hora >= 22 || hora < 7;
+}
+
+/**
+ * Lo que tarda en irse a su cama, si tiene. La primera vez, pronto, que
+ * quien ha comprado la cama la quiere ver usada.
+ */
+export function esperaSiesta(hora: number, dado: () => number, primera: boolean): number {
+  const [desde, hasta] = esDeNoche(hora) || primera ? [8000, 14_000] : [30_000, 55_000];
+  return desde + (hasta - desde) * dado();
+}
+
+/** Lo que duerme de una vez. */
+export function duracionSiesta(hora: number, dado: () => number): number {
+  const [desde, hasta] = esDeNoche(hora) ? [40_000, 70_000] : [14_000, 24_000];
+  return desde + (hasta - desde) * dado();
+}

@@ -21,6 +21,7 @@ import { CasaMascota } from '../components/CasaMascota';
 import { animoDelPuesto, fraseDelPuesto } from '../game/puesto';
 import { useApp } from '../estado/AppContext';
 import { desbloqueadosDe, normalizarAccesorios } from '../game/accesorios';
+import { mueblesDe, normalizarCasa } from '../game/casa';
 import { colorDeTorneo } from '../game/emblema';
 import { fechaJuego } from '../game/fecha';
 import {
@@ -103,6 +104,8 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
     renombrarMascota,
     ponerAccesorio,
     comprarAccesorio,
+    ponerMueble,
+    comprarMueble,
     escucharVisitas,
     cargarResumenes,
     jornadas,
@@ -197,7 +200,7 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
     const guion = {
       muerte: {
         titulo: `Empezar con otra · ${COSTE_READOPTAR} pts`,
-        nota: `${mascota.nombre} se queda atrás: la nueva empieza de cachorro, sin racha y sin accesorios.`,
+        nota: `${mascota.nombre} se queda atrás: la nueva empieza de cachorro, sin racha y sin accesorios. La casa se queda.`,
         // Morirse no desbloquea nada: se elige entre lo que ya tenía.
         jubiladas,
         todas: false,
@@ -407,6 +410,13 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
             comprados={desbloqueadosDe(mascota)}
             poner={(ranura, id) => ponerAccesorio(torneoId, ranura, id)}
             comprar={(id) => comprarAccesorio(torneoId, id)}
+            casa={{
+              tam: tamanoDe(mascota),
+              puestos: normalizarCasa(mascota.casa),
+              comprados: mueblesDe(mascota),
+              poner: (ranura, id) => ponerMueble(torneoId, ranura, id),
+              comprar: (id) => comprarMueble(torneoId, id),
+            }}
             mascotas={{
               jubiladas: jubiladasDe(mascota),
               diasParaJubilar: diasParaJubilar(mascota, Date.now()),
@@ -782,7 +792,7 @@ function Defuncion({
       />
       <Sutil>
         Vuelve siendo ella, pero de cachorro: pierde el tamaño, la racha y todos los
-        accesorios.
+        accesorios. La casa se queda como está.
       </Sutil>
 
       <Boton
@@ -795,7 +805,7 @@ function Defuncion({
         onPress={cambiar}
         deshabilitado={Boolean(faltaCambiar)}
       />
-      <Sutil>Eliges especie, colores y nombre, y empieza todo de cero.</Sutil>
+      <Sutil>Eliges especie, colores y nombre, y empieza todo de cero. La casa se queda.</Sutil>
 
       {error && <Texto style={estilos.defuncionError}>{error}</Texto>}
     </View>

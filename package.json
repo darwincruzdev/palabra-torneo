@@ -46,7 +46,7 @@
     "web": "expo start --web",
     "tipos": "tsc --noEmit",
     "test": "tsx --test tests/*.test.ts",
-    "test:reglas": "npx --yes firebase-tools@14 emulators:exec --only firestore --project palabra-torneo-reglas \"tsx --test tests/reglas/*.test.ts\"",
+    "test:reglas": "node scripts/reglas.mjs",
     "build:words": "node scripts/build-words.mjs",
     "build:icons": "node scripts/build-icons.mjs",
     "build:play": "node scripts/build-play-assets.mjs",
