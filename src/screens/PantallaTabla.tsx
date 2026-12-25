@@ -19,7 +19,7 @@ import { Boton, Sutil, Tarjeta } from '../components/ui';
 import { HojaInvitar } from './HojaInvitar';
 import { HojaArsenal } from './HojaArsenal';
 import { normalizarAvatar } from '../game/avatares';
-import { estadoAhora, hechuraDe, reluce } from '../game/mascotas';
+import { estadoAhora, estaFlaca, hechuraDe, reluce } from '../game/mascotas';
 import { nivelDeBrillo } from '../game/puesto';
 import { normalizarAccesorios } from '../game/accesorios';
 import { normalizarColores } from '../game/colores';
@@ -293,7 +293,7 @@ export function PantallaTabla({
                           />
                           <SpriteMascota
                             especie={bichos[fila.uid].especie}
-                            hechura={hechuraDe(bichos[fila.uid].peso)}
+                            hechura={hechuraDe(bichos[fila.uid].peso, estaFlaca(bichos[fila.uid]))}
                             accesorios={normalizarAccesorios(bichos[fila.uid].accesorios)}
                             colores={normalizarColores(bichos[fila.uid].colores)}
                             estado="idle"

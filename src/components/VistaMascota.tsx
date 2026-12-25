@@ -478,7 +478,7 @@ export function VistaMascota({
             ritmo={muerta ? 'lento' : ritmo}
             desfase={desfase}
             espejo={espejo}
-            hechura={hechuraDe(estado.peso)}
+            hechura={hechuraDe(estado.peso, estado.flaca)}
             escala={escala}
             quieta={quieta}
             accesorios={

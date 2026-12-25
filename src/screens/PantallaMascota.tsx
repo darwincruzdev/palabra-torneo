@@ -45,10 +45,19 @@ import {
   type Especie,
   type Hechura,
   type Estado,
+  type Mascota,
   estadoAhora,
   hechuraDe,
+  horasDeVeneno,
+  pelotazosDe,
+  bocadosParaQuitarla,
+  sinMascotaViva,
+  COSTE_VENENO,
+  VENENO_GOLPES,
+  SALUD_POR_MANZANA,
   puedePintarse,
 } from '../game/mascotas';
+import { ManzanaEnvenenada } from '../components/ManzanaEnvenenada';
 import { NOMBRE_ESPECIE } from '../game/tiers';
 import {
   comidasDeHoy,
@@ -74,8 +83,6 @@ type Props = {
 /** Cada cuánto se repintan las barras para que bajen a la vista. */
 const REFRESCO_MS = 20_000;
 
-const SIN_DESPENSA =
-  'Para darle de comer necesitas tu propia mascota en esta liga: la despensa va con ella.';
 
 /**
  * La ficha de tu mascota: cómo está y cómo va.
@@ -260,6 +267,14 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
   // Si hoy no hay jornada mía, hoy no ha entrado comida: es el enganche entre
   // jugar la palabra y tener algo que darle.
   const jugadaHoy = Boolean(jornadas[torneoId]?.find((d) => d.fecha === hoy)?.resultados?.[uid ?? '']);
+  /*
+    De visita hace falta tener la tuya, y viva. Sin eso no se le hace nada a
+    la de nadie: ni darle de comer, ni bañarla, ni tirarle la pelota. Antes
+    sólo se cerraba la bandeja; ahora se cierran las cuatro herramientas, que
+    es lo que impide que quien ha dejado morir a la suya se dedique a reventar
+    las de los demás gratis.
+  */
+  const candado = deVisita ? sinMascotaViva(mia, Date.now(), hoy) : null;
 
   return (
     <View style={[estilos.pantalla, { paddingTop: insets.top }]}>
@@ -291,7 +306,7 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
           cuidando={cuidando}
           setCuidando={setCuidando}
           duenyo={deVisita ? duenyo : null}
-          sinDespensa={deVisita && !mia ? SIN_DESPENSA : null}
+          bloqueo={candado}
           zona={puesto.zona}
         />
 
@@ -299,9 +314,25 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
           <Pintado
             especie={mascota.especie}
             actuales={normalizarColores(mascota.colores)}
-            hechura={hechuraDe(estado.peso)}
+            hechura={hechuraDe(estado.peso, estado.flaca)}
             pintar={(pintura) => pintarMascota(torneoId, pintura)}
           />
+        )}
+
+        {/*
+          Lo que le han hecho otros, antes que lo que le pasa sola: el veneno
+          primero, que es lo que tiene reloj, y los pelotazos después.
+        */}
+        {!estado.muerta && estado.envenenada && (
+          <Veneno
+            mascota={mascota}
+            estado={estado}
+            nombre={mascota.nombre}
+            deVisita={deVisita}
+          />
+        )}
+        {!estado.muerta && estado.flaca && (
+          <Flacura mascota={mascota} nombre={mascota.nombre} deVisita={deVisita} />
         )}
 
         {estado.agonia && <Agonia estado={estado} nombre={mascota.nombre} />}
@@ -386,13 +417,16 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
         */}
         {deVisita && (
           <Tarjeta>
-            {mia ? (
+            {candado ? (
+              <Sutil>{candado}</Sutil>
+            ) : (
               <>
                 <Fila etiqueta="Tu comida en esta liga" valor={`${comida}`} flojo={comida === 0} />
-                <Sutil>Lo que le des a {mascota.nombre} sale de tu despensa.</Sutil>
+                <Sutil>
+                  Lo que le des a {mascota.nombre} sale de tu despensa, y la manzana
+                  envenenada cuesta {COSTE_VENENO}.
+                </Sutil>
               </>
-            ) : (
-              <Sutil>{SIN_DESPENSA} Bañarla, jugar con ella y mimarla sí puedes.</Sutil>
             )}
           </Tarjeta>
         )}
@@ -403,7 +437,7 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
             visible={enLaTienda}
             cerrar={() => setEnLaTienda(false)}
             especie={mascota.especie}
-            hechura={hechuraDe(estado.peso)}
+            hechura={hechuraDe(estado.peso, estado.flaca)}
             pintura={normalizarColores(mascota.colores)}
             puntos={comida}
             puestos={normalizarAccesorios(mascota.accesorios)}
@@ -450,6 +484,24 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
                 valor={`${COMIDAS[cual].coste} de comida`}
               />
             ))}
+            {/*
+              Y la cuarta, al lado de la manzana de la que es gemela mala. Se
+              vende en la despensa como las otras tres, pero no se le da a la
+              tuya: se le da a la de otro, y por eso cuesta lo que cuestan ocho
+              bocados.
+            */}
+            <View style={estilos.fila}>
+              <View style={estilos.filaConIcono}>
+                <ManzanaEnvenenada lado={22} />
+                <Texto style={estilos.filaEtiqueta}>Manzana envenenada</Texto>
+              </View>
+              <Texto style={estilos.filaValor}>{COSTE_VENENO} pts</Texto>
+            </View>
+            <Sutil>
+              La envenenada sólo se le puede dar a la mascota de otro. Le pega{' '}
+              {VENENO_GOLPES} bajadas de {SALUD_POR_MANZANA} de salud repartidas en un día,
+              y con la salud a cero le quedan dos horas en vez de un día.
+            </Sutil>
           </Tarjeta>
         )}
 
@@ -741,6 +793,84 @@ function Agonia({ estado, nombre }: { estado: Estado; nombre: string }) {
 }
 
 /**
+ * El aviso de que la han envenenado.
+ *
+ * Con las horas que le quedan de veneno y las manzanas que hacen falta para
+ * aguantarlas, porque de eso va: no hay botón que lo quite, hay un día de
+ * estar pendiente. Cada bajada se lleva lo mismo que levanta una manzana, así
+ * que la cuenta es exacta y se puede decir en números.
+ */
+function Veneno({
+  mascota,
+  estado,
+  nombre,
+  deVisita,
+}: {
+  mascota: Mascota;
+  estado: Estado;
+  nombre: string;
+  deVisita: boolean;
+}) {
+  const horas = horasDeVeneno(mascota, Date.now());
+  return (
+    <View style={estilos.veneno}>
+      <View style={estilos.venenoCabeza}>
+        <ManzanaEnvenenada lado={26} />
+        <Texto style={estilos.venenoTitulo}>
+          {nombre} está envenenada · {horas} h
+        </Texto>
+      </View>
+      {estado.horasParaMorir !== null ? (
+        <Texto style={estilos.venenoUrgente}>
+          Con la salud a cero y veneno en el cuerpo no hay un día, hay dos horas:{' '}
+          {estado.horasParaMorir < 1
+            ? 'le queda menos de una.'
+            : `le queda ${Math.floor(estado.horasParaMorir) || 1}.`}
+        </Texto>
+      ) : (
+        <Texto style={estilos.venenoTexto}>
+          {deVisita
+            ? `Le quedan bajadas de ${SALUD_POR_MANZANA} de salud hasta que se le pase. Una manzana le levanta lo mismo que le quita cada una.`
+            : `Le quedan bajadas de ${SALUD_POR_MANZANA} de salud, repartidas hasta que se le pase. Dale manzanas a lo largo del día —son ${VENENO_GOLPES} bajadas en total— y no llegará a cero.`}
+        </Texto>
+      )}
+    </View>
+  );
+}
+
+/**
+ * El aviso de que la están moliendo a pelotazos.
+ *
+ * Dice cuántos lleva encima y cuántos bocados cuesta quitárselos, que es lo
+ * único que se puede hacer: la flacura no se va sola.
+ */
+function Flacura({
+  mascota,
+  nombre,
+  deVisita,
+}: {
+  mascota: Mascota;
+  nombre: string;
+  deVisita: boolean;
+}) {
+  const bocados = bocadosParaQuitarla(mascota);
+  return (
+    <View style={estilos.flacura}>
+      <Texto style={estilos.flacuraTitulo}>
+        🎾 {nombre} está flaca · {pelotazosDe(mascota)} pelotazos
+      </Texto>
+      <Texto style={estilos.flacuraTexto}>
+        {deVisita
+          ? 'De tantos pelotazos se ha quedado en los huesos: el hambre y el desgaste le van al doble hasta que su dueño la alimente.'
+          : `Le han tirado la pelota hasta dejarla en los huesos: el hambre y el desgaste le van al doble. ${
+              bocados === 1 ? 'Un bocado se lo quita.' : `${bocados} bocados se lo quitan.`
+            }`}
+      </Texto>
+    </View>
+  );
+}
+
+/**
  * Lo que se ve cuando ya no hay nada que hacer.
  *
  * No se la borra ni se la esconde: el cadáver se queda en su casa y en el
@@ -813,6 +943,57 @@ function Defuncion({
 }
 
 const estilos = StyleSheet.create({
+  /*
+    Verde tóxico, que es el de la propia manzana: el veneno no es el mismo
+    aviso que la agonía y no puede parecerlo. Uno lo ha puesto alguien y se le
+    puede plantar cara; la otra es lo que pasa cuando ya no se la plantaste.
+  */
+  veneno: {
+    gap: 4,
+    backgroundColor: 'rgba(22,42,12,0.55)',
+    borderColor: '#7FB23F',
+    borderWidth: 1,
+    borderRadius: radio.tarjeta,
+    padding: espaciado.md,
+  },
+  venenoCabeza: { flexDirection: 'row', alignItems: 'center', gap: espaciado.sm },
+  venenoTitulo: {
+    flexShrink: 1,
+    color: '#A8D66A',
+    fontFamily: fuentes.titularNegro,
+    fontSize: escala.medio,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  venenoTexto: { color: colores.textoSuave, fontSize: escala.pequeno, lineHeight: 19 },
+  venenoUrgente: {
+    color: colores.peligro,
+    fontFamily: fuentes.cuerpoFuerte,
+    fontSize: escala.pequeno,
+    lineHeight: 19,
+  },
+
+  /* Y la flacura, en el ámbar de lo que va a peor pero todavía no es grave. */
+  flacura: {
+    gap: 4,
+    backgroundColor: 'rgba(60,44,6,0.45)',
+    borderColor: colores.presente,
+    borderWidth: 1,
+    borderRadius: radio.tarjeta,
+    padding: espaciado.md,
+  },
+  flacuraTitulo: {
+    color: colores.presente,
+    fontFamily: fuentes.titularNegro,
+    fontSize: escala.medio,
+    textTransform: 'uppercase',
+    letterSpacing: 0.4,
+  },
+  flacuraTexto: { color: colores.textoSuave, fontSize: escala.pequeno, lineHeight: 19 },
+
+  /* Una fila de la despensa con dibujo en vez de emoji. */
+  filaConIcono: { flexDirection: 'row', alignItems: 'center', gap: espaciado.sm },
+
   /* Rojo de alarma: todavía se puede hacer algo, y hay que hacerlo ya. */
   agonia: {
     gap: 4,

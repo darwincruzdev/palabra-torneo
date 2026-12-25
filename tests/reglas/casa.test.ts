@@ -71,6 +71,9 @@ async function sembrar(mascota: object = BASE) {
     const db = libre.firestore();
     await setDoc(doc(db, 'torneos', TORNEO), TORNEO_BASE);
     await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), mascota);
+    // Y la de Bea, que es la que va de visita: sin mascota propia y viva no
+    // se le toca la de nadie (ver `tengoMascotaEnPie` en firestore.rules).
+    await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'bea'), BASE);
   });
 }
 

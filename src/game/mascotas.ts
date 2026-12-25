@@ -16,9 +16,9 @@ import { sumarDias } from './fecha';
  * también se derivan— y por el mismo motivo: no hay Cloud Functions, así que
  * cualquier cosa que dependa de que algo se ejecute a su hora acabaría mal.
  *
- * La mascota **nunca se muere**. Puede ponerse enferma, flaca o sucia, y eso se
- * nota en cómo se la ve, pero no hay forma de perderla. Dejarla una semana sin
- * mirar cuesta la racha, no la mascota.
+ * La mascota **se muere**: de hambre, de abandono o envenenada. Puede además
+ * ponerse enferma, flaca o sucia, y eso se nota en cómo se la ve. Dejarla una
+ * semana sin mirar no cuesta la racha, cuesta la mascota.
  */
 
 export type Especie =
@@ -182,6 +182,30 @@ export type Mascota = {
    * día ya la han curado, para que el dado no la vuelva a poner mala.
    */
   curadaEl?: string;
+
+  /**
+   * Pelotazos que le han dado **otros** y todavía no se le han quitado.
+   *
+   * La pelota cansa y adelgaza, y de visita no cuenta para nada bueno: quien
+   * se dedica a tirársela a la mascota de otro la deja en los huesos. Pasados
+   * `PELOTAZOS_PARA_FLACA` entra en flacura, y cada bocado que le da su dueño
+   * descuenta `PELOTAZOS_POR_BOCADO`.
+   *
+   * Es una cuenta y no un sí/no por lo mismo que `jubiladas`: el estado se
+   * deduce de ella, y así se puede decir cuántos bocados faltan en vez de
+   * dejar al dueño adivinando. Opcional: las de antes no la traen y valen
+   * cero, que es no haber recibido ninguno.
+   */
+  pelotazos?: number;
+
+  /**
+   * Cuándo la envenenaron, en ms. Sin esto, no está envenenada.
+   *
+   * Una marca de tiempo y no una lista de golpes pendientes: las cinco
+   * bajadas salen de la hora, igual que las barras salen de `medida`, y así
+   * no hay nada que tenga que «tiquear» en el servidor. Ver `golpesDeVeneno`.
+   */
+  veneno?: number;
 
   /**
    * Lo que lleva puesto: gafas, gorro… Uno por ranura. Sólo lo cambia su
@@ -535,6 +559,154 @@ export const SALUD_CAIDA_MAXIMA =
 /** Horas seguidas con la salud a cero que aguanta antes de morirse. */
 export const HORAS_AGONIA = 24;
 
+/* ------------------------------------------------------------- la flacura */
+
+/**
+ * Pelotazos ajenos que la dejan flaca.
+ *
+ * Diez son tres o cuatro visitas con ganas, no un despiste: tirarle la pelota
+ * una vez es jugar con ella, y eso no tiene que castigar a nadie. Lo que se
+ * persigue es el acoso, que es cuando media liga se dedica a reventar a la
+ * misma.
+ */
+export const PELOTAZOS_PARA_FLACA = 10;
+
+/**
+ * Lo más que se le pueden acumular.
+ *
+ * Con tope, porque sin él veinte personas podrían dejarla en un agujero del
+ * que su dueño no saldría en una semana de manzanas. Veinticuatro son doce
+ * bocados: caro, pero se arregla.
+ */
+export const TOPE_PELOTAZOS = 24;
+
+/** Lo que descuenta cada bocado que le da su dueño. */
+export const PELOTAZOS_POR_BOCADO = 2;
+
+/** Lo que multiplica la flacura al hambre y al desgaste de la salud. */
+export const RITMO_FLACA = 2;
+
+/**
+ * La salud por debajo de la cual la flacura deja de apretar.
+ *
+ * **La flacura no mata.** Aprieta hasta aquí y de aquí para abajo el reloj
+ * vuelve a ser el de siempre, así que el último tramo —el que de verdad acaba
+ * con ella, y las veinticuatro horas de agonía que vienen después— dura lo
+ * mismo con pelotazos que sin ellos. Un pelotazo puede dejarla hecha una
+ * pena; la puntilla no la da nunca.
+ */
+export const SUELO_FLACURA = 15;
+
+/* -------------------------------------------------------------- el veneno */
+
+/** Lo que cuesta una manzana envenenada, en puntos de la despensa. */
+export const COSTE_VENENO = 8;
+
+/** Lo que dura el veneno en el cuerpo. */
+export const VENENO_HORAS = 24;
+
+/** Bajadas de salud que reparte mientras dura. */
+export const VENENO_GOLPES = 5;
+
+/**
+ * Lo que quita cada bajada.
+ *
+ * Cinco por veinte son cien: el depósito entero de salud en un día. Está
+ * calzado a propósito con lo que levanta una manzana (`SALUD_POR_MANZANA`,
+ * también veinte), porque de eso va el veneno: no hay botón que lo quite, hay
+ * un día de ir dándole manzanas a tiempo. Cinco bajadas, cinco manzanas. Quien
+ * no esté pendiente, la pierde.
+ */
+export const VENENO_DANO = 20;
+
+/**
+ * Horas de agonía con veneno en el cuerpo, en vez de las veinticuatro.
+ *
+ * Es lo que convierte el veneno en algo distinto del descuido: con la salud a
+ * cero y envenenada no hay un día para que alguien pase por el parque y la
+ * saque del pozo, hay dos horas.
+ */
+export const HORAS_AGONIA_VENENO = 2;
+
+/** Pelotazos ajenos sin quitar. Las de antes de esto, ninguno. */
+export function pelotazosDe(mascota: Pick<Mascota, 'pelotazos'>): number {
+  const n = mascota.pelotazos ?? 0;
+  return Number.isFinite(n) && n > 0 ? Math.min(TOPE_PELOTAZOS, Math.floor(n)) : 0;
+}
+
+/** Si los pelotazos la han dejado flaca. */
+export function estaFlaca(mascota: Pick<Mascota, 'pelotazos'>): boolean {
+  return pelotazosDe(mascota) >= PELOTAZOS_PARA_FLACA;
+}
+
+/** La cuenta de pelotazos tras sumarle (o restarle) unos cuantos, ya acotada. */
+export function pelotazosTras(
+  mascota: Pick<Mascota, 'pelotazos'>,
+  cuantos: number
+): number {
+  return entre(pelotazosDe(mascota) + Math.round(cuantos), 0, TOPE_PELOTAZOS);
+}
+
+/** Bocados que le faltan para salir de la flacura. Cero si no está flaca. */
+export function bocadosParaQuitarla(mascota: Pick<Mascota, 'pelotazos'>): number {
+  const sobran = pelotazosDe(mascota) - (PELOTAZOS_PARA_FLACA - 1);
+  return sobran <= 0 ? 0 : Math.ceil(sobran / PELOTAZOS_POR_BOCADO);
+}
+
+/** Si todavía le queda veneno en el cuerpo. */
+export function estaEnvenenada(
+  mascota: Pick<Mascota, 'veneno'>,
+  ahora: number
+): boolean {
+  const puesto = mascota.veneno;
+  // El cero es «sin veneno» y no «envenenada en 1970»: las vidas nuevas lo
+  // dejan a cero en vez de quitar el campo, para no cambiarle las claves al
+  // documento. Ver `sinAtaques`.
+  if (typeof puesto !== 'number' || !Number.isFinite(puesto) || puesto <= 0) return false;
+  return ahora < puesto + VENENO_HORAS * HORA;
+}
+
+/** Horas que le quedan de veneno, redondeando hacia arriba. Cero si no tiene. */
+export function horasDeVeneno(
+  mascota: Pick<Mascota, 'veneno'>,
+  ahora: number
+): number {
+  if (!estaEnvenenada(mascota, ahora)) return 0;
+  return Math.max(1, Math.ceil((mascota.veneno! + VENENO_HORAS * HORA - ahora) / HORA));
+}
+
+/**
+ * El campo `veneno` tal y como se guarda al quitarlo.
+ *
+ * Cero y no fuera: **las claves del documento no se tocan si se puede
+ * evitar**. `clavesPermitidas` en `firestore.rules` sólo se evalúa cuando el
+ * juego de claves cambia, y son casi cuarenta comparaciones de las mil que
+ * tiene de presupuesto una petición: añadir o quitar una clave en la puerta de
+ * resucitar dejaba sin margen a la mascota cargada del todo y la escritura
+ * rebotaba con un error de evaluación. Ver `sinAtaques`.
+ */
+function comoEstaba<T>(mascota: Mascota, campo: 'veneno' | 'pelotazos', valor: T) {
+  return campo in mascota ? ({ [campo]: valor } as Record<typeof campo, T>) : {};
+}
+
+/**
+ * Cuándo caen las cinco bajadas, en horas desde `medida`.
+ *
+ * Repartidas a lo largo de las veinticuatro: a las 4,8 h la primera y a las
+ * 24 la última. Salen de la hora del envenenamiento y no de la de la última
+ * caricia, que si no una visita cualquiera las reiniciaría.
+ */
+function golpesDeVeneno(mascota: Mascota): number[] {
+  const puesto = mascota.veneno;
+  if (typeof puesto !== 'number' || !Number.isFinite(puesto) || puesto <= 0) return [];
+  const paso = (VENENO_HORAS * HORA) / VENENO_GOLPES;
+  const golpes: number[] = [];
+  for (let n = 1; n <= VENENO_GOLPES; n += 1) {
+    golpes.push((puesto + n * paso - mascota.medida) / HORA);
+  }
+  return golpes;
+}
+
 /** Por debajo de aquí se está muriendo, y se nota desde fuera. */
 export const UMBRAL_AGONIA = 30;
 
@@ -578,7 +750,48 @@ export type Estado = {
    * y lo que da a los demás de la liga una ventana para entrar a salvarla.
    */
   horasParaMorir: number | null;
+  /**
+   * Los pelotazos ajenos la han dejado flaca: el hambre y el desgaste van al
+   * doble hasta que su dueño la alimente. Ver `PELOTAZOS_PARA_FLACA`.
+   */
+  flaca: boolean;
+  /** Le queda veneno en el cuerpo. Ver `VENENO_HORAS`. */
+  envenenada: boolean;
 };
+
+/**
+ * Los ritmos a los que le baja todo a **esta** mascota ahora mismo.
+ *
+ * Están juntos porque ya no son los mismos para todas: el puesto en la tabla
+ * cambia lo que se ensucia, la flacura dobla el hambre y el desgaste, y el
+ * veneno mete cinco bajadas que no dependen de ninguna barra. Pasarlos de
+ * uno en uno por media docena de funciones era un argumento más en cada una.
+ */
+type Reloj = {
+  /** Horas que tarda cada barra en vaciarse del todo. */
+  hambre: number;
+  limpieza: number;
+  felicidad: number;
+  /** Si la flacura dobla la caída de la salud. */
+  flaca: boolean;
+  /** Cuándo caen las bajadas del veneno, en horas desde `medida`. */
+  golpes: number[];
+  /** Si a esa hora del camino todavía le quedaba veneno en el cuerpo. */
+  conVeneno: (horas: number) => boolean;
+};
+
+/** El reloj de una mascota, con su puesto, su flacura y su veneno. */
+function relojDe(mascota: Mascota, ensucia: number): Reloj {
+  const flaca = estaFlaca(mascota);
+  return {
+    hambre: VACIA_EN.hambre / (flaca ? RITMO_FLACA : 1),
+    limpieza: VACIA_EN.limpieza / Math.max(1, ensucia),
+    felicidad: VACIA_EN.felicidad,
+    flaca,
+    golpes: golpesDeVeneno(mascota),
+    conVeneno: (horas) => estaEnvenenada(mascota, mascota.medida + horas * HORA),
+  };
+}
 
 /**
  * Las horas que una barra tarda en caer por debajo del umbral.
@@ -640,16 +853,23 @@ export function estadoAhora(
  */
 function barrasAhora(mascota: Mascota, ahora: number, ensucia: number): Estado {
   const horas = Math.max(0, (ahora - mascota.medida) / HORA);
-  const vaciaLimpieza = VACIA_EN.limpieza / Math.max(1, ensucia);
-  const cuenta = saludHasta(mascota, horas, vaciaLimpieza);
+  const reloj = relojDe(mascota, ensucia);
+  const cuenta = saludHasta(mascota, horas, reloj);
 
   // Si se murió por el camino, el cadáver se queda como estaba en ese
   // momento: sus barras no siguen bajando después de muerta, que sería contar
   // el hambre de un cuerpo. Se recalcula todo en el instante exacto.
   const corte = cuenta.muertaEn ?? horas;
-  const barras = barrasEn(mascota, corte, vaciaLimpieza);
+  const barras = barrasEn(mascota, corte, reloj);
   const salud = cuenta.muertaEn === null ? cuenta.salud : 0;
   const muerta = cuenta.muertaEn !== null;
+
+  // Envenenada, la agonía dura dos horas y no un día: es lo que hace que
+  // valga los ocho puntos. Ver `HORAS_AGONIA_VENENO`.
+  const aguanta =
+    cuenta.ceroDesde !== null && reloj.conVeneno(cuenta.ceroDesde)
+      ? HORAS_AGONIA_VENENO
+      : HORAS_AGONIA;
 
   return {
     ...barras,
@@ -660,7 +880,9 @@ function barrasAhora(mascota: Mascota, ahora: number, ensucia: number): Estado {
     horasParaMorir:
       muerta || cuenta.ceroDesde === null
         ? null
-        : Math.max(0, HORAS_AGONIA - (horas - cuenta.ceroDesde)),
+        : Math.max(0, aguanta - (horas - cuenta.ceroDesde)),
+    flaca: reloj.flaca,
+    envenenada: estaEnvenenada(mascota, ahora),
   };
 }
 
@@ -674,12 +896,12 @@ function barrasAhora(mascota: Mascota, ahora: number, ensucia: number): Estado {
 function barrasEn(
   mascota: Mascota,
   horas: number,
-  vaciaLimpieza: number
+  reloj: Reloj
 ): Pick<Estado, 'hambre' | 'limpieza' | 'felicidad' | 'peso'> {
-  const hambre = entre(mascota.hambre - (horas * 100) / VACIA_EN.hambre, 0, 100);
-  const limpieza = entre(mascota.limpieza - (horas * 100) / vaciaLimpieza, 0, 100);
+  const hambre = entre(mascota.hambre - (horas * 100) / reloj.hambre, 0, 100);
+  const limpieza = entre(mascota.limpieza - (horas * 100) / reloj.limpieza, 0, 100);
   const felicidad = entre(
-    mascota.felicidad - (horas * 100) / VACIA_EN.felicidad,
+    mascota.felicidad - (horas * 100) / reloj.felicidad,
     0,
     100
   );
@@ -687,7 +909,7 @@ function barrasEn(
   // El peso tira siempre hacia lo normal, y el hambre de verdad —el estómago
   // vacío del todo, no la barra a medias— tira hacia abajo. Cuidándola bien
   // gana la primera fuerza, que es lo que la devuelve a su sitio.
-  const vacioDesde = (mascota.hambre * VACIA_EN.hambre) / 100;
+  const vacioDesde = (mascota.hambre * reloj.hambre) / 100;
   const sinComer = Math.max(0, horas - vacioDesde);
   const haciaNormal = Math.min(
     horas * PESO_VUELVE,
@@ -753,44 +975,113 @@ function saludPorHora(
 function saludHasta(
   mascota: Mascota,
   horas: number,
-  vaciaLimpieza: number
+  reloj: Reloj
 ): { salud: number; ceroDesde: number | null; muertaEn: number | null } {
   let salud = mascota.salud;
   /* Desde cuándo lleva seguida a cero, para la cuenta atrás de la agonía. */
   let ceroDesde: number | null = salud <= 0 ? 0 : null;
+  /* Las bajadas del veneno que caen dentro de este trecho, en orden. */
+  const golpes = reloj.golpes
+    .filter((cuando) => cuando > 0 && cuando <= horas)
+    .sort((a, b) => a - b);
+  let puestos = 0;
 
-  for (const [desde, hasta] of tramos(mascota, horas, vaciaLimpieza)) {
+  /** Lo que aguanta a cero quien empezó a estarlo a esa hora. */
+  const aguanta = (arranque: number) =>
+    reloj.conVeneno(arranque) ? HORAS_AGONIA_VENENO : HORAS_AGONIA;
+
+  /** El veneno que ya haya caído a esta altura del camino. */
+  const envenenar = (hasta: number) => {
+    while (puestos < golpes.length && golpes[puestos] <= hasta) {
+      const cuando = golpes[puestos];
+      puestos += 1;
+      salud = Math.max(0, salud - VENENO_DANO);
+      if (salud <= 0 && ceroDesde === null) ceroDesde = cuando;
+    }
+  };
+
+  /** Si lleva ya demasiado a cero. Devuelve el instante en que se murió. */
+  const seAcabo = (hasta: number): number | null => {
+    if (ceroDesde === null) return null;
+    const cuanto = aguanta(ceroDesde);
+    return hasta - ceroDesde >= cuanto ? ceroDesde + cuanto : null;
+  };
+
+  for (const [desde, hasta] of tramos(mascota, horas, reloj)) {
+    // El veneno no baja con el reloj: cae de golpe a su hora. Esa hora es un
+    // corte de tramo, así que aquí siempre coincide con un borde.
+    envenenar(desde);
+    const muertaEn = seAcabo(desde);
+    if (muertaEn !== null) return { salud: 0, ceroDesde, muertaEn };
+
     // A mitad de tramo: dentro de un tramo el ritmo no cambia, así que
     // mirarlo por el medio evita el empate justo en el punto de corte.
-    const ritmo = saludPorHora(barrasEn(mascota, (desde + hasta) / 2, vaciaLimpieza));
+    const ritmo = saludPorHora(barrasEn(mascota, (desde + hasta) / 2, reloj));
 
     if (salud <= 0 && ritmo <= 0) {
       // Ya estaba seca y sigue sin arreglo: aquí es donde se muere.
-      const arranque = ceroDesde ?? desde;
-      if (hasta - arranque >= HORAS_AGONIA) {
-        return { salud: 0, ceroDesde: arranque, muertaEn: arranque + HORAS_AGONIA };
-      }
+      if (ceroDesde === null) ceroDesde = desde;
+      const fin = seAcabo(hasta);
+      if (fin !== null) return { salud: 0, ceroDesde, muertaEn: fin };
       continue;
     }
 
-    const bruta = salud + ritmo * (hasta - desde);
-    if (bruta <= 0 && ritmo < 0) {
-      // Llega a cero en mitad del tramo: el instante exacto sale de una
-      // regla de tres, y de ahí arranca la cuenta atrás.
-      const cruce = desde + salud / -ritmo;
-      if (ceroDesde === null) ceroDesde = cruce;
-      if (hasta - ceroDesde >= HORAS_AGONIA) {
-        return { salud: 0, ceroDesde, muertaEn: ceroDesde + HORAS_AGONIA };
-      }
+    const tramo = saludTras(salud, ritmo, hasta - desde, reloj.flaca);
+    if (tramo.cero !== null) {
+      // Llega a cero en mitad del tramo: de ahí arranca la cuenta atrás.
+      if (ceroDesde === null) ceroDesde = desde + tramo.cero;
+      const fin = seAcabo(hasta);
+      if (fin !== null) return { salud: 0, ceroDesde, muertaEn: fin };
       salud = 0;
       continue;
     }
 
-    salud = entre(bruta, 0, 100);
+    salud = entre(tramo.salud, 0, 100);
     if (salud > 0) ceroDesde = null;
   }
 
+  // Un golpe justo en el último instante del trecho.
+  envenenar(horas);
+  const fin = seAcabo(horas);
+  if (fin !== null) return { salud: 0, ceroDesde, muertaEn: fin };
+
   return { salud, ceroDesde, muertaEn: null };
+}
+
+/**
+ * La salud tras tantas horas a ese ritmo, y cuándo tocó cero.
+ *
+ * La flacura dobla la caída, **pero sólo por encima del suelo de seguridad**:
+ * de ahí para abajo el ritmo vuelve a ser el de siempre. Por eso esto es a
+ * trozos y no una multiplicación: es lo que hace que un pelotazo pueda dejar
+ * a la mascota de otro hecha una pena y no pueda darle la puntilla. Ver
+ * `SUELO_FLACURA`.
+ *
+ * Lo que sube no se dobla nunca. Estar flaca no es recuperarse antes.
+ */
+function saludTras(
+  salud: number,
+  ritmo: number,
+  cuanto: number,
+  flaca: boolean
+): { salud: number; cero: number | null } {
+  if (ritmo >= 0) return { salud: Math.min(100, salud + ritmo * cuanto), cero: null };
+
+  let queda = cuanto;
+  let ahora = salud;
+  let recorrido = 0;
+  if (flaca && ahora > SUELO_FLACURA) {
+    const rapido = ritmo * RITMO_FLACA;
+    const hastaElSuelo = (ahora - SUELO_FLACURA) / -rapido;
+    if (hastaElSuelo >= queda) return { salud: ahora + rapido * queda, cero: null };
+    ahora = SUELO_FLACURA;
+    queda -= hastaElSuelo;
+    recorrido = hastaElSuelo;
+  }
+
+  const bruta = ahora + ritmo * queda;
+  if (bruta > 0) return { salud: bruta, cero: null };
+  return { salud: 0, cero: recorrido + ahora / -ritmo };
 }
 
 /**
@@ -802,13 +1093,16 @@ function saludHasta(
 function tramos(
   mascota: Mascota,
   horas: number,
-  vaciaLimpieza: number
+  reloj: Reloj
 ): [number, number][] {
   const cortes = [
-    horasHastaMal(mascota.hambre, VACIA_EN.hambre),
-    horasHastaMal(mascota.limpieza, vaciaLimpieza),
-    horasHastaMal(mascota.felicidad, VACIA_EN.felicidad),
-    ...cruzaDePeso(mascota, horas, vaciaLimpieza),
+    horasHastaMal(mascota.hambre, reloj.hambre),
+    horasHastaMal(mascota.limpieza, reloj.limpieza),
+    horasHastaMal(mascota.felicidad, reloj.felicidad),
+    ...cruzaDePeso(mascota, horas, reloj),
+    // Y cada bajada del veneno, que cae de golpe: sin su corte, el salto
+    // quedaría a mitad de tramo y la cuenta atrás arrancaría tarde.
+    ...reloj.golpes,
   ].filter((t) => t > 0 && t < horas);
 
   const hitos = [0, ...cortes, horas].sort((a, b) => a - b);
@@ -829,11 +1123,11 @@ function tramos(
 function cruzaDePeso(
   mascota: Mascota,
   horas: number,
-  vaciaLimpieza: number
+  reloj: Reloj
 ): number[] {
   const quiebros = [
     Math.abs(PESO_NORMAL - mascota.peso) / PESO_VUELVE,
-    (mascota.hambre * VACIA_EN.hambre) / 100,
+    (mascota.hambre * reloj.hambre) / 100,
   ].filter((t) => t > 0 && t < horas);
 
   const bordes = [0, ...quiebros, horas].sort((a, b) => a - b);
@@ -841,8 +1135,8 @@ function cruzaDePeso(
   for (let i = 0; i < bordes.length - 1; i += 1) {
     const [a, b] = [bordes[i], bordes[i + 1]];
     if (b <= a) continue;
-    const pa = barrasEn(mascota, a, vaciaLimpieza).peso;
-    const pb = barrasEn(mascota, b, vaciaLimpieza).peso;
+    const pa = barrasEn(mascota, a, reloj).peso;
+    const pb = barrasEn(mascota, b, reloj).peso;
     if (pa === pb) continue;
     for (const umbral of [PESO_ENCLENQUE, PESO_GORDITA]) {
       const entre0y1 = (umbral - pa) / (pb - pa);
@@ -876,6 +1170,31 @@ export function ayunosTotalesAhora(mascota: Mascota, hoy: string): number {
 }
 
 /**
+ * Por qué no puedes tocar la mascota de otro, o `null` si sí puedes.
+ *
+ * Hace falta la tuya, y viva. Sin mascota en esta liga no tienes despensa de
+ * la que sacar nada, y con la tuya muerta no tienes nada que hacer en el
+ * parque: lo que toca es resucitarla o empezar con otra. Es lo que impide que
+ * alguien deje morir a la suya y se dedique a reventar las de los demás a
+ * pelotazos y manzanas envenenadas, que le saldría gratis.
+ *
+ * Lo mira la pantalla antes de dejarte elegir herramienta, el cliente antes de
+ * escribir y la regla antes de aceptarlo (ahí, con lo poco que un servidor
+ * puede saber de esto: ver `tengoMascotaEnPie` en `firestore.rules`).
+ */
+export function sinMascotaViva(
+  mia: Mascota | null | undefined,
+  ahora: number,
+  hoy: string
+): string | null {
+  if (!mia) return 'Necesitas tu propia mascota en esta liga para tocar la de otro.';
+  if (estaMuerta(mia, ahora, hoy)) {
+    return `${mia.nombre} ha muerto. Resucítala o empieza con otra para volver al parque.`;
+  }
+  return null;
+}
+
+/**
  * Si está muerta, por lo que sea. La única pregunta que hay que hacerse antes
  * de dejar que alguien la toque.
  */
@@ -886,7 +1205,21 @@ export function estaMuerta(mascota: Mascota, ahora: number, hoy: string): boolea
 
 // ------------------------------------------------------------------ acciones
 
-export type Accion = 'alimentar' | 'banar' | 'jugar' | 'acariciar';
+export type Accion = 'alimentar' | 'banar' | 'jugar' | 'acariciar' | 'envenenar';
+
+/**
+ * Lo que sólo se le puede hacer a la mascota **de otro**.
+ *
+ * Envenenarla no es un cuidado al revés: es un ataque, y por eso no está en
+ * la lista de lo que se le hace a la propia. Que no se pueda hacer con la
+ * tuya no es una comprobación más que se le olvida a alguien, es un tipo.
+ */
+export const SOLO_AJENAS: readonly Accion[] = ['envenenar'];
+
+/** Si eso sólo vale para la mascota de otro. */
+export function soloParaAjenas(accion: Accion): boolean {
+  return SOLO_AJENAS.includes(accion);
+}
 
 /**
  * Cómo ha ido la acción, que ya no es un sí o un no.
@@ -920,6 +1253,7 @@ const FELICIDAD_POR_MIMO = 3;
 
 /** Lo que cuesta. Sólo se paga la comida, y cada una lo suyo. */
 export function costeDe(accion: Accion, detalle: Detalle = {}): number {
+  if (accion === 'envenenar') return COSTE_VENENO;
   if (accion !== 'alimentar') return 0;
   return COMIDAS[detalle.alimento ?? 'galleta'].coste;
 }
@@ -943,7 +1277,16 @@ export function impedimento(
   saldoActual: number,
   detalle: Detalle = {}
 ): string | null {
-  if (costeDe(accion, detalle) > saldoActual) return 'No te queda comida.';
+  const coste = costeDe(accion, detalle);
+  if (coste > saldoActual) {
+    // El veneno se compra con puntos, no se saca de la nevera: decir que no
+    // queda comida ahí sería mandar al dueño a jugar la palabra para nada.
+    const faltan = coste - saldoActual;
+    if (accion === 'envenenar') {
+      return faltan === 1 ? 'Te falta 1 punto.' : `Te faltan ${faltan} puntos.`;
+    }
+    return 'No te queda comida.';
+  }
   return null;
 }
 
@@ -1101,6 +1444,10 @@ export function hacer(
   detalle: Detalle = {},
   suerte: Suerte = SIN_SUERTE
 ): Mascota {
+  // Lo que es un ataque no se le hace a la propia, y aquí se corta de una
+  // vez: ni la pantalla ni la regla tienen que ser las únicas que lo sepan.
+  if (soloParaAjenas(accion)) return bruta;
+
   // Primero los días que hayan pasado, y luego lo de ahora. Al revés, un
   // bocado de hoy se lo comería el cierre de ayer.
   const mascota = cerrarDias(bruta, hoy);
@@ -1142,6 +1489,11 @@ export function hacer(
     hambre,
     limpieza,
     felicidad,
+    // Cada bocado que le da su dueño le quita pelotazos de encima: es la
+    // única forma de salir de la flacura, y es a propósito que cueste comida.
+    ...(bocados && pelotazosDe(mascota) > 0
+      ? { pelotazos: pelotazosTras(mascota, -PELOTAZOS_POR_BOCADO) }
+      : {}),
     ...curada(mascota, ahora, suerte, cura, hoy),
     // Llena, la manzana cura pero no engorda.
     peso: cura && estaLlena(estado) ? estado.peso : peso,
@@ -1159,7 +1511,12 @@ export function hacer(
  * tarta no curan, por mucho que le gusten.
  */
 export function laCura(estado: Estado, accion: Accion, detalle: Detalle = {}): boolean {
-  return accion === 'alimentar' && (detalle.alimento ?? 'galleta') === 'manzana' && estado.enferma;
+  if (accion !== 'alimentar' || (detalle.alimento ?? 'galleta') !== 'manzana') return false;
+  // Enferma o envenenada. Lo segundo hace falta porque el veneno pega su
+  // primera bajada con la salud todavía alta: si hubiera que esperar a que
+  // bajara de `UMBRAL_ENFERMA`, el dueño no podría responder a los dos
+  // primeros golpes y el día estaría perdido antes de empezar.
+  return estado.enferma || estado.envenenada;
 }
 
 /**
@@ -1191,6 +1548,11 @@ function efectoDe(
   detalle: Detalle
 ): Pick<Estado, 'hambre' | 'limpieza' | 'felicidad' | 'peso'> {
   let { hambre, limpieza, felicidad, peso } = estado;
+  if (accion === 'envenenar') {
+    // El veneno no se nota en las barras: se nota en la salud, y eso lo hace
+    // el reloj a lo largo del día. Una manzana envenenada ni llena ni alegra.
+    return { hambre, limpieza, felicidad, peso };
+  }
   if (accion === 'alimentar') {
     const comida = COMIDAS[detalle.alimento ?? 'galleta'];
     peso += engordaPorRacion(hambre) * comida.engorda;
@@ -1240,6 +1602,12 @@ function efectoDe(
  * - Ninguna barra queda peor de lo que la deja el reloj. Lo que en la tuya
  *   cansa —la pelota, los mimos de más— en la de otro no resta: la regla no
  *   deja a nadie hundir una mascota ajena, y así no hay forma de intentarlo.
+ *
+ * Lo que sí se puede hacer desde fuera, y sólo desde fuera, es hacerle daño
+ * por los dos caminos que no son una barra: **la pelota**, que se le apunta
+ * en `pelotazos` y acaba dejándola flaca, y **la manzana envenenada**, que le
+ * pone el veneno en el cuerpo. Las dos las arregla su dueño dándole de comer;
+ * ninguna la puede arreglar quien pasa por aquí.
  */
 export function hacerAjena(
   bruta: Mascota,
@@ -1259,8 +1627,16 @@ export function hacerAjena(
   const cura = laCura(estado, accion, detalle);
   if (accion === 'alimentar' && estaLlena(estado) && !cura) return bruta;
 
+  // Envenenarla dos veces no suma: el frasco que ya tiene dentro dura sus
+  // veinticuatro horas y nada más. Se devuelve la de entrada tal cual para
+  // que ni se escriba ni se cobren los ocho puntos.
+  if (accion === 'envenenar' && estaEnvenenada(bruta, ahora)) return bruta;
+
   const efecto = efectoDe(estado, accion, detalle);
   const bocados = accion === 'alimentar' ? COSTE_RACION : 0;
+  /* Los pelotazos de visita se apuntan: son lo que la deja flaca. */
+  const cobros =
+    accion === 'jugar' ? Math.max(1, Math.round(detalle.cobros ?? 1)) : 0;
   return {
     ...bruta,
     hambre: Math.max(efecto.hambre, estado.hambre),
@@ -1269,6 +1645,8 @@ export function hacerAjena(
     peso: cura && estaLlena(estado) ? estado.peso : efecto.peso,
     ...curada(bruta, ahora, suerte, cura, hoy),
     medida: ahora,
+    ...(cobros ? { pelotazos: pelotazosTras(bruta, cobros) } : {}),
+    ...(accion === 'envenenar' ? { veneno: ahora } : {}),
     ...(bocados
       ? { regalado: { ...(bruta.regalado ?? {}), [hoy]: regaladoEl(bruta, hoy) + bocados } }
       : {}),
@@ -1280,7 +1658,8 @@ export function hacerAjena(
  * Lo que le cuesta a tu mascota que des de comer a la de otro.
  *
  * Sale de tu despensa, que es de donde sale todo: se apunta en `donado` y
- * sube lo gastado. Ni las barras ni el día de la tuya cambian.
+ * sube lo gastado. Ni las barras ni el día de la tuya cambian. Lo mismo vale
+ * para la manzana envenenada, que cuesta ocho de una vez.
  */
 export function donar(mia: Mascota, hoy: string, coste: number): Mascota {
   if (coste <= 0) return mia;
@@ -1346,6 +1725,24 @@ export const COSTE_READOPTAR = 50;
  * tienen que dejarla exactamente igual que `adoptar`, o acabarían
  * divergiendo.
  */
+/**
+ * Sin veneno y sin pelotazos encima.
+ *
+ * Lo que le hicieron a la anterior no se hereda: una mascota nueva no nace
+ * envenenada ni en los huesos, ni aunque su dueño haya llegado aquí
+ * precisamente por eso. Lo comparten las cinco puertas —morirse, resucitar,
+ * re-adoptar, jubilar y el cambio por código—, así que va en un sitio.
+ *
+ * Los dos campos se ponen a cero **sólo si ya estaban**: ver `comoEstaba`.
+ */
+function sinAtaques(mascota: Mascota): Mascota {
+  return {
+    ...mascota,
+    ...comoEstaba(mascota, 'pelotazos', 0),
+    ...comoEstaba(mascota, 'veneno', 0),
+  };
+}
+
 const RECIEN: Pick<Mascota, 'hambre' | 'limpieza' | 'felicidad' | 'salud' | 'peso'> = {
   hambre: 80,
   limpieza: 100,
@@ -1372,7 +1769,7 @@ function vidaNueva(
   coste: number
 ): Mascota {
   return {
-    ...muerta,
+    ...sinAtaques(muerta),
     ...RECIEN,
     medida: ahora,
     crecimiento: CACHORRO,
@@ -1511,7 +1908,7 @@ function relevo(
   colores?: ColoresMascota | null
 ): Mascota {
   const suyos = normalizarColores(colores);
-  const { colores: _viejos, ...base } = vieja;
+  const { colores: _viejos, ...base } = sinAtaques(vieja);
   return {
     ...base,
     ...RECIEN,
@@ -1671,6 +2068,13 @@ export function reluce(estado: Estado): boolean {
  * Cada tramo tiene su juego de hojas dibujado aparte (flaco, enclenque,
  * obeso), así que el peso ya no se finge estirando el sprite: se ve en el
  * dibujo, con sus costillas o su barriga.
+ *
+ * `flaca` es la de los pelotazos (ver `estaFlaca`), que no es la báscula sino
+ * lo que le han hecho: una mascota a la que media liga lleva una semana
+ * tirándole la pelota tiene que **parecer** lo que es aunque el peso todavía
+ * no se haya enterado del todo. En los huesos no la baja más —no hay tramo
+ * por debajo— y a una gordita la deja flaca, que es justo la gracia de cebarla
+ * y luego apalearla.
  */
 export type Hechura = 'enclenque' | 'flaca' | 'normal' | 'gordita';
 
@@ -1679,9 +2083,9 @@ export const PESO_ENCLENQUE = 72;
 export const PESO_FLACA = 88;
 export const PESO_GORDITA = 115;
 
-export function hechuraDe(peso: number): Hechura {
+export function hechuraDe(peso: number, flaca = false): Hechura {
   if (peso < PESO_ENCLENQUE) return 'enclenque';
-  if (peso < PESO_FLACA) return 'flaca';
+  if (peso < PESO_FLACA || flaca) return 'flaca';
   if (peso > PESO_GORDITA) return 'gordita';
   return 'normal';
 }

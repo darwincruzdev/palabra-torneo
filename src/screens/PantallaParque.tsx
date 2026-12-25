@@ -30,6 +30,8 @@ import {
   estadoAhora,
   tallaDe,
   tamanoDe,
+  estaFlaca,
+  estaMuerta,
   hechuraDe,
   reluce,
   type Especie,
@@ -228,6 +230,10 @@ const CARNES: Record<Hechura, string | null> = {
 };
 
 function comoEsta(estado: Estado): string {
+  // Lo que le han hecho va primero: enferma lo está mucha gente, envenenada
+  // la ha dejado alguien, y eso es lo que hay que leer en su ficha.
+  if (estado.envenenada) return 'Envenenada';
+  if (estado.flaca) return 'Molida a pelotazos';
   if (estado.enferma) return 'Enferma';
   if (estado.hambre < 25) return 'Hambrienta';
   if (estado.limpieza < 25) return 'Sucia';
@@ -339,6 +345,7 @@ const Bicho = memo(function Bicho({
           <Texto
             style={[
               estilos.etiqueta,
+              vivo.estado.envenenada && !vivo.estado.muerta && estilos.etiquetaVeneno,
               vivo.estado.agonia && estilos.etiquetaAgonia,
               vivo.estado.muerta && estilos.etiquetaMuerta,
             ]}
@@ -348,9 +355,18 @@ const Bicho = memo(function Bicho({
               ? `💀 ${vivo.mascota.nombre}`
               : vivo.estado.agonia
                 ? `⚠️ ${vivo.mascota.nombre}`
-                : lleveCorona
-                  ? `👑 ${vivo.mascota.nombre}`
-                  : vivo.mascota.nombre}
+                : /*
+                    Envenenada y flaca también salen en el cartel: de eso va
+                    tener el parque a la vista, de que se sepa a quién le están
+                    dando y de que a alguien le dé por ir a ayudar.
+                  */
+                  vivo.estado.envenenada
+                  ? `☠️ ${vivo.mascota.nombre}`
+                  : vivo.estado.flaca
+                    ? `🎾 ${vivo.mascota.nombre}`
+                    : lleveCorona
+                      ? `👑 ${vivo.mascota.nombre}`
+                      : vivo.mascota.nombre}
           </Texto>
           <VistaMascota
             mascota={vivo.mascota}
@@ -396,7 +412,10 @@ export function PantallaParque({
 
   // Las hojas de todas las que hay, antes de que les dé por cambiar de pose.
   const quienesHay = Object.values(bichos)
-    .map((m) => `${m.especie}:${hechuraDe(estadoAhora(m, Date.now()).peso)}`)
+    .map((m) => {
+      const suyo = estadoAhora(m, Date.now());
+      return `${m.especie}:${hechuraDe(suyo.peso, suyo.flaca)}`;
+    })
     .sort()
     .join(',');
   useEffect(() => {
@@ -487,7 +506,7 @@ export function PantallaParque({
         existente.estado = estado;
         existente.humor = humor;
         existente.brillo = brillo;
-        existente.hechura = hechuraDe(estado.peso);
+        existente.hechura = hechuraDe(estado.peso, estado.flaca);
         continue;
       }
       const dado = dadoDe(`${torneoId}:${suUid}`);
@@ -497,7 +516,7 @@ export function PantallaParque({
           {
             uid: suUid,
             especie: mascota.especie,
-            hechura: hechuraDe(estado.peso),
+            hechura: hechuraDe(estado.peso, estado.flaca),
             humor,
             estado,
             destacada: destacados.has(suUid),
@@ -649,11 +668,25 @@ export function PantallaParque({
   */
   const cuidarRef = useRef(cuidarAjena);
   cuidarRef.current = cuidarAjena;
-  const alDia = useRef({ mascota: null as Mascota | null, comida: 0, suelo });
+  const alDia = useRef({
+    mascota: null as Mascota | null,
+    comida: 0,
+    suelo,
+    bloqueo: null as string | null,
+  });
   alDia.current = {
     mascota: cuidandoA ? bichos[cuidandoA] ?? null : null,
     comida: comidaDe(torneoId),
     suelo,
+    /*
+      En el parque sólo se cuida la tuya —las de otros se abren en su ficha—,
+      así que aquí el candado es uno: si se ha muerto, la barra entera se
+      apaga. La pelota incluida, que es lo primero que la gente intenta.
+    */
+    bloqueo:
+      cuidandoA && bichos[cuidandoA] && estaMuerta(bichos[cuidandoA], Date.now(), hoy)
+        ? `${bichos[cuidandoA].nombre} ha muerto. Resucítala o empieza con otra.`
+        : null,
   };
 
   const mando = useMemo<Mando | null>(() => {
@@ -673,6 +706,9 @@ export function PantallaParque({
       },
       get suelo() {
         return alDia.current.suelo;
+      },
+      get bloqueo() {
+        return alDia.current.bloqueo;
       },
       lado: LADO,
       donde: () => posicionDe(v, Date.now()),
@@ -829,7 +865,12 @@ export function PantallaParque({
               <Texto style={estilos.fichaLinea}>
                 {[
                   tallaDe(tamanoDe(elegida)),
-                  CARNES[hechuraDe(estadoAhora(elegida, Date.now()).peso)],
+                  CARNES[
+                    hechuraDe(
+                      estadoAhora(elegida, Date.now()).peso,
+                      estaFlaca(elegida)
+                    )
+                  ],
                   comoEsta(estadoAhora(elegida, Date.now(), suerteDe(torneoId, mirando))),
                 ]
                   .filter(Boolean)
@@ -996,6 +1037,8 @@ const estilos = StyleSheet.create({
     textAlign: 'center',
     marginBottom: -6,
   },
+  /* Verde tóxico, el de la manzana: alguien le ha hecho esto a propósito. */
+  etiquetaVeneno: { color: '#A8D66A' },
   /* Rojo de aviso: se está muriendo y todavía se puede hacer algo. */
   etiquetaAgonia: {
     color: colores.peligro,

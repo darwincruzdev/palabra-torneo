@@ -108,7 +108,7 @@ export function gestoDe(
   dado: () => number,
   puesto: AnimoDelPuesto = null
 ): PoseRutina | null {
-  const tabla = Object.entries(gestosDe(estado, hechuraDe(estado.peso), puesto)) as [
+  const tabla = Object.entries(gestosDe(estado, hechuraDe(estado.peso, estado.flaca), puesto)) as [
     PoseRutina,
     number,
   ][];
@@ -131,7 +131,7 @@ export function reposoMs(
   dado: () => number,
   puesto: AnimoDelPuesto = null
 ): number {
-  const [desde, hasta] = REPOSO_MS[hechuraDe(estado.peso)];
+  const [desde, hasta] = REPOSO_MS[hechuraDe(estado.peso, estado.flaca)];
   return (desde + (hasta - desde) * dado()) * (puesto === 'abajo' ? 1.5 : 1);
 }
 

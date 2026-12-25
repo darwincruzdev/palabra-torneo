@@ -132,6 +132,7 @@ import {
   ganadoPorDia,
   type Accion,
   type Especie,
+  sinMascotaViva,
   type Mascota,
   costeDe,
   donar,
@@ -1729,10 +1730,14 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       const crudo = mascotas[torneoId]?.[duenyo];
       if (crudo && estaMuerta(crudo, Date.now(), hoy)) return 'Ha muerto.';
       if (!crudo) return 'Esa mascota ya no está.';
-      const coste = costeDe(accion, detalle);
       const mia = mascotas[torneoId]?.[uid];
-      // La comida sale de tu despensa, y la despensa va con tu mascota.
-      if (coste > 0 && !mia) return 'Adopta una para tener comida que dar.';
+      // Con la tuya muerta no se toca la de nadie. Ni para bien ni para mal:
+      // quien ha dejado morir a la suya no anda por el parque dando mimos ni
+      // tirando pelotazos hasta que la resucite o empiece con otra. Lo mismo
+      // vale sin mascota aquí: en esta liga todavía no pintas nada.
+      const falta = sinMascotaViva(mia, Date.now(), hoy);
+      if (falta) return falta;
+      const coste = costeDe(accion, detalle);
       const motivo = impedimento(accion, comidaDe(torneoId), detalle);
       if (motivo) return motivo;
 

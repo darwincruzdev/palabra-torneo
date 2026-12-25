@@ -468,6 +468,7 @@ service cloud.firestore {
                  'desde', 'comido', 'crecimiento', 'cerrado', 'ayunos',
                  'ayunosTotales',
                  'regalado', 'donado', 'visita', 'curadaEl', 'accesorios',
+                 'pelotazos', 'veneno',
                  'desbloqueados', 'comprado', 'colores', 'coloresV',
                  'jubiladas', 'codigosUsados', 'cambioLibre',
                  'casa', 'casaDesbloqueada']);
@@ -527,7 +528,8 @@ service cloud.firestore {
             && (!c.hasAny(['especie', 'nombre', 'adoptada', 'desde', 'coloresV'])
                 || quienEsEnUpdate(d, a))
             && (!c.hasAny(['regalado', 'donado', 'curadaEl', 'visita'])
-                || visitasEnUpdate(d));
+                || visitasEnUpdate(d))
+            && (!c.hasAny(['pelotazos', 'veneno']) || ataquesEnUpdate(d));
         }
 
         function barrasEnUpdate(d) {
@@ -563,6 +565,20 @@ service cloud.firestore {
             && (!('donado' in d) || (d.donado is map && d.donado.size() <= 40))
             && (!('curadaEl' in d) || (d.curadaEl is string && d.curadaEl.size() == 10))
             && (!('visita' in d) || visitaCreible(d.visita));
+        }
+
+        // Los pelotazos y el veneno, en su propio grupo: cuidarla no los toca
+        // casi nunca —sólo al darle de comer teniendo alguno encima— y la
+        // petición no tiene por qué pagar por ellos cuando no se mueven.
+        //
+        // Al dueño sólo se le mira el tipo, igual que con las barras: lo que
+        // escribe de su propia mascota lo sostiene el cliente (ver el
+        // comentario de `barrasEnUpdate`). Quien no puede inventárselos es
+        // quien pasa de visita, y de eso se encarga `ataqueCreible`.
+        function ataquesEnUpdate(d) {
+          return (!('pelotazos' in d)
+                  || (d.pelotazos is int && d.pelotazos >= 0 && d.pelotazos <= 24))
+            && (!('veneno' in d) || d.veneno is number);
         }
 
         function contadoresCreibles() {
@@ -896,7 +912,7 @@ service cloud.firestore {
         function visitaCreible(v) {
           return v is map && v.keys().hasOnly(['quien', 'que', 'cuando', 'dia'])
             && v.quien is string
-            && v.que in ['alimentar', 'banar', 'jugar', 'acariciar']
+            && v.que in ['alimentar', 'banar', 'jugar', 'acariciar', 'envenenar']
             && v.cuando is number
             && (!('dia' in v) || (v.dia is string && v.dia.size() == 10));
         }
@@ -930,6 +946,10 @@ service cloud.firestore {
           && request.resource.data.comido.size() == 0
           && request.resource.data.get('desbloqueados', []).size() == 0
           && request.resource.data.get('comprado', {}).size() == 0
+          // Ni envenenada ni molida a pelotazos: eso se lo hacen otros, y
+          // después.
+          && !('veneno' in request.resource.data)
+          && request.resource.data.get('pelotazos', 0) == 0
           // Y con la habitación vacía: los muebles se compran después.
           && !('casa' in request.resource.data)
           && !('casaDesbloqueada' in request.resource.data)
@@ -1137,7 +1157,8 @@ service cloud.firestore {
         function soloLoDeUnaVisita() {
           return request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['hambre', 'limpieza', 'felicidad', 'salud', 'peso',
-                      'medida', 'regalado', 'visita', 'curadaEl']);
+                      'medida', 'regalado', 'visita', 'curadaEl',
+                      'pelotazos', 'veneno']);
         }
 
         // Firmada por quien la hace, y sin viajar en el tiempo: ni atrás, que
@@ -1183,16 +1204,51 @@ service cloud.firestore {
         // Y la salud baja con el descuido, no con el reloj: como mucho 7,5
         // por hora, que es `SALUD_CAIDA_MAXIMA` —las tres barras en rojo a dos
         // cada una, más uno y medio por estar en los huesos o como un tonel—.
+        // El hambre va con el reloj de una flaca: doce horas y no veinticuatro
+        // (`RITMO_FLACA`). Saber si lo está es mirar `pelotazos`, pero eso es
+        // una rama más en una regla que se evalúa en cada visita, y el peor
+        // caso es el mismo que ya se le da a la limpieza: lo más que puede
+        // hacer una visita tramposa es vaciarle el hambre como si la tuvieran
+        // molida a pelotazos.
+        //
+        // Y la salud baja como mucho 15 por hora: los 7,5 de
+        // `SALUD_CAIDA_MAXIMA` por el doble de la flacura. Más lo que se haya
+        // llevado el veneno, que no baja con el reloj sino a golpes.
         function barrasNoEmpeoran() {
           let d = request.resource.data;
-          return d.hambre >= reloj('hambre', 24) - 0.001
+          return d.hambre >= reloj('hambre', 12) - 0.001
             && d.limpieza >= reloj('limpieza', 18) - 0.001
             && d.felicidad >= reloj('felicidad', 30) - 0.001
-            && d.salud >= resource.data.salud - horasDeVisita() * 7.5 - 0.001;
+            && d.salud >= resource.data.salud - horasDeVisita() * 15.0
+                          - margenDelVeneno() - 0.001;
+        }
+
+        // Si todavía le queda veneno en el cuerpo: 24 h desde que se lo dieron.
+        function estaEnvenenada() {
+          let puesto = resource.data.get('veneno', 0);
+          return puesto > 0 && request.time.toMillis() < puesto + 86400000;
+        }
+
+        // Lo que el veneno puede haberse llevado desde la última medida.
+        //
+        // Son cinco bajadas de veinte repartidas en el día, una cada 4,8
+        // horas, así que en un trecho de `h` horas caben `h/4,8` enteras más
+        // la que pille el trecho a medias. El margen de una de más es a
+        // propósito: redondear hacia abajo rebotaría una visita honrada que
+        // pille el salto justo por el medio, y pasarse en veinte puntos sobre
+        // los cien que el veneno se lleva igualmente no abre nada.
+        //
+        // Sin veneno no hay margen ninguno, que es lo que importa: a una
+        // mascota sana no se le puede bajar la salud desde fuera.
+        function margenDelVeneno() {
+          return estaEnvenenada() ? horasDeVisita() * 20.0 / 4.8 + 20.0 : 0.0;
         }
 
         // Sin ración, el hambre se queda como la deja el reloj: llenarla sin
-        // pagar sería comida gratis.
+        // pagar sería comida gratis. Aquí el reloj es el lento —veinticuatro
+        // horas, el de una mascota en condiciones—, porque esto es el tope de
+        // arriba: a una flaca el reloj la deja más baja todavía, y más baja
+        // pasa.
         function hambreSinComer() {
           let h = request.resource.data.hambre;
           return h <= reloj('hambre', 24) + 0.001 || h <= 0.001;
@@ -1239,6 +1295,66 @@ service cloud.firestore {
             || (d.visita.que == 'alimentar' && d.get('curadaEl', '') == d.visita.get('dia', ''));
         }
 
+        // Lo que una visita hace **contra** la mascota, que es lo único que
+        // puede hacer contra ella: los pelotazos y el veneno.
+        //
+        // Las dos cosas van atadas a lo que firma. Quien pasa a bañarla no
+        // puede dejarla envenenada de paso, y quien la envenena no puede
+        // además apuntarle veinte pelotazos: lo que no sea lo suyo tiene que
+        // quedarse exactamente como estaba.
+        function ataqueCreible() {
+          let d = request.resource.data;
+          let a = resource.data;
+          let que = d.visita.que;
+          return (que == 'jugar'
+              ? d.pelotazos is int
+                && d.pelotazos >= a.get('pelotazos', 0)
+                && d.pelotazos <= 24
+              : d.get('pelotazos', null) == a.get('pelotazos', null))
+            && (que == 'envenenar'
+              ? venenoDeLaVisita()
+              : d.get('veneno', null) == a.get('veneno', null));
+        }
+
+        // Envenenarla: la marca de tiempo es la de la firma, la mascota no
+        // tenía ya veneno dentro, y los ocho puntos salen de la despensa de
+        // quien la envenena, en el mismo lote.
+        //
+        // Que sea exactamente `visita.cuando` es lo que impide ponerle fecha
+        // de mañana para estirar el día: `visitaFirmada` ya obliga a que esa
+        // hora sea de ahora mismo.
+        function venenoDeLaVisita() {
+          let d = request.resource.data;
+          return d.veneno == d.visita.cuando
+            && !estaEnvenenada()
+            && venenoPagado(d.visita.get('dia', ''));
+        }
+
+        function venenoPagado(dia) {
+          let mia = /databases/$(database)/documents/torneos/$(torneoId)/mascotas/$(request.auth.uid);
+          return donadoDe(getAfter(mia).data, dia) - donadoDe(get(mia).data, dia) == 8;
+        }
+
+        // Y la condición de entrada a todo esto: tener la tuya, y en pie.
+        //
+        // **Que esté viva de verdad no se puede comprobar aquí**, igual que en
+        // `jubila()`: morirse sale de integrar las barras hora a hora desde
+        // `medida`, y eso no entra en una regla. Lo que sí se mira es que
+        // exista y que su salud guardada no sea ya cero, que tumba el caso
+        // descarado; lo demás lo sostiene el cliente (`sinMascotaViva`).
+        //
+        // Sin esto, dejar morir a la propia sería la jugada: ya no tienes nada
+        // que perder y te dedicas a reventar las de los demás a pelotazos y
+        // manzanas envenenadas. Y sin mascota en la liga, lo mismo.
+        function tengoMascotaEnPie() {
+          let suya = /databases/$(database)/documents/torneos/$(torneoId)/mascotas/$(request.auth.uid);
+          return exists(suya) && enPie(get(suya).data);
+        }
+
+        function enPie(mia) {
+          return mia.salud > 0 && mia.get('ayunosTotales', 0) < 2;
+        }
+
         // Una visita no puede resucitar ni re-adoptar nada: `soloLoDeUnaVisita`
         // deja fuera `gastado`, `crecimiento`, `etapa`, `desbloqueados`,
         // `especie` y `nombre`, que es todo lo que hace falta tocar para
@@ -1249,7 +1365,8 @@ service cloud.firestore {
         allow update: if esVisita() && datosCreibles()
           && 'visita' in request.resource.data && visitaCreible(request.resource.data.visita)
           && soloLoDeUnaVisita() && visitaFirmada()
-          && barrasNoEmpeoran() && comidaPagada()
+          && tengoMascotaEnPie()
+          && barrasNoEmpeoran() && comidaPagada() && ataqueCreible()
           && curaDelDia() && apuntadaEnElLibro();
 
         // Borrarla es renunciar a ella: se pierden la racha, la etapa y el
@@ -1286,7 +1403,7 @@ service cloud.firestore {
             && (!curo || (d.cura == true && d.get('alimento', '') == 'manzana'))
             && d.quien == request.auth.uid
             && d.cuando == request.time
-            && d.que in ['alimentar', 'banar', 'jugar', 'acariciar']
+            && d.que in ['alimentar', 'banar', 'jugar', 'acariciar', 'envenenar']
             && d.dia is string && d.dia.size() == 10
             && ((d.que == 'alimentar' && d.get('alimento', '') in ['manzana', 'galleta', 'tarta'])
                 || (d.que != 'alimentar' && !('alimento' in d)))

@@ -38,6 +38,7 @@ import {
 import { colores, espaciado, fuentes, radio, texto as escala } from '../tema';
 import { Texto } from './Texto';
 import { MANCHAS } from './VistaMascota';
+import { ManzanaEnvenenada } from './ManzanaEnvenenada';
 import type { EstadoSprite } from './hojasMascota';
 import { celebracion, golpe, negativa, roce } from './vibrar';
 
@@ -106,6 +107,21 @@ export type Mando = {
    * bloqueada y al tocarla se dice esto.
    */
   sinDespensa?: string | null;
+  /**
+   * Si no se le puede hacer **nada**, por qué.
+   *
+   * Es el candado de toda la barra, no el de una herramienta: con tu mascota
+   * muerta no se toca la de nadie, ni para darle de comer ni para tirarle la
+   * pelota. A diferencia de `sinDespensa`, que sólo cierra la bandeja.
+   */
+  bloqueo?: string | null;
+  /**
+   * Si se le puede dar la manzana envenenada: sólo a la de otro.
+   *
+   * Sin esto la bandeja trae las tres comidas de siempre. Con esto trae una
+   * cuarta ración que no alimenta.
+   */
+  puedeEnvenenar?: boolean;
   /**
    * Su comedero, si tiene uno en casa: adónde va a comer y dónde se le sirve.
    * En el parque no hay.
@@ -257,24 +273,29 @@ function BarraHerramientas({
         { left: izquierda, top: cabeArriba ? arriba : Math.min(donde.y + 12, medidas.alto - 50) },
       ]}
     >
-      {HERRAMIENTAS.map((herramienta) => (
-        <Pressable
-          key={herramienta.cual}
-          onPress={() => elegir(elegida === herramienta.cual ? null : herramienta.cual)}
-          accessibilityRole="button"
-          accessibilityLabel={herramienta.nombre}
-          accessibilityState={{
-            disabled: herramienta.cual === 'comida' && Boolean(mando.sinDespensa),
-          }}
-          style={[
-            estilos.util,
-            elegida === herramienta.cual && estilos.utilElegida,
-            herramienta.cual === 'comida' && mando.sinDespensa ? estilos.utilBloqueada : null,
-          ]}
-        >
-          <Texto style={estilos.utilIcono}>{herramienta.icono}</Texto>
-        </Pressable>
-      ))}
+      {HERRAMIENTAS.map((herramienta) => {
+        // La bandeja se cierra sola sin despensa; con tu mascota muerta se
+        // cierran las cuatro, pelota incluida.
+        const cerrada = Boolean(
+          mando.bloqueo || (herramienta.cual === 'comida' && mando.sinDespensa)
+        );
+        return (
+          <Pressable
+            key={herramienta.cual}
+            onPress={() => elegir(elegida === herramienta.cual ? null : herramienta.cual)}
+            accessibilityRole="button"
+            accessibilityLabel={herramienta.nombre}
+            accessibilityState={{ disabled: cerrada }}
+            style={[
+              estilos.util,
+              elegida === herramienta.cual && estilos.utilElegida,
+              cerrada && estilos.utilBloqueada,
+            ]}
+          >
+            <Texto style={estilos.utilIcono}>{herramienta.icono}</Texto>
+          </Pressable>
+        );
+      })}
       <Pressable
         onPress={cerrar}
         accessibilityRole="button"
@@ -307,6 +328,23 @@ function alAlcance(mando: Mando, dedo: Punto): boolean {
   );
 }
 
+/**
+ * Lo que se puede coger de la bandeja.
+ *
+ * Las tres comidas y, en la mascota de otro, la manzana envenenada. Va aquí y
+ * no en `Alimento` porque no es un alimento: no llena, no engorda y no cuenta
+ * para el día. Lo único que comparte con ellas es que se coge igual y se le
+ * acerca igual a la boca, que es justo lo que la hace tan sucia.
+ */
+type Racion = Alimento | 'veneno';
+
+/** Lo que cuesta cada ración de la bandeja. */
+function costeDeRacion(cual: Racion): number {
+  return cual === 'veneno'
+    ? costeDe('envenenar')
+    : costeDe('alimentar', { alimento: cual });
+}
+
 function Alimentar({
   mando,
   aviso,
@@ -317,12 +355,12 @@ function Alimentar({
   medidas: { ancho: number; alto: number };
 }) {
   const { pintura, soltar } = useChispas();
-  const [arrastrando, setArrastrando] = useState<Alimento | null>(null);
+  const [arrastrando, setArrastrando] = useState<Racion | null>(null);
   const [dedo, setDedo] = useState<Punto>({ x: 0, y: 0 });
   /** Lo que hay echado en el comedero mientras se lo come. */
-  const [servida, setServida] = useState<Alimento | null>(null);
+  const [servida, setServida] = useState<Racion | null>(null);
   const bocaAbierta = useRef(false);
-  const agarrado = useRef<Alimento | null>(null);
+  const agarrado = useRef<Racion | null>(null);
   const relojes = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => relojes.current.forEach(clearTimeout), []);
 
@@ -332,20 +370,58 @@ function Alimentar({
     las coordenadas del dedo sean siempre suyas, así que acertar con lo que
     coges es cuenta nuestra, no del motor de disposición.
   */
+  const raciones: Racion[] = useMemo(
+    () => (mando.puedeEnvenenar ? [...ALIMENTOS, 'veneno'] : [...ALIMENTOS]),
+    [mando.puedeEnvenenar]
+  );
   const bandeja = useMemo(() => {
-    const total =
-      ALIMENTOS.length * LADO_RACION + (ALIMENTOS.length - 1) * HUECO_RACION;
+    // Con cuatro raciones el hueco se estrecha, que si no la de los extremos
+    // se sale del marco en un móvil estrecho.
+    const hueco = raciones.length > 3 ? HUECO_RACION / 2 : HUECO_RACION;
+    const total = raciones.length * LADO_RACION + (raciones.length - 1) * hueco;
     const x0 = Math.max(6, (medidas.ancho - total) / 2);
-    return ALIMENTOS.map((cual, i) => ({
+    return raciones.map((cual, i) => ({
       cual,
-      x: x0 + i * (LADO_RACION + HUECO_RACION),
+      x: x0 + i * (LADO_RACION + hueco),
       y: Math.max(6, medidas.alto - 10 - LADO_RACION),
     }));
-  }, [medidas]);
+  }, [medidas, raciones]);
 
   const comer = useCallback(
-    (cual: Alimento) => {
+    (cual: Racion) => {
       const boca = laBoca(mando);
+
+      /*
+        La manzana envenenada se la come igual que cualquier otra cosa —ésa es
+        la gracia— y lo que pasa después no se ve hasta dentro de un rato:
+        mastica, y a los dos segundos pone cara de asco. Ni llena ni alegra,
+        así que no hay que mirar si está llena: siempre le cabe.
+      */
+      if (cual === 'veneno') {
+        mando.poner('eat', 1400);
+        golpe();
+        mando.terminar('envenenar');
+        relojes.current.push(
+          setTimeout(() => {
+            mando.poner('sick', 2600);
+            negativa();
+          }, 1500)
+        );
+        aviso(`${mando.mascota.nombre} se ha comido la manzana envenenada`);
+        soltar(
+          Array.from({ length: 6 }, (_, i) => ({
+            x: boca.x - 10 + i * 4,
+            y: boca.y - 6,
+            dx: -26 + i * 10,
+            dy: -40 - Math.random() * 20,
+            texto: i % 2 ? '☠️' : '💀',
+            tam: 13,
+            vida: 1200,
+          }))
+        );
+        return;
+      }
+
       // La manzana a una enferma es medicina: se la toma aunque esté llena.
       const cura = laCura(mando.estado, 'alimentar', { alimento: cual });
 
@@ -436,9 +512,13 @@ function Alimentar({
               Math.abs(locationY - (sitio.y + LADO_RACION / 2)) < LADO_RACION * 0.9
           );
           if (!cogido) return;
-          if (costeDe('alimentar', { alimento: cogido.cual }) > mando.comida) {
+          if (costeDeRacion(cogido.cual) > mando.comida) {
             negativa();
-            aviso('No te queda comida para eso');
+            aviso(
+              cogido.cual === 'veneno'
+                ? `La manzana envenenada cuesta ${costeDeRacion('veneno')} puntos`
+                : 'No te queda comida para eso'
+            );
             return;
           }
           agarrado.current = cogido.cual;
@@ -486,37 +566,57 @@ function Alimentar({
   return (
     <View style={estilos.lienzo} pointerEvents="box-only" {...responder.panHandlers}>
       {bandeja.map((sitio) => {
-        const comida = COMIDAS[sitio.cual];
-        const sinSaldo = comida.coste > mando.comida;
+        const coste = costeDeRacion(sitio.cual);
+        const sinSaldo = coste > mando.comida;
+        const veneno = sitio.cual === 'veneno';
         return (
           <View
             key={sitio.cual}
             pointerEvents="none"
-            style={[estilos.racion, { left: sitio.x, top: sitio.y }, sinSaldo && estilos.racionVacia]}
+            style={[
+              estilos.racion,
+              { left: sitio.x, top: sitio.y },
+              veneno && estilos.racionVeneno,
+              sinSaldo && estilos.racionVacia,
+            ]}
           >
-            <Texto style={estilos.racionIcono}>
-              {arrastrando === sitio.cual ? ' ' : comida.emoji}
+            {arrastrando === sitio.cual ? (
+              <Texto style={estilos.racionIcono}> </Texto>
+            ) : sitio.cual === 'veneno' ? (
+              <ManzanaEnvenenada lado={26} />
+            ) : (
+              <Texto style={estilos.racionIcono}>{COMIDAS[sitio.cual].emoji}</Texto>
+            )}
+            <Texto style={[estilos.racionCoste, veneno && estilos.racionCosteVeneno]}>
+              {coste}
             </Texto>
-            <Texto style={estilos.racionCoste}>{comida.coste}</Texto>
           </View>
         );
       })}
 
       {servida && mando.comedero && (
-        <Texto
+        <View
           style={[
             estilos.servida,
             { left: mando.comedero.servir.x - 13, top: mando.comedero.servir.y - 17 },
           ]}
         >
-          {COMIDAS[servida].emoji}
-        </Texto>
+          {servida === 'veneno' ? (
+            <ManzanaEnvenenada lado={26} />
+          ) : (
+            <Texto style={estilos.servidaIcono}>{COMIDAS[servida].emoji}</Texto>
+          )}
+        </View>
       )}
 
       {arrastrando && (
-        <Texto style={[estilos.enElDedo, { left: dedo.x - 15, top: dedo.y - 18 }]}>
-          {COMIDAS[arrastrando].emoji}
-        </Texto>
+        <View style={[estilos.enElDedo, { left: dedo.x - 15, top: dedo.y - 18 }]}>
+          {arrastrando === 'veneno' ? (
+            <ManzanaEnvenenada lado={30} />
+          ) : (
+            <Texto style={estilos.enElDedoIcono}>{COMIDAS[arrastrando].emoji}</Texto>
+          )}
+        </View>
       )}
       {pintura}
     </View>
@@ -669,7 +769,7 @@ function Jugar({ mando, aviso }: { mando: Mando; aviso: (que: string) => void })
   const faseRef = useRef<FasePelota>('esperando');
   faseRef.current = fase;
 
-  const hechura = hechuraDe(mando.estado.peso);
+  const hechura = hechuraDe(mando.estado.peso, mando.estado.flaca);
 
   const esperar = useCallback((ms: number, que: () => void) => {
     relojes.current.push(setTimeout(que, ms));
@@ -926,6 +1026,11 @@ export function Cuidados({
 
   const elegir = useCallback(
     (cual: Herramienta | null) => {
+      if (cual !== null && mando.bloqueo) {
+        negativa();
+        decir(mando.bloqueo);
+        return;
+      }
       if (cual === 'comida' && mando.sinDespensa) {
         negativa();
         decir(mando.sinDespensa);
@@ -999,6 +1104,8 @@ const estilos = StyleSheet.create({
     borderWidth: 1,
     borderColor: colores.borde,
   },
+  /* La que no es comida va con su borde verde: no se coge sin querer. */
+  racionVeneno: { borderColor: '#7FB23F' },
   racionVacia: { opacity: 0.35 },
   racionIcono: { fontSize: 20 },
   racionCoste: {
@@ -1006,9 +1113,12 @@ const estilos = StyleSheet.create({
     color: colores.textoSuave,
     fontFamily: fuentes.cuerpoFuerte,
   },
+  racionCosteVeneno: { color: '#A8D66A' },
 
-  enElDedo: { position: 'absolute', fontSize: 30 },
-  servida: { position: 'absolute', fontSize: 22, width: 30, textAlign: 'center' },
+  enElDedo: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
+  enElDedoIcono: { fontSize: 30 },
+  servida: { position: 'absolute', width: 30, alignItems: 'center' },
+  servidaIcono: { fontSize: 22, textAlign: 'center' },
   pelota: { position: 'absolute', fontSize: 20 },
 
   marcador: { position: 'absolute', top: 8, right: 10 },
