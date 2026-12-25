@@ -217,6 +217,61 @@ export function guardarCodigoPendiente(codigo: string | null): Promise<void> {
   return escribirJson(CLAVE_CODIGO, codigo);
 }
 
+/* ----------------------------------------------------------- la campana */
+
+const CLAVE_AVISOS = 'pt:avisos'; // se le añade :{torneoId}
+const CLAVE_PREFERENCIAS_AVISOS = 'pt:avisos-preferencias';
+
+/**
+ * Hasta cuándo se han leído los avisos de una liga.
+ *
+ * Aquí y no en Firestore a propósito: marcar como leído es algo que pasa cada
+ * vez que se abre el panel, y eso serían escrituras a cientos para algo que
+ * sólo le importa a este aparato. Lo que se pierde es la sincronía entre el
+ * móvil y el ordenador, que para una campanita no la echa nadie de menos.
+ */
+export async function cargarLeidoHasta(torneoId: string): Promise<number> {
+  return (await leerJson<number>(`${CLAVE_AVISOS}:${torneoId}`)) ?? 0;
+}
+
+export function guardarLeidoHasta(torneoId: string, cuando: number): Promise<void> {
+  return escribirJson(`${CLAVE_AVISOS}:${torneoId}`, cuando);
+}
+
+/**
+ * Qué avisos quiere ver esta persona, y si quiere que le avise el aparato.
+ *
+ * `dispositivo` arranca apagado porque pedir permiso de notificaciones nada
+ * más entrar es la forma más rápida de que te lo denieguen para siempre: se
+ * pide cuando se enciende el interruptor, y no antes.
+ */
+export type PreferenciasAvisos = {
+  ataque: boolean;
+  enfermas: boolean;
+  peligro: boolean;
+  diaria: boolean;
+  dispositivo: boolean;
+};
+
+export const PREFERENCIAS_AVISOS: PreferenciasAvisos = {
+  ataque: true,
+  enfermas: true,
+  peligro: true,
+  diaria: true,
+  dispositivo: false,
+};
+
+export async function cargarPreferenciasAvisos(): Promise<PreferenciasAvisos> {
+  const guardadas = await leerJson<Partial<PreferenciasAvisos>>(CLAVE_PREFERENCIAS_AVISOS);
+  return { ...PREFERENCIAS_AVISOS, ...(guardadas ?? {}) };
+}
+
+export function guardarPreferenciasAvisos(
+  preferencias: PreferenciasAvisos
+): Promise<void> {
+  return escribirJson(CLAVE_PREFERENCIAS_AVISOS, preferencias);
+}
+
 /* ------------------------------------------------------------ borrar todo */
 
 /** Prefijo de todo lo que guarda la app en este aparato. */
