@@ -446,11 +446,6 @@ service cloud.firestore {
           return esMiembro(torneoId) && duenyo == request.auth.uid;
         }
 
-        function barra(campo) {
-          let v = request.resource.data.get(campo, -1);
-          return v is number && v >= 0 && v <= 100;
-        }
-
         // Lo que se mira en **toda** escritura: que no haya campos de más y
         // que lo que una visita puede tocar valga algo.
         //
@@ -635,8 +630,8 @@ service cloud.firestore {
         // En los relevos gratis esto es lo que impide que cambiar de mascota
         // sea una forma de llenarse el armario sin pagar.
         function armarioIntacto() {
-          return request.resource.data.get('desbloqueados', []) == resource.data.get('desbloqueados', [])
-            && request.resource.data.gastado == resource.data.gastado;
+          return !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['desbloqueados', 'gastado']);
         }
 
         // Los contadores de los niveles no se tocan en una escritura normal.
@@ -646,12 +641,18 @@ service cloud.firestore {
         // y comprar un accesorio —con sus conjuntos y sus diferencias— ya
         // andaba cerca del techo. Esto es una comprobación en vez de seis, y
         // dice exactamente lo mismo.
+        // «Esto no se ha movido», por el diff.
+        //
+        // Lo de antes era comparar cada campo con el guardado, y eso recorre
+        // la lista de códigos entera cada vez. Preguntarle al diff qué claves
+        // ha tocado la escritura cuesta lo mismo tanto si la lista tiene un
+        // código como si tiene veinte, y dice exactamente lo mismo: que de
+        // estas tres no se ha tocado ninguna. Se nota: son unas treinta
+        // expresiones de las mil en cada relevo. Ver `casaIntacta` y
+        // `armarioIntacto`, que van igual.
         function nivelesQuietos() {
-          let d = request.resource.data;
-          let a = resource.data;
-          return d.get('jubiladas', null) == a.get('jubiladas', null)
-            && d.get('cambioLibre', null) == a.get('cambioLibre', null)
-            && d.get('codigosUsados', null) == a.get('codigosUsados', null);
+          return !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['jubiladas', 'cambioLibre', 'codigosUsados']);
         }
 
         // Lo de la tienda: lo comprado, lo puesto y lo gastado en ella. Sólo
@@ -886,10 +887,8 @@ service cloud.firestore {
         // empezar con otra, al jubilarla o con un código se queda tal cual. Ni
         // se pierde ni se aprovecha el cambio para colar un mueble.
         function casaIntacta() {
-          let d = request.resource.data;
-          let a = resource.data;
-          return d.get('casa', null) == a.get('casa', null)
-            && d.get('casaDesbloqueada', null) == a.get('casaDesbloqueada', null);
+          return !request.resource.data.diff(resource.data).affectedKeys()
+            .hasAny(['casa', 'casaDesbloqueada']);
         }
 
         function accesoriosCreibles(a) {
@@ -1362,9 +1361,19 @@ service cloud.firestore {
         // cuidarla —eso lo impide el cliente, porque aquí no se puede saber—,
         // pero lo peor que podría hacer colándose es **mejorarla**, que es lo
         // único que `barrasNoEmpeoran` deja hacer a quien pasa por aquí.
-        allow update: if esVisita() && datosCreibles()
-          && 'visita' in request.resource.data && visitaCreible(request.resource.data.visita)
-          && soloLoDeUnaVisita() && visitaFirmada()
+        // `soloLoDeUnaVisita` va primero porque es lo que sostiene todo lo
+        // demás: deja la escritura en once campos y **cualquier otra clave,
+        // nueva o quitada, sale en el diff y la tumba**. Por eso aquí no hace
+        // falta `datosCreibles`, que repasaba el documento entero y se iba en
+        // cien expresiones de las mil: lo que la visita no puede tocar está
+        // byte a byte como lo dejó su dueño, y ya pasó por las reglas cuando
+        // se escribió. Lo que sí puede tocar se mira aquí, grupo por grupo,
+        // con las mismas funciones que usa el dueño.
+        allow update: if esVisita() && soloLoDeUnaVisita()
+          && 'visita' in request.resource.data
+          && barrasEnUpdate(request.resource.data)
+          && visitasEnUpdate(request.resource.data)
+          && visitaFirmada()
           && tengoMascotaEnPie()
           && barrasNoEmpeoran() && comidaPagada() && ataqueCreible()
           && curaDelDia() && apuntadaEnElLibro();

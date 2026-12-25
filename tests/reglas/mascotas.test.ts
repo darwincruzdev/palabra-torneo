@@ -23,6 +23,16 @@ import {
 } from '../../src/game/mascotas';
 import { sumarDias } from '../../src/game/fecha';
 import { NIVEL_DE, POR_NIVEL } from '../../src/game/tiers';
+import {
+  AHORA,
+  CARGADA,
+  HOY,
+  IDS,
+  OTRO_CONJUNTO,
+  TODOS_LOS_MUEBLES,
+  TORNEO,
+  TORNEO_BASE,
+} from './cargada';
 
 /**
  * Que una mascota de las de antes se pueda seguir cuidando.
@@ -38,21 +48,6 @@ import { NIVEL_DE, POR_NIVEL } from '../../src/game/tiers';
  */
 
 const PROYECTO = 'palabra-torneo-mascotas';
-const TORNEO = 'torneo-de-prueba';
-const HOY = '2026-06-15';
-const AHORA = Date.parse(`${HOY}T12:00:00Z`);
-
-const TORNEO_BASE = {
-  id: TORNEO,
-  nombre: 'Los de prueba',
-  codigo: 'ABC123',
-  semilla: 'semilla-de-prueba',
-  propietario: 'ana',
-  miembros: ['ana', 'bea'],
-  perfiles: { ana: { nombre: 'Ana', avatar: 0 }, bea: { nombre: 'Bea', avatar: 1 } },
-  fechaInicio: '2026-01-01',
-  creado: 1767225600000,
-};
 
 /**
  * Una mascota adoptada con las reglas viejas.
@@ -297,73 +292,6 @@ describe('datos imposibles', () => {
 });
 
 describe('mascota cargada al máximo (límite de 1.000 expresiones)', () => {
-  const IDS = Object.keys(ACCESORIOS) as IdAccesorio[];
-  const TODOS_LOS_MUEBLES = Object.keys(MUEBLES) as IdMueble[];
-  const dias = (n: number, v: number) =>
-    Object.fromEntries(
-      Array.from({ length: n }, (_, i) => [sumarDias(HOY, -(i + 1)), v])
-    );
-
-  const CARGADA: Mascota = {
-    ...adoptar('panda', 'Osito', Date.parse('2026-05-01T10:00:00Z'), '2026-05-01', {
-      principal: '#112233',
-      secundario: '#445566',
-      ojos: '#778899',
-    }),
-    hambre: 46,
-    limpieza: 60,
-    felicidad: 70,
-    salud: 90,
-    peso: 100,
-    medida: AHORA - 3600_000,
-    gastado: 500,
-    ultimoDia: sumarDias(HOY, -1),
-    cerrado: sumarDias(HOY, -1),
-    ayunosTotales: 0,
-    curadaEl: sumarDias(HOY, -2),
-    visita: { quien: 'bea', que: 'alimentar', cuando: AHORA - 7200_000, dia: HOY },
-    comido: dias(30, 3),
-    regalado: dias(30, 1),
-    donado: dias(30, 1),
-    comprado: dias(30, 5),
-    desbloqueados: [...IDS],
-    accesorios: {
-      cabeza: 'corona',
-      ojos: 'monoculo',
-      cuello: 'cadena_oro',
-      espalda: 'aura_dorada',
-    },
-    // La casa entera: los cincuenta muebles y las cinco ranuras llenas.
-    casaDesbloqueada: [...TODOS_LOS_MUEBLES],
-    casa: {
-      fondo: 'fondo_palacio',
-      alfombra: 'alfombra_real',
-      cama: 'cama_real',
-      cuenco: 'cuenco_oro',
-      adorno: 'adorno_vitrina',
-    },
-    jubiladas: 3,
-    codigosUsados: ['POLLA'],
-    cambioLibre: 1,
-  };
-
-  /** Otra cosa en cada una de las nueve ranuras. */
-  const OTRO_CONJUNTO: Pick<Mascota, 'accesorios' | 'casa'> = {
-    accesorios: {
-      cabeza: 'corona_cristal',
-      ojos: 'gafas_estrella',
-      cuello: 'collar_diamantes',
-      espalda: 'alas_dragon',
-    },
-    casa: {
-      fondo: 'fondo_atico',
-      alfombra: 'alfombra_persa',
-      cama: 'cama_dosel',
-      cuenco: 'cuenco_marmol',
-      adorno: 'adorno_chimenea',
-    },
-  };
-
   it('darle de comer pasa sin tocar el tope de expresiones', async () => {
     await sembrar(CARGADA);
     const despues = hacer(alDia(CARGADA, HOY), 'alimentar', AHORA, HOY, { alimento: 'galleta' });
@@ -423,49 +351,12 @@ describe('mascota cargada al máximo (límite de 1.000 expresiones)', () => {
     await assertSucceeds(setDoc(suMascota(), { ...CARGADA, ...OTRO_CONJUNTO }));
   });
 
-  // Que pase no basta: tiene que sobrar. A la regla de verdad se le añaden
-  // cuarenta comparaciones, unas doscientas expresiones de las mil, y todo lo
-  // que se hace a diario con una mascota al máximo tiene que seguir pasando.
-  it('comer, comprar y equipar dejan libre una quinta parte del presupuesto', async () => {
-    const marca = 'allow update: if esMia() && datosEnUpdate()';
-    const reglas = readFileSync('firestore.rules', 'utf8');
-    assert.ok(reglas.includes(marca));
-    const relleno = `function relleno() { return ${Array(10).fill('1 == 1').join(' && ')}; }`;
-    const cargadas = await initializeTestEnvironment({
-      projectId: `${PROYECTO}-justo`,
-      firestore: {
-        rules: reglas.replace(
-          marca,
-          `${relleno}\n${marca.replace('esMia()', 'relleno() && relleno() && relleno() && relleno() && esMia()')}`
-        ),
-        host: '127.0.0.1',
-        port: 8080,
-      },
-    });
-    try {
-      const casiRopa: Mascota = { ...CARGADA, desbloqueados: IDS.slice(0, -1) };
-      const casiCasa: Mascota = { ...CARGADA, casaDesbloqueada: TODOS_LOS_MUEBLES.slice(0, -1), casa: { ...CARGADA.casa, adorno: null } };
-      const ropa = comprarAccesorio(alDia(casiRopa, HOY), IDS[IDS.length - 1], 1000, HOY);
-      const mueble = comprarMueble(alDia(casiCasa, HOY), TODOS_LOS_MUEBLES[TODOS_LOS_MUEBLES.length - 1], 1000, HOY);
-      assert.ok(ropa.ok && mueble.ok);
-      const pasos: [string, Mascota, Mascota][] = [
-        ['comer', CARGADA, hacer(alDia(CARGADA, HOY), 'alimentar', AHORA, HOY, { alimento: 'galleta' })],
-        ['comprar ropa', casiRopa, ropa.mascota],
-        ['comprar un mueble', casiCasa, mueble.mascota],
-        ['equipar', CARGADA, { ...CARGADA, ...OTRO_CONJUNTO }],
-      ];
-      for (const [nombre, antes, despues] of pasos) {
-        await cargadas.withSecurityRulesDisabled(async (libre) => {
-          await setDoc(doc(libre.firestore(), 'torneos', TORNEO), TORNEO_BASE);
-          await setDoc(doc(libre.firestore(), 'torneos', TORNEO, 'mascotas', 'ana'), antes);
-        });
-        const suya = doc(cargadas.authenticatedContext('ana').firestore(), 'torneos', TORNEO, 'mascotas', 'ana');
-        await assert.doesNotReject(assertSucceeds(setDoc(suya, despues)), nombre);
-      }
-    } finally {
-      await cargadas.cleanup();
-    }
-  });
+  // Que pase no basta: tiene que sobrar, y cuánto sobra se mide en
+  // `margen.test.ts`. Aquí estaba una prueba que le metía a la regla cuarenta
+  // `1 == 1` y daba por bueno el margen si seguía pasando. No valía: una
+  // comparación de dos constantes se pliega antes de evaluarse y no gasta
+  // nada, así que pasaba igual con ochocientas. El relleno de verdad tiene
+  // que leer el documento.
 
   it('cambiar los cinco muebles de golpe pasa', async () => {
     await sembrar(CARGADA);
