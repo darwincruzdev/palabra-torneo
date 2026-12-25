@@ -419,6 +419,9 @@ export function construirMaqueta(hoy: string): {
     visita('lucia', 'alimentar', 1.2, 'tarta'),
     visita('mama', 'alimentar', 2, 'manzana'),
     visita('paco', 'jugar', 3),
+    visita('paco', 'jugar', 3.5),
+    // Para ver la campana con lo suyo: quién le dio el veneno que lleva.
+    visita('lucia', 'envenenar', 5),
     visita('carmen', 'acariciar', 5),
     visita('papa', 'banar', 26),
     visita('lucia', 'alimentar', 28, 'galleta'),

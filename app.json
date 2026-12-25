@@ -46,6 +46,12 @@
       "expo-web-browser",
       "@react-native-google-signin/google-signin",
       "expo-font",
+      [
+        "expo-notifications",
+        {
+          "color": "#28C8E0"
+        }
+      ],
       "./plugins/pngSinCrunch"
     ],
     "extra": {

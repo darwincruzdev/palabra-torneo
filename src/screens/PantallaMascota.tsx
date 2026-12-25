@@ -13,6 +13,7 @@ import { Adopcion } from '../components/Adopcion';
 import { BotonTienda, TiendaAccesorios } from '../components/TiendaAccesorios';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CabeceraTorneo } from '../components/CabeceraTorneo';
+import { Campana } from '../components/Campana';
 import { Texto } from '../components/Texto';
 import { Boton, Rotulo, Sutil, Tarjeta } from '../components/ui';
 import { VistaMascota } from '../components/VistaMascota';
@@ -79,6 +80,10 @@ type Props = {
   duenyo?: string;
   volver?: () => void;
   irAlParque: () => void;
+  /** Desde la campana: a la mascota de otro, a salvarla. */
+  irAMascotaDe?: (duenyo: string) => void;
+  /** Desde la campana: a jugar la palabra de hoy de esta liga. */
+  irAJugar?: () => void;
 };
 
 /** Cada cuánto se repintan las barras para que bajen a la vista. */
@@ -97,7 +102,14 @@ const REFRESCO_MS = 20_000;
  * aunque nadie toque nada. No se guarda nada al repintar: lo guardado son los
  * números de la última acción, y lo que se enseña se calcula al vuelo.
  */
-export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props) {
+export function PantallaMascota({
+  torneoId,
+  duenyo,
+  volver,
+  irAlParque,
+  irAMascotaDe,
+  irAJugar,
+}: Props) {
   const {
     torneos,
     miMascota,
@@ -170,6 +182,15 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
       detalle={deVisita ? 'De visita' : 'Mi mascota'}
       volver={volver}
       color={colorDeTorneo(torneoId)}
+      derecha={
+        <Campana
+          torneoId={torneoId}
+          /* Ya estamos en la mía: tocar el aviso sólo cierra el panel. */
+          irAMiMascota={() => {}}
+          irAMascotaDe={(otro) => irAMascotaDe?.(otro)}
+          irAJugar={() => irAJugar?.()}
+        />
+      }
     />
   );
 

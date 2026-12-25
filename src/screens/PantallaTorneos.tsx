@@ -5,6 +5,7 @@ import { Texto } from '../components/Texto';
 import { Avatar } from '../components/Avatar';
 import { Emblema } from '../components/Emblema';
 import { AvisoParche } from '../components/AvisoParche';
+import { Campana } from '../components/Campana';
 import { CasillasCodigo } from '../components/CasillasCodigo';
 import { EscanerQr } from '../components/EscanerQr';
 import { Boton, Sutil } from '../components/ui';
@@ -23,6 +24,8 @@ type Props = {
   jugarDiaria: () => void;
   irADuelos: () => void;
   irAArcade: () => void;
+  /** A una mascota de una liga: la mía, o la de otro para ir a salvarla. */
+  irAMascota: (torneoId: string, duenyo?: string) => void;
   codigoEntrante?: string | null;
   codigoConsumido?: () => void;
 };
@@ -33,11 +36,21 @@ export function PantallaTorneos({
   jugarDiaria,
   irADuelos,
   irAArcade,
+  irAMascota,
   codigoEntrante,
   codigoConsumido,
 }: Props) {
-  const { hayFirebase, torneos, jornadas, uid, crearTorneo, unirsePorCodigo, penalizadoEn, recordArcade } =
-    useApp();
+  const {
+    hayFirebase,
+    torneos,
+    jornadas,
+    uid,
+    crearTorneo,
+    unirsePorCodigo,
+    penalizadoEn,
+    recordArcade,
+    torneoCabecera,
+  } = useApp();
   const [creando, setCreando] = useState(false);
   const [uniendo, setUniendo] = useState(false);
   const [nombreNuevo, setNombreNuevo] = useState('');
@@ -106,7 +119,28 @@ export function PantallaTorneos({
       contentContainerStyle={[estilos.contenido, { paddingTop: insets.top + espaciado.md }]}
       keyboardShouldPersistTaps="handled"
     >
-      <Texto style={estilos.tituloLista}>Mis torneos</Texto>
+      <View style={estilos.cabeceraLista}>
+        <Texto style={estilos.tituloLista}>Mis torneos</Texto>
+        {/*
+          La campana es de una liga: la de la cabecera, o la primera que haya.
+          Con varias, cada una lleva su cuenta y se ve al entrar en ella.
+        */}
+        <Campana
+          torneoId={torneoCabecera?.id ?? torneos[0]?.id ?? null}
+          irAMiMascota={() => {
+            const id = torneoCabecera?.id ?? torneos[0]?.id;
+            if (id) irAMascota(id);
+          }}
+          irAMascotaDe={(duenyo) => {
+            const id = torneoCabecera?.id ?? torneos[0]?.id;
+            if (id) irAMascota(id, duenyo);
+          }}
+          irAJugar={() => {
+            const id = torneoCabecera?.id ?? torneos[0]?.id;
+            if (id) jugar(id);
+          }}
+        />
+      </View>
 
       {/* El aviso de novedades vivía en la pantalla de modos, que ya no existe. */}
       <AvisoParche />
@@ -327,6 +361,12 @@ function mensajeDeError(e: unknown): string {
 
 const estilos = StyleSheet.create({
   contenido: { padding: espaciado.lg, gap: espaciado.sm, paddingBottom: espaciado.xl * 2 },
+  cabeceraLista: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: espaciado.sm,
+  },
   tituloLista: {
     color: colores.texto,
     fontFamily: fuentes.titularNegro,

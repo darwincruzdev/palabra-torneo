@@ -141,3 +141,19 @@ export function IconoHuella({ color, tamano = 22 }: Props) {
     </Svg>
   );
 }
+
+/** Campana de los avisos. */
+export function IconoCampana({ color, tamano = 22 }: Props) {
+  return (
+    <Svg width={tamano} height={tamano} viewBox="0 0 24 24" fill="none">
+      <Path
+        d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.4 2.1H4.6L6 16.5Z"
+        stroke={color}
+        strokeWidth={1.8}
+        strokeLinejoin="round"
+      />
+      <Path d="M10 19.6a2 2 0 0 0 4 0" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+      <Path d="M12 5V3.2" stroke={color} strokeWidth={1.8} strokeLinecap="round" />
+    </Svg>
+  );
+}

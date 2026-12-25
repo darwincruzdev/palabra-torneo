@@ -280,6 +280,12 @@ function Raiz() {
                           }}
                           irADuelos={() => navigation.navigate('Duelos')}
                           irAArcade={() => navigation.navigate('Arcade')}
+                          irAMascota={(torneoId, duenyo) =>
+                            navigation
+                              .getParent()
+                              ?.getParent()
+                              ?.navigate('Mascota', { torneoId, duenyo })
+                          }
                           codigoEntrante={codigoEntrante}
                           codigoConsumido={consumirCodigo}
                         />
@@ -415,6 +421,16 @@ function Raiz() {
                 <PantallaMascota
                   torneoId={torneoId}
                   duenyo={route.params?.duenyo}
+                  irAMascotaDe={(otro) =>
+                    navigation.push('Mascota', { torneoId, duenyo: otro })
+                  }
+                  irAJugar={() => {
+                    elegirTorneo(torneoId);
+                    navigation.navigate('Principal', {
+                      screen: 'Jugar',
+                      params: { screen: 'Partida' },
+                    });
+                  }}
                   volver={volver ?? (() => navigation.goBack())}
                   irAlParque={() =>
                     navigation.navigate('Principal', {
