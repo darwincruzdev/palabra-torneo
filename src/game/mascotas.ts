@@ -871,6 +871,16 @@ export const SALUD_MALA = 35;
  */
 export const SALUD_POR_MANZANA = 20;
 
+/**
+ * Lo que levanta una manzana cuando lo que tiene es veneno.
+ *
+ * El veneno se lleva cuatrocientos repartidos de ocho a diez de la noche
+ * (`VENENO_TOTAL`), y a veinte la manzana no había con qué pelearlo: ochenta
+ * es lo que hace que cinco manzanas bien dadas a lo largo del día lo
+ * compensen. Fuera del veneno, la manzana sigue siendo la de siempre.
+ */
+export const SALUD_POR_MANZANA_CON_VENENO = 80;
+
 export function estadoAhora(
   mascota: Mascota,
   ahora: number,
@@ -1571,7 +1581,11 @@ function curada(
 ): Pick<Mascota, 'salud' | 'curadaEl'> {
   const salud = barrasAhora(mascota, ahora, suerte.ensucia).salud;
   if (!cura) return { salud, ...(mascota.curadaEl ? { curadaEl: mascota.curadaEl } : {}) };
-  return { salud: entre(salud + SALUD_POR_MANZANA, 0, 100), curadaEl: hoy };
+  // Contra el veneno levanta cuatro veces más: ver `SALUD_POR_MANZANA_CON_VENENO`.
+  const sube = estaEnvenenada(mascota, ahora)
+    ? SALUD_POR_MANZANA_CON_VENENO
+    : SALUD_POR_MANZANA;
+  return { salud: entre(salud + sube, 0, 100), curadaEl: hoy };
 }
 
 /**

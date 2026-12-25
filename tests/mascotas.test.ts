@@ -56,6 +56,7 @@ import {
   PELOTAZOS_POR_BOCADO,
   RITMO_FLACA,
   SALUD_POR_MANZANA,
+  SALUD_POR_MANZANA_CON_VENENO,
   SUELO_FLACURA,
   TOPE_PELOTAZOS,
   VENENO_DANO,
@@ -1319,11 +1320,22 @@ describe('la manzana envenenada', () => {
     assert.equal(laCura(sana, 'alimentar', { alimento: 'tarta' }), false);
   });
 
-  it('una manzana sigue levantándola, pero ya no cubre una bajada entera', () => {
-    assert.ok(SALUD_POR_MANZANA < VENENO_DANO);
-    const tocada = con({ veneno: T0, hambre: 100, limpieza: 100, felicidad: 100, salud: 40 });
-    const tras = hacer(tocada, 'alimentar', T0 + 1.5 * HORA, HOY, { alimento: 'manzana' });
-    assert.ok(estadoAhora(tras, T0 + 1.5 * HORA).salud > estadoAhora(tocada, T0 + 1.5 * HORA).salud);
+  it('contra el veneno la manzana levanta cuatro veces lo normal', () => {
+    // Envenenada: ochenta. Es lo que hace que cinco manzanas repartidas por
+    // el día compensen los cuatrocientos que se lleva.
+    const tocada = con({ veneno: T0, hambre: 100, limpieza: 100, felicidad: 100, salud: 10 });
+    const tras = hacer(tocada, 'alimentar', T0 + 0.5 * HORA, HOY, { alimento: 'manzana' });
+    // Con un punto de holgura: con las barras llenas la salud sube algo sola
+    // en la media hora que pasa entre una medida y otra.
+    assert.ok(Math.abs(tras.salud - (10 + SALUD_POR_MANZANA_CON_VENENO)) < 1.5);
+    assert.equal(SALUD_POR_MANZANA_CON_VENENO, 80);
+    // Y cinco de ésas pueden con lo que reparte el veneno.
+    assert.ok(5 * SALUD_POR_MANZANA_CON_VENENO >= VENENO_TOTAL);
+
+    // Sin veneno, la de siempre: veinte.
+    const enferma = con({ hambre: 100, limpieza: 100, felicidad: 100, salud: 10 });
+    const curada = hacer(enferma, 'alimentar', T0 + 0.5 * HORA, HOY, { alimento: 'manzana' });
+    assert.ok(Math.abs(curada.salud - (10 + SALUD_POR_MANZANA)) < 1.5);
   });
 
   it('y si no, con la salud a cero le quedan dos horas y no un día', () => {

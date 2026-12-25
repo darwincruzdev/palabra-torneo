@@ -55,6 +55,7 @@ import {
   COSTE_VENENO,
   VENENO_GOLPES,
   SALUD_POR_MANZANA,
+  SALUD_POR_MANZANA_CON_VENENO,
   puedePintarse,
 } from '../game/mascotas';
 import { ManzanaEnvenenada } from '../components/ManzanaEnvenenada';
@@ -499,8 +500,9 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
             </View>
             <Sutil>
               La envenenada sólo se le puede dar a la mascota de otro. Le pega{' '}
-              {VENENO_GOLPES} bajadas de salud repartidas de 8 a 22,
-              y con la salud a cero le quedan dos horas en vez de un día.
+              {VENENO_GOLPES} bajadas de salud repartidas de 8 a 22, y con la salud
+              a cero le quedan dos horas en vez de un día. Su dueña lo pelea a
+              manzanas, que contra el veneno levantan {SALUD_POR_MANZANA_CON_VENENO}.
             </Sutil>
           </Tarjeta>
         )}
@@ -795,10 +797,10 @@ function Agonia({ estado, nombre }: { estado: Estado; nombre: string }) {
 /**
  * El aviso de que la han envenenado.
  *
- * Con las horas que le quedan de veneno y las manzanas que hacen falta para
- * aguantarlas, porque de eso va: no hay botón que lo quite, hay un día de
- * estar pendiente. Cada bajada se lleva lo mismo que levanta una manzana, así
- * que la cuenta es exacta y se puede decir en números.
+ * Con las horas que le quedan de veneno y lo que hay que hacer, porque de eso
+ * va: no hay botón que lo quite, hay un día de estar pendiente. Contra el
+ * veneno la manzana levanta cuatro veces lo normal, así que la cuenta sale:
+ * unas cinco bien repartidas a lo largo del día.
  */
 function Veneno({
   mascota,
@@ -830,8 +832,8 @@ function Veneno({
       ) : (
         <Texto style={estilos.venenoTexto}>
           {deVisita
-            ? `Le baja la salud cada hora de 8 a 22, hasta que se le pase. De noche la deja en paz.`
-            : `Le baja la salud cada hora de 8 a 22 —de noche la deja en paz— y se lleva cuatro depósitos enteros. Dale de comer todo lo que puedas: esto mata.`}
+            ? `Le baja la salud cada hora de 8 a 22, hasta que se le pase. De noche la deja en paz. Una manzana le levanta ${SALUD_POR_MANZANA_CON_VENENO}.`
+            : `Le baja la salud cada hora de 8 a 22 —de noche la deja en paz—. Contra el veneno la manzana levanta ${SALUD_POR_MANZANA_CON_VENENO} en vez de ${SALUD_POR_MANZANA}: con unas cinco repartidas por el día lo aguanta.`}
         </Texto>
       )}
     </View>

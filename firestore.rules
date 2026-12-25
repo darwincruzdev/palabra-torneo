@@ -1234,13 +1234,17 @@ service cloud.firestore {
         // horas, así que en un trecho de `h` horas caben `h/4,8` enteras más
         // la que pille el trecho a medias. El margen de una de más es a
         // propósito: redondear hacia abajo rebotaría una visita honrada que
-        // pille el salto justo por el medio, y pasarse en veinte puntos sobre
-        // los cien que el veneno se lleva igualmente no abre nada.
+        // pille el salto justo por el medio, y pasarse en una bajada sobre
+        // los cuatrocientos que el veneno se lleva igualmente no abre nada.
+        //
+        // Las bajadas van una por hora, pero sólo de ocho a diez de la noche;
+        // aquí se cuenta como si todas las horas fueran de día, que es el
+        // peor caso y el único que importa para un tope.
         //
         // Sin veneno no hay margen ninguno, que es lo que importa: a una
         // mascota sana no se le puede bajar la salud desde fuera.
         function margenDelVeneno() {
-          return estaEnvenenada() ? horasDeVisita() * 20.0 / 4.8 + 20.0 : 0.0;
+          return estaEnvenenada() ? (horasDeVisita() + 1.0) * 28.6 : 0.0;
         }
 
         // Sin ración, el hambre se queda como la deja el reloj: llenarla sin
