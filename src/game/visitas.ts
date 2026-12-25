@@ -64,6 +64,7 @@ const LO_QUE_HIZO: Record<Exclude<Accion, 'alimentar'>, string> = {
   banar: 'la bañó',
   jugar: 'jugó con ella',
   acariciar: 'le hizo mimos',
+  envenenar: 'le dio 🍏 una manzana envenenada',
 };
 
 /** «Lucía le dio 🍰 tarta», «Lucía la curó con 🍎». */

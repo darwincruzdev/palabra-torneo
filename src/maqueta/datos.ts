@@ -3,7 +3,7 @@ import { puntosDe } from '../game/evaluar';
 import { sumarDias } from '../game/fecha';
 import { mesAnterior, mesDe, primerDiaDelMes } from '../game/temporada';
 import type { Avatar, DiaTorneo, RecordArcade, ResumenMes, ResultadoDia, Torneo } from '../tipos';
-import { cerrarDias, CACHORRO, type Mascota } from '../game/mascotas';
+import { cerrarDias, CACHORRO, PELOTAZOS_PARA_FLACA, TOPE_PELOTAZOS, type Mascota } from '../game/mascotas';
 import type { VisitaGuardada } from '../game/visitas';
 
 /** Encendida sólo al hacer capturas. Una build normal no la lleva. */
@@ -335,6 +335,18 @@ export function construirMaqueta(hoy: string): {
     ['fondo_cabana', 'cama_caja', 'cuenco_doble', 'adorno_chimenea'],
     ['fondo_gamer', 'alfombra_cuadros', 'cama_puff', 'cuenco_elevado', 'adorno_cactus', 'cama_dosel']
   );
+  /*
+    Y lo que les han hecho los demás, que es lo único que no se puede ver
+    jugando solo: a Pelusa la envenenaron hace seis horas, a Nube la tienen
+    molida a pelotazos, y a la mía las dos cosas. Así se ven en el parque los
+    dos carteles, en las fichas los dos avisos —el de fuera y el de dentro— y
+    el sprite flaco de una mascota que por peso no lo estaría.
+  */
+  mascotasFamilia.lucia.veneno = ahora - 6 * 3600_000;
+  mascotasFamilia.mama.pelotazos = TOPE_PELOTAZOS;
+  mascotasFamilia.darwin.pelotazos = PELOTAZOS_PARA_FLACA + 2;
+  mascotasFamilia.darwin.veneno = ahora - 5 * 3600_000;
+
   // Unas con sus colores, para verlas en el parque. La mía no tiene: es de
   // las de antes y se puede pintar una vez desde su casa.
   mascotasFamilia.lucia.colores = { principal: '#3A3640', secundario: '#5A5560', ojos: '#E3B52E' };

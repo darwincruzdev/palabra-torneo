@@ -53,6 +53,8 @@ type Props = {
   duenyo?: string | null;
   /** Por qué no se le puede dar de comer, si no se puede. Ver `Mando`. */
   sinDespensa?: string | null;
+  /** Por qué no se le puede hacer nada de nada. Ver `Mando`. */
+  bloqueo?: string | null;
   /** Por dónde va su dueño en la tabla del mes: cuánto brilla y cómo anda. */
   zona?: Zona;
 };
@@ -73,6 +75,7 @@ export function CasaMascota({
   setCuidando,
   duenyo = null,
   sinDespensa = null,
+  bloqueo = null,
   zona = 'media',
 }: Props) {
   const { cuidar, cuidarAjena } = useApp();
@@ -100,7 +103,7 @@ export function CasaMascota({
       frente: techo + PISA * UNIDAD,
     };
   }, [medidas, tam, muebles]);
-  const hechura = hechuraDe(estado.peso);
+  const hechura = hechuraDe(estado.peso, estado.flaca);
   const pesada = hechura === 'gordita' || hechura === 'enclenque';
 
   // Sus veintiséis hojas, antes de que la rutina o los cuidados le cambien la pose.
@@ -221,8 +224,17 @@ export function CasaMascota({
     cada vez que baja una barra.
   */
   const comedero = cuenco ? sitios.comedero : null;
-  const alDia = useRef({ mascota, estado, comida, suelo, tam, sinDespensa, comedero });
-  alDia.current = { mascota, estado, comida, suelo, tam, sinDespensa, comedero };
+  const alDia = useRef({
+    mascota,
+    estado,
+    comida,
+    suelo,
+    tam,
+    sinDespensa,
+    bloqueo,
+    comedero,
+  });
+  alDia.current = { mascota, estado, comida, suelo, tam, sinDespensa, bloqueo, comedero };
   const hacerle: Mando['terminar'] = (accion, detalle) => {
     void (duenyo
       ? cuidarAjena(torneoId, duenyo, accion, detalle)
@@ -249,6 +261,11 @@ export function CasaMascota({
       get sinDespensa() {
         return alDia.current.sinDespensa;
       },
+      get bloqueo() {
+        return alDia.current.bloqueo;
+      },
+      // La manzana envenenada sólo para la de otro: es lo que la define.
+      puedeEnvenenar: Boolean(duenyo),
       get comedero() {
         return alDia.current.comedero;
       },
@@ -263,7 +280,7 @@ export function CasaMascota({
         cuidarRef.current(accion, detalle);
       },
     };
-  }, [lista, donde, poner, mover, sacudir]);
+  }, [lista, donde, poner, mover, sacudir, duenyo]);
 
   const empezar = useCallback(() => {
     if (cuidando) return;

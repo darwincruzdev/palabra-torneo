@@ -71,6 +71,8 @@ function estado(cambios: Partial<Estado> = {}): Estado {
     muerta: false,
     agonia: false,
     horasParaMorir: null,
+    flaca: false,
+    envenenada: false,
     ...cambios,
   };
 }

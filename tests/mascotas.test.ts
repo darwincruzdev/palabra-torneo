@@ -50,6 +50,25 @@ import {
   tamanoDe,
   TOPE_CRECIMIENTO,
   TOPE_DESPENSA,
+  COSTE_VENENO,
+  HORAS_AGONIA_VENENO,
+  PELOTAZOS_PARA_FLACA,
+  PELOTAZOS_POR_BOCADO,
+  RITMO_FLACA,
+  SALUD_POR_MANZANA,
+  SUELO_FLACURA,
+  TOPE_PELOTAZOS,
+  VENENO_DANO,
+  VENENO_GOLPES,
+  VENENO_HORAS,
+  bocadosParaQuitarla,
+  estaEnvenenada,
+  estaFlaca,
+  horasDeVeneno,
+  laCura,
+  pelotazosDe,
+  sinMascotaViva,
+  soloParaAjenas,
 } from '../src/game/mascotas';
 import type { DiaTorneo } from '../src/tipos';
 
@@ -1084,5 +1103,251 @@ describe('resucitar y volver a empezar', () => {
        gratis. Dejarla morir para cambiarla no puede salir mejor que eso, ni
        mejor que resucitar a la que tenías. */
     assert.ok(COSTE_READOPTAR > COSTE_RESUCITAR);
+  });
+});
+
+describe('los pelotazos y la flacura', () => {
+  /** La de otro, tras tantos pelotazos de visita. */
+  const apaleada = (cobros: number) =>
+    hacerAjena(nueva(), 'jugar', T0, HOY, 'bea', { cobros });
+
+  it('jugar con la de otro se le apunta en la cuenta', () => {
+    assert.equal(pelotazosDe(apaleada(4)), 4);
+  });
+
+  it('jugar con la tuya no: la pelota con tu dueña es jugar', () => {
+    const mia = hacer(nueva(), 'jugar', T0, HOY, { cobros: 6 });
+    assert.equal(pelotazosDe(mia), 0);
+  });
+
+  it('pasados los diez se queda flaca', () => {
+    assert.equal(estaFlaca(apaleada(PELOTAZOS_PARA_FLACA - 1)), false);
+    assert.equal(estaFlaca(apaleada(PELOTAZOS_PARA_FLACA)), true);
+  });
+
+  it('y no se acumulan sin fin: hay tope', () => {
+    let bicho = nueva();
+    for (let n = 0; n < 20; n += 1) {
+      bicho = hacerAjena(bicho, 'jugar', T0, HOY, 'bea', { cobros: 5 });
+    }
+    assert.equal(pelotazosDe(bicho), TOPE_PELOTAZOS);
+  });
+
+  it('cada bocado de su dueña le quita unos cuantos', () => {
+    const flaca = con({ pelotazos: PELOTAZOS_PARA_FLACA });
+    const tras = hacer(flaca, 'alimentar', T0, HOY, { alimento: 'galleta' });
+    assert.equal(pelotazosDe(tras), PELOTAZOS_PARA_FLACA - PELOTAZOS_POR_BOCADO);
+  });
+
+  it('y los bocados que faltan se pueden decir en números', () => {
+    assert.equal(bocadosParaQuitarla(con({ pelotazos: PELOTAZOS_PARA_FLACA - 1 })), 0);
+    assert.equal(bocadosParaQuitarla(con({ pelotazos: PELOTAZOS_PARA_FLACA })), 1);
+    assert.equal(
+      bocadosParaQuitarla(con({ pelotazos: PELOTAZOS_PARA_FLACA + PELOTAZOS_POR_BOCADO })),
+      2
+    );
+  });
+
+  it('bañarla o mimarla no la adelgaza: sólo la pelota', () => {
+    assert.equal(pelotazosDe(hacerAjena(nueva(), 'banar', T0, HOY, 'bea')), 0);
+    assert.equal(pelotazosDe(hacerAjena(nueva(), 'acariciar', T0, HOY, 'bea')), 0);
+  });
+
+  it('flaca, el hambre se le vacía en la mitad de tiempo', () => {
+    const llena = { hambre: 100, limpieza: 100, felicidad: 100 };
+    const sana = estadoAhora(con(llena), T0 + 12 * HORA);
+    const flaca = estadoAhora(con({ ...llena, pelotazos: TOPE_PELOTAZOS }), T0 + 12 * HORA);
+    // Doce horas: la sana ha gastado media barra y la flaca, la entera.
+    assert.equal(Math.round(sana.hambre), 50);
+    assert.equal(Math.round(flaca.hambre), 0);
+    assert.equal(flaca.flaca, true);
+    assert.equal(sana.flaca, false);
+  });
+
+  it('y la salud se le cae al doble mientras le quede margen', () => {
+    const descuidada = { salud: 100, hambre: 0, limpieza: 0, felicidad: 0 };
+    const sana = estadoAhora(con(descuidada), T0 + 4 * HORA);
+    const flaca = estadoAhora(con({ ...descuidada, pelotazos: TOPE_PELOTAZOS }), T0 + 4 * HORA);
+    assert.ok(flaca.salud < sana.salud);
+    assert.equal(
+      Math.round(100 - flaca.salud),
+      Math.round((100 - sana.salud) * RITMO_FLACA)
+    );
+  });
+
+  it('pero lo que sube no se dobla: estar flaca no es curarse antes', () => {
+    const tocada = { salud: 40, hambre: 100, limpieza: 100, felicidad: 100 };
+    const sana = estadoAhora(con(tocada), T0 + 5 * HORA);
+    const flaca = estadoAhora(con({ ...tocada, pelotazos: TOPE_PELOTAZOS }), T0 + 5 * HORA);
+    assert.equal(Math.round(flaca.salud), Math.round(sana.salud));
+  });
+
+  it('la flacura no mata: del suelo para abajo el reloj es el de siempre', () => {
+    /*
+      Lo que hay que comprobar no es que no se muera nunca —el abandono sigue
+      matando—, es que el tramo final lo recorre al ritmo normal. Con las tres
+      barras en rojo, la flaca llega al suelo al doble de prisa y de ahí a cero
+      tarda exactamente lo mismo que la sana.
+     */
+    const descuidada = { salud: 100, hambre: 0, limpieza: 0, felicidad: 0 };
+    const sinFlacura = con(descuidada);
+    const conFlacura = con({ ...descuidada, pelotazos: TOPE_PELOTAZOS });
+
+    /** Horas que tarda en quedarse seca, al cuarto de hora. */
+    const hastaCero = (bicho: Mascota) => {
+      for (let n = 1; n <= 4 * 48; n += 1) {
+        if (estadoAhora(bicho, T0 + (n * HORA) / 4).salud <= 0) return n / 4;
+      }
+      return Infinity;
+    };
+
+    const sana = hastaCero(sinFlacura);
+    const flaca = hastaCero(conFlacura);
+    // El tramo de arriba, al doble; el de abajo —del suelo a cero— igual.
+    const arribaSana = sana - SUELO_FLACURA / (100 / sana);
+    assert.ok(flaca < sana, 'la flacura tiene que apretar');
+    assert.ok(flaca > sana - arribaSana / 2 - 0.5, 'pero no hasta la puntilla');
+  });
+});
+
+describe('la manzana envenenada', () => {
+  /** La de otro, recién envenenada. */
+  const conVeneno = () => hacerAjena(nueva(), 'envenenar', T0, HOY, 'bea');
+
+  it('cuesta ocho puntos y sólo vale para la de otro', () => {
+    assert.equal(costeDe('envenenar'), COSTE_VENENO);
+    assert.equal(soloParaAjenas('envenenar'), true);
+    assert.equal(soloParaAjenas('alimentar'), false);
+  });
+
+  it('a la tuya no se la puedes dar, aunque lo intentes', () => {
+    const mia = nueva();
+    assert.equal(hacer(mia, 'envenenar', T0, HOY), mia);
+  });
+
+  it('le deja el veneno en el cuerpo veinticuatro horas', () => {
+    const bicho = conVeneno();
+    assert.equal(estaEnvenenada(bicho, T0), true);
+    assert.equal(horasDeVeneno(bicho, T0), VENENO_HORAS);
+    assert.equal(estaEnvenenada(bicho, T0 + (VENENO_HORAS - 1) * HORA), true);
+    assert.equal(estaEnvenenada(bicho, T0 + VENENO_HORAS * HORA), false);
+    assert.equal(horasDeVeneno(bicho, T0 + VENENO_HORAS * HORA), 0);
+  });
+
+  it('y no la llena ni la alegra: no es comida', () => {
+    const antes = estadoAhora(nueva(), T0);
+    const despues = estadoAhora(conVeneno(), T0);
+    assert.equal(Math.round(despues.hambre), Math.round(antes.hambre));
+    assert.equal(Math.round(despues.felicidad), Math.round(antes.felicidad));
+  });
+
+  it('reparte cinco bajadas de veinte a lo largo del día', () => {
+    /* Bien cuidada: sin el veneno no perdería un punto de salud. */
+    const bicho = {
+      ...conVeneno(),
+      hambre: 100,
+      limpieza: 100,
+      felicidad: 100,
+      salud: 100,
+    };
+    const paso = VENENO_HORAS / VENENO_GOLPES;
+    for (let golpe = 1; golpe <= VENENO_GOLPES; golpe += 1) {
+      // Justo antes del golpe y justo después.
+      const antes = estadoAhora(bicho, T0 + (golpe * paso - 0.01) * HORA);
+      const despues = estadoAhora(bicho, T0 + (golpe * paso + 0.01) * HORA);
+      assert.equal(
+        Math.round(antes.salud - despues.salud),
+        VENENO_DANO,
+        `el golpe ${golpe} tiene que llevarse ${VENENO_DANO}`
+      );
+    }
+  });
+
+  it('cinco bajadas son el depósito entero, y cinco manzanas lo reponen', () => {
+    assert.equal(VENENO_GOLPES * VENENO_DANO, 100);
+    assert.equal(SALUD_POR_MANZANA, VENENO_DANO);
+  });
+
+  it('una manzana la levanta aunque todavía no esté enferma', () => {
+    /*
+      Es lo que hace que el día se pueda aguantar: el primer golpe la deja en
+      ochenta, que no es «enferma», y si hubiera que esperar a bajar de
+      cuarenta y cinco no habría forma de responder a los dos primeros.
+     */
+    const sana = estadoAhora(con({ veneno: T0, salud: 80 }), T0 + HORA);
+    assert.equal(sana.enferma, false);
+    assert.equal(sana.envenenada, true);
+    assert.equal(laCura(sana, 'alimentar', { alimento: 'manzana' }), true);
+    assert.equal(laCura(sana, 'alimentar', { alimento: 'tarta' }), false);
+  });
+
+  it('su dueña la aguanta a manzanas hasta que se le pasa', () => {
+    const paso = (VENENO_HORAS / VENENO_GOLPES) * HORA;
+    let bicho = con({ veneno: T0, hambre: 100, limpieza: 100, felicidad: 100, salud: 100 });
+    // Una manzana justo después de cada bajada, cinco en total.
+    for (let golpe = 1; golpe <= VENENO_GOLPES; golpe += 1) {
+      const cuando = T0 + golpe * paso + 60_000;
+      bicho = hacer(bicho, 'alimentar', cuando, HOY, { alimento: 'manzana' });
+      assert.ok(
+        estadoAhora(bicho, cuando).salud > 0,
+        `tras la manzana ${golpe} tiene que seguir en pie`
+      );
+    }
+    const final = estadoAhora(bicho, T0 + VENENO_HORAS * HORA + HORA);
+    assert.equal(final.muerta, false);
+    assert.equal(final.envenenada, false);
+  });
+
+  it('y si no, con la salud a cero le quedan dos horas y no un día', () => {
+    const seca = con({ veneno: T0, salud: 0, hambre: 0, limpieza: 0, felicidad: 0 });
+    assert.equal(estadoAhora(seca, T0).horasParaMorir, HORAS_AGONIA_VENENO);
+    const casi = estadoAhora(seca, T0 + (HORAS_AGONIA_VENENO - 0.5) * HORA);
+    assert.equal(casi.muerta, false);
+    assert.equal(estadoAhora(seca, T0 + HORAS_AGONIA_VENENO * HORA).muerta, true);
+    // Sin veneno, esas mismas dos horas no la matan ni de lejos.
+    const sinVeneno = con({ salud: 0, hambre: 0, limpieza: 0, felicidad: 0 });
+    assert.equal(estadoAhora(sinVeneno, T0 + HORAS_AGONIA_VENENO * HORA).muerta, false);
+  });
+
+  it('dos frascos no son dos venenos: el que ya tiene dentro manda', () => {
+    const bicho = conVeneno();
+    assert.equal(hacerAjena(bicho, 'envenenar', T0 + HORA, HOY, 'bea'), bicho);
+  });
+
+  it('pero cuando se le pasa se la puede volver a envenenar', () => {
+    const bicho = conVeneno();
+    const otraVez = hacerAjena(bicho, 'envenenar', T0 + 25 * HORA, HOY, 'bea');
+    assert.equal(otraVez.veneno, T0 + 25 * HORA);
+  });
+
+  it('y una vida nueva no nace envenenada ni apaleada', () => {
+    const muerta = con({
+      veneno: T0,
+      pelotazos: TOPE_PELOTAZOS,
+      salud: 0,
+      hambre: 0,
+      limpieza: 0,
+      felicidad: 0,
+    });
+    const otra = resucitar(muerta, T0 + 48 * HORA, HOY);
+    assert.equal(estaEnvenenada(otra, T0 + 48 * HORA), false);
+    assert.equal(pelotazosDe(otra), 0);
+  });
+});
+
+describe('con la tuya muerta no se toca la de nadie', () => {
+  it('sin mascota en la liga, no hay nada que hacer en el parque', () => {
+    assert.ok(sinMascotaViva(null, T0, HOY));
+  });
+
+  it('con la tuya muerta, tampoco', () => {
+    const cadaver = con({ salud: 0, hambre: 0, limpieza: 0, felicidad: 0 });
+    const cuando = T0 + (HORAS_AGONIA + 1) * HORA;
+    assert.equal(estaMuerta(cadaver, cuando, HOY), true);
+    assert.ok(sinMascotaViva(cadaver, cuando, HOY));
+  });
+
+  it('y con la tuya en pie, adelante', () => {
+    assert.equal(sinMascotaViva(nueva(), T0, HOY), null);
   });
 });
