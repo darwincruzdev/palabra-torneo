@@ -499,7 +499,7 @@ export function PantallaMascota({ torneoId, duenyo, volver, irAlParque }: Props)
             </View>
             <Sutil>
               La envenenada sólo se le puede dar a la mascota de otro. Le pega{' '}
-              {VENENO_GOLPES} bajadas de {SALUD_POR_MANZANA} de salud repartidas en un día,
+              {VENENO_GOLPES} bajadas de salud repartidas de 8 a 22,
               y con la salud a cero le quedan dos horas en vez de un día.
             </Sutil>
           </Tarjeta>
@@ -830,8 +830,8 @@ function Veneno({
       ) : (
         <Texto style={estilos.venenoTexto}>
           {deVisita
-            ? `Le quedan bajadas de ${SALUD_POR_MANZANA} de salud hasta que se le pase. Una manzana le levanta lo mismo que le quita cada una.`
-            : `Le quedan bajadas de ${SALUD_POR_MANZANA} de salud, repartidas hasta que se le pase. Dale manzanas a lo largo del día —son ${VENENO_GOLPES} bajadas en total— y no llegará a cero.`}
+            ? `Le baja la salud cada hora de 8 a 22, hasta que se le pase. De noche la deja en paz.`
+            : `Le baja la salud cada hora de 8 a 22 —de noche la deja en paz— y se lleva cuatro depósitos enteros. Dale de comer todo lo que puedas: esto mata.`}
         </Texto>
       )}
     </View>

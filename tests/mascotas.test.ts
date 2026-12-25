@@ -60,6 +60,7 @@ import {
   TOPE_PELOTAZOS,
   VENENO_DANO,
   VENENO_GOLPES,
+  VENENO_TOTAL,
   VENENO_HORAS,
   bocadosParaQuitarla,
   estaEnvenenada,
@@ -1241,8 +1242,10 @@ describe('la manzana envenenada', () => {
     assert.equal(Math.round(despues.felicidad), Math.round(antes.felicidad));
   });
 
-  it('reparte cinco bajadas de veinte a lo largo del día', () => {
-    /* Bien cuidada: sin el veneno no perdería un punto de salud. */
+  it('le pega una bajada cada hora de la franja de día', () => {
+    /* Bien cuidada: sin el veneno no perdería un punto de salud. T0 son las
+       once de la mañana en España, así que las bajadas caen a las doce, a la
+       una, a las dos... Con cuatro depósitos repartidos, la cuarta la seca. */
     const bicho = {
       ...conVeneno(),
       hambre: 100,
@@ -1250,29 +1253,64 @@ describe('la manzana envenenada', () => {
       felicidad: 100,
       salud: 100,
     };
-    const paso = VENENO_HORAS / VENENO_GOLPES;
-    for (let golpe = 1; golpe <= VENENO_GOLPES; golpe += 1) {
-      // Justo antes del golpe y justo después.
-      const antes = estadoAhora(bicho, T0 + (golpe * paso - 0.01) * HORA);
-      const despues = estadoAhora(bicho, T0 + (golpe * paso + 0.01) * HORA);
-      assert.equal(
-        Math.round(antes.salud - despues.salud),
-        VENENO_DANO,
-        `el golpe ${golpe} tiene que llevarse ${VENENO_DANO}`
-      );
-    }
+    /* Justo antes y justo después de cada hora en punto. Se mira el escalón
+       y no el nivel porque entre bajada y bajada, con las barras llenas, la
+       salud va subiendo sola. */
+    const escalon = (h: number) =>
+      estadoAhora(bicho, T0 + (h - 0.01) * HORA).salud -
+      estadoAhora(bicho, T0 + (h + 0.01) * HORA).salud;
+    assert.equal(Math.round(escalon(1)), Math.round(VENENO_DANO));
+    assert.equal(Math.round(escalon(2)), Math.round(VENENO_DANO));
+    assert.equal(Math.round(escalon(3)), Math.round(VENENO_DANO));
+    // Y a la cuarta se queda seca. Que muera está en la prueba de los cuatro
+    // depósitos: aquí lo que importa es que para la cuarta hora ya no le
+    // queda salud que quitarle.
+    assert.ok(estadoAhora(bicho, T0 + 4.01 * HORA).salud < 1);
   });
 
-  it('cinco bajadas son el depósito entero, y cinco manzanas lo reponen', () => {
-    assert.equal(VENENO_GOLPES * VENENO_DANO, 100);
-    assert.equal(SALUD_POR_MANZANA, VENENO_DANO);
+  it('y de noche la deja en paz', () => {
+    // Envenenada a las once de la noche en España: hasta las ocho de la
+    // mañana duerme con ello dentro y no pierde un punto.
+    const anochecido = Date.UTC(2026, 7, 15, 21, 0, 0);
+    const bicho = con({
+      veneno: anochecido,
+      medida: anochecido,
+      hambre: 100,
+      limpieza: 100,
+      felicidad: 100,
+      salud: 100,
+    });
+    const escalon = (h: number) =>
+      estadoAhora(bicho, anochecido + (h - 0.01) * HORA).salud -
+      estadoAhora(bicho, anochecido + (h + 0.01) * HORA).salud;
+    // Las siete de la mañana: ocho horas con veneno dentro y la salud intacta.
+    assert.equal(Math.round(estadoAhora(bicho, anochecido + 8 * HORA).salud), 100);
+    // En mitad de la noche, a las cuatro, ni un escalón.
+    assert.equal(Math.round(escalon(5)), 0);
+    // Y a las ocho en punto, el primero del día.
+    assert.equal(Math.round(escalon(9)), Math.round(VENENO_DANO));
+  });
+
+  it('cuatro depósitos de salud repartidos: esto mata', () => {
+    assert.equal(VENENO_GOLPES * VENENO_DANO, VENENO_TOTAL);
+    assert.equal(VENENO_TOTAL, 400);
+    const bicho = {
+      ...conVeneno(),
+      hambre: 100,
+      limpieza: 100,
+      felicidad: 100,
+      salud: 100,
+    };
+    // Ni bien cuidada ni nada: cuatro bajadas la secan y dos horas después
+    // se acabó. Lo único que hay para pelearlo son las comidas del día.
+    assert.equal(estadoAhora(bicho, T0 + VENENO_HORAS * HORA).muerta, true);
   });
 
   it('una manzana la levanta aunque todavía no esté enferma', () => {
     /*
-      Es lo que hace que el día se pueda aguantar: el primer golpe la deja en
-      ochenta, que no es «enferma», y si hubiera que esperar a bajar de
-      cuarenta y cinco no habría forma de responder a los dos primeros.
+      La primera bajada la deja por encima de setenta, que no es «enferma»,
+      y si hubiera que esperar a bajar de cuarenta y cinco no habría forma de
+      responder a tiempo.
      */
     const sana = estadoAhora(con({ veneno: T0, salud: 80 }), T0 + HORA);
     assert.equal(sana.enferma, false);
@@ -1281,21 +1319,11 @@ describe('la manzana envenenada', () => {
     assert.equal(laCura(sana, 'alimentar', { alimento: 'tarta' }), false);
   });
 
-  it('su dueña la aguanta a manzanas hasta que se le pasa', () => {
-    const paso = (VENENO_HORAS / VENENO_GOLPES) * HORA;
-    let bicho = con({ veneno: T0, hambre: 100, limpieza: 100, felicidad: 100, salud: 100 });
-    // Una manzana justo después de cada bajada, cinco en total.
-    for (let golpe = 1; golpe <= VENENO_GOLPES; golpe += 1) {
-      const cuando = T0 + golpe * paso + 60_000;
-      bicho = hacer(bicho, 'alimentar', cuando, HOY, { alimento: 'manzana' });
-      assert.ok(
-        estadoAhora(bicho, cuando).salud > 0,
-        `tras la manzana ${golpe} tiene que seguir en pie`
-      );
-    }
-    const final = estadoAhora(bicho, T0 + VENENO_HORAS * HORA + HORA);
-    assert.equal(final.muerta, false);
-    assert.equal(final.envenenada, false);
+  it('una manzana sigue levantándola, pero ya no cubre una bajada entera', () => {
+    assert.ok(SALUD_POR_MANZANA < VENENO_DANO);
+    const tocada = con({ veneno: T0, hambre: 100, limpieza: 100, felicidad: 100, salud: 40 });
+    const tras = hacer(tocada, 'alimentar', T0 + 1.5 * HORA, HOY, { alimento: 'manzana' });
+    assert.ok(estadoAhora(tras, T0 + 1.5 * HORA).salud > estadoAhora(tocada, T0 + 1.5 * HORA).salud);
   });
 
   it('y si no, con la salud a cero le quedan dos horas y no un día', () => {
@@ -1315,7 +1343,16 @@ describe('la manzana envenenada', () => {
   });
 
   it('pero cuando se le pasa se la puede volver a envenenar', () => {
-    const bicho = conVeneno();
+    // Medida al día siguiente y con las barras repuestas: una que ha
+    // sobrevivido al primer frasco y se ha quedado sin veneno dentro.
+    const bicho = con({
+      veneno: T0,
+      medida: T0 + 24 * HORA,
+      hambre: 100,
+      limpieza: 100,
+      felicidad: 100,
+      salud: 100,
+    });
     const otraVez = hacerAjena(bicho, 'envenenar', T0 + 25 * HORA, HOY, 'bea');
     assert.equal(otraVez.veneno, T0 + 25 * HORA);
   });

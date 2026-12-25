@@ -1,6 +1,7 @@
 import type { AccesoriosGuardados, CasaGuardada, DiaTorneo } from '../tipos';
 import type { IdAccesorio } from './accesorios';
 import { normalizarColores, type ColoresMascota } from './colores';
+import { ZONA_HORARIA } from './constantes';
 import { sumarDias } from './fecha';
 
 /**
@@ -605,19 +606,30 @@ export const COSTE_VENENO = 8;
 /** Lo que dura el veneno en el cuerpo. */
 export const VENENO_HORAS = 24;
 
-/** Bajadas de salud que reparte mientras dura. */
-export const VENENO_GOLPES = 5;
+/**
+ * Lo que se lleva el veneno en total, repartido mientras dura.
+ *
+ * Cuatro depósitos enteros de salud. No es un día de ir dándole manzanas a
+ * tiempo: es una manzana envenenada que **mata** si no se la quitas de
+ * encima, y lo único que hay para aguantar son las tres comidas del día.
+ */
+export const VENENO_TOTAL = 400;
 
 /**
- * Lo que quita cada bajada.
+ * La franja en la que el veneno aprieta, en hora de España.
  *
- * Cinco por veinte son cien: el depósito entero de salud en un día. Está
- * calzado a propósito con lo que levanta una manzana (`SALUD_POR_MANZANA`,
- * también veinte), porque de eso va el veneno: no hay botón que lo quite, hay
- * un día de ir dándole manzanas a tiempo. Cinco bajadas, cinco manzanas. Quien
- * no esté pendiente, la pierde.
+ * De noche la deja en paz: duerme con ello dentro y no pierde salud entre
+ * las diez y las ocho. Así el dueño no se la encuentra muerta por la mañana
+ * sin haber tenido ocasión de hacer nada.
  */
-export const VENENO_DANO = 20;
+export const VENENO_DIA_DESDE = 8;
+export const VENENO_DIA_HASTA = 22;
+
+/** Bajadas de salud que reparte: una por cada hora de la franja. */
+export const VENENO_GOLPES = VENENO_DIA_HASTA - VENENO_DIA_DESDE;
+
+/** Lo que quita cada bajada. */
+export const VENENO_DANO = VENENO_TOTAL / VENENO_GOLPES;
 
 /**
  * Horas de agonía con veneno en el cuerpo, en vez de las veinticuatro.
@@ -692,19 +704,45 @@ function comoEstaba<T>(mascota: Mascota, campo: 'veneno' | 'pelotazos', valor: T
 /**
  * Cuándo caen las cinco bajadas, en horas desde `medida`.
  *
- * Repartidas a lo largo de las veinticuatro: a las 4,8 h la primera y a las
- * 24 la última. Salen de la hora del envenenamiento y no de la de la última
- * caricia, que si no una visita cualquiera las reiniciaría.
+ * Una por cada hora en punto de la franja de día en España que caiga dentro
+ * de las veinticuatro. De noche no cae ninguna. Salen de la hora del
+ * envenenamiento y no de la de la última caricia, que si no una visita
+ * cualquiera las reiniciaría.
  */
 function golpesDeVeneno(mascota: Mascota): number[] {
   const puesto = mascota.veneno;
   if (typeof puesto !== 'number' || !Number.isFinite(puesto) || puesto <= 0) return [];
-  const paso = (VENENO_HORAS * HORA) / VENENO_GOLPES;
+  const fin = puesto + VENENO_HORAS * HORA;
   const golpes: number[] = [];
-  for (let n = 1; n <= VENENO_GOLPES; n += 1) {
-    golpes.push((puesto + n * paso - mascota.medida) / HORA);
+  // España va a horas en punto respecto de UTC, así que una hora en punto
+  // aquí lo es también allí, con o sin horario de verano.
+  let marca = Math.ceil(puesto / HORA) * HORA;
+  while (marca <= fin && golpes.length < VENENO_GOLPES) {
+    const hora = horaEnEspana(marca);
+    if (hora >= VENENO_DIA_DESDE && hora < VENENO_DIA_HASTA) {
+      golpes.push((marca - mascota.medida) / HORA);
+    }
+    marca += HORA;
   }
   return golpes;
+}
+
+/** El reloj de pared en España, que es el que manda para la franja de día. */
+let enEspana: Intl.DateTimeFormat | null = null;
+
+function horaEnEspana(ms: number): number {
+  try {
+    enEspana ??= new Intl.DateTimeFormat('en-GB', {
+      timeZone: ZONA_HORARIA,
+      hour: '2-digit',
+      hour12: false,
+    });
+    // El '24' de medianoche de algunos runtimes es la hora cero.
+    return Number(enEspana.format(new Date(ms))) % 24;
+  } catch {
+    // Sin datos de zonas horarias, la del aparato: peor que nada, no.
+    return new Date(ms).getHours();
+  }
 }
 
 /** Por debajo de aquí se está muriendo, y se nota desde fuera. */
