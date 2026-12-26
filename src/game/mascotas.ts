@@ -1615,11 +1615,17 @@ function efectoDe(
   } else if (accion === 'jugar') {
     // Cada carrera suma, y cada tres seguidas hay premio: es lo que convierte
     // tirar la pelota en algo que apetece repetir.
+    //
+    // Correr ya no da hambre. Daba tres por carrera, y como la pelota no
+    // cuesta nada ni tiene tope, bastaba con tirarla sin parar para dejarle
+    // la barra a cero y matarla de hambre; el dueño a la suya, o cualquiera
+    // a la del vecino. Lo que el cansancio deja es lo que se ve: se ensucia
+    // y adelgaza, y los pelotazos ajenos la dejan flaca a partir de diez,
+    // que es lo que de verdad le dobla el hambre. Ver `PELOTAZOS_PARA_FLACA`.
     const cobros = Math.max(1, Math.round(detalle.cobros ?? 1));
     const premios = Math.floor(cobros / RACHA_PELOTA);
     felicidad += cobros * FELICIDAD_POR_COBRO + premios * PREMIO_RACHA;
     limpieza -= cobros * 3;
-    hambre -= cobros * 3;
     peso -= cobros * 0.5;
   } else {
     // Mimar suma hasta que se cansa; a partir de ahí resta.

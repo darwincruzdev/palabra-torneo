@@ -516,12 +516,36 @@ describe('la pelota', () => {
     assert.ok(tres - dos > dos - una, `${tres - dos} no supera ${dos - una}`);
   });
 
-  it('correr cansa, ensucia y adelgaza', () => {
+  it('correr ensucia y adelgaza', () => {
     const base = con({ hambre: 80, limpieza: 80, peso: 120 });
     const m = hacer(base, 'jugar', T0, HOY, { cobros: 5 });
-    assert.ok(m.hambre < 80);
     assert.ok(m.limpieza < 80);
     assert.ok(m.peso < 120);
+  });
+
+  it('pero no da hambre, ni tirándola mil veces', () => {
+    const base = con({ hambre: 80, medida: T0 });
+    const m = hacer(base, 'jugar', T0, HOY, { cobros: 999 });
+    assert.equal(m.hambre, 80);
+  });
+
+  it('matarla de hambre a pelotazos ya no se puede', () => {
+    // El agujero: la pelota no cuesta nada y no tiene tope, así que tirarla
+    // sin parar le vaciaba la barra y la dejaba sin comer.
+    let suya = con({ hambre: 60, medida: T0 });
+    for (let n = 0; n < 50; n += 1) {
+      suya = hacer(suya, 'jugar', T0, HOY, { cobros: 9 });
+    }
+    assert.equal(suya.hambre, 60);
+    // Y lo mismo desde fuera, que ya lo impedía el tope de las ajenas.
+    let ajena = con({ hambre: 60, medida: T0 });
+    for (let n = 0; n < 50; n += 1) {
+      ajena = hacerAjena(ajena, 'jugar', T0, HOY, 'bea', { cobros: 9 });
+    }
+    assert.equal(ajena.hambre, 60);
+    // Los pelotazos siguen contando: eso es lo que la deja flaca.
+    assert.equal(pelotazosDe(ajena), TOPE_PELOTAZOS);
+    assert.ok(estaFlaca(ajena));
   });
 
   it('sin decir cuántas, cuenta una', () => {
