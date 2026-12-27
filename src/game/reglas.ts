@@ -1,4 +1,4 @@
-import type { Blueshell, DiaTorneo, Obligacion, ReglasTorneo } from '../tipos';
+import type { Blueshell, DiaTorneo, Obligacion, ReglasTorneo, Torneo } from '../tipos';
 import { PALABRAS_PENALIZACION } from './constantes';
 import { esAceptada } from './palabras';
 import { hash32 } from './semilla';
@@ -84,6 +84,22 @@ export function normalizarReglas(reglas: Partial<ReglasTorneo> | undefined | nul
   };
 }
 
+/** Las normas con que se juega una jornada concreta: el último cambio que ya rige. */
+export function reglasDelDia(
+  torneo: Pick<Torneo, 'reglas' | 'cambiosReglas'> | undefined | null,
+  fecha: string
+): ReglasTorneo {
+  let desde = '';
+  for (const dia of Object.keys(torneo?.cambiosReglas ?? {})) {
+    if (dia <= fecha && dia > desde) desde = dia;
+  }
+  return normalizarReglas(desde ? torneo?.cambiosReglas?.[desde] : torneo?.reglas);
+}
+
+export function mismasReglas(a: ReglasTorneo, b: ReglasTorneo): boolean {
+  return (Object.keys(REGLAS_POR_DEFECTO) as (keyof ReglasTorneo)[]).every((r) => a[r] === b[r]);
+}
+
 /* -------------------------------------------------------------- blueshells */
 
 /** Una blueshell con su autor, que en el documento va como clave del mapa. */
@@ -122,23 +138,52 @@ export function estaProtegido(dia: DiaTorneo | undefined, uid: string): boolean 
 }
 
 /**
- * Balas que ha gastado ese mes.
+ * Las jornadas a las que ha disparado ese mes, una por bala.
  *
  * Se cuenta por el día en que se disparó, no por el día al que golpea: si no,
  * disparar el 31 le quitaría una bala al mes siguiente. Y lo anterior a la
  * fundación no cuenta, que es lo que hace que reiniciar la competición devuelva
  * la munición.
  */
+export function jornadasConBala(
+  dias: DiaTorneo[],
+  fechaInicio: string,
+  mes: string,
+  uid: string
+): string[] {
+  return dias
+    .filter((dia) => {
+      const mia = dia.blueshells?.[uid];
+      return !!mia && mia.lanzada >= fechaInicio && mesDe(mia.lanzada) === mes;
+    })
+    .map((dia) => dia.fecha);
+}
+
+/** Balas que ha gastado ese mes. */
 export function blueshellsGastadas(
   dias: DiaTorneo[],
   fechaInicio: string,
   mes: string,
   uid: string
 ): number {
-  return dias.filter((dia) => {
-    const mia = dia.blueshells?.[uid];
-    return !!mia && mia.lanzada >= fechaInicio && mesDe(mia.lanzada) === mes;
-  }).length;
+  return jornadasConBala(dias, fechaInicio, mes, uid).length;
+}
+
+/** Las jornadas en que ha gastado un escudo ese mes. */
+export function jornadasConEscudo(
+  dias: DiaTorneo[],
+  fechaInicio: string,
+  mes: string,
+  uid: string
+): string[] {
+  return dias
+    .filter(
+      (dia) =>
+        dia.protecciones?.[uid] === true &&
+        dia.fecha >= fechaInicio &&
+        mesDe(dia.fecha) === mes
+    )
+    .map((dia) => dia.fecha);
 }
 
 /** Escudos que ha gastado ese mes. */
@@ -148,12 +193,7 @@ export function proteccionesGastadas(
   mes: string,
   uid: string
 ): number {
-  return dias.filter(
-    (dia) =>
-      dia.protecciones?.[uid] === true &&
-      dia.fecha >= fechaInicio &&
-      mesDe(dia.fecha) === mes
-  ).length;
+  return jornadasConEscudo(dias, fechaInicio, mes, uid).length;
 }
 
 /** Las que le quedan por gastar este mes. Nunca por debajo de cero. */

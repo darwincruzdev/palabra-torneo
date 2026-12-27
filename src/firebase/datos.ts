@@ -6,6 +6,7 @@ import {
   deleteField,
   doc,
   getDoc,
+  getDocFromServer,
   getDocs,
   limit,
   onSnapshot,
@@ -18,6 +19,7 @@ import {
   updateDoc,
   where,
   writeBatch,
+  type DocumentReference,
   type Timestamp,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -34,6 +36,9 @@ import type {
   Ulti,
 } from '../tipos';
 import { fechaJuego } from '../game/fecha';
+import { jornadaSana } from '../game/jornadas';
+import { continua, type Jugada } from '../game/partida';
+import { ahora, ponerEnHora } from '../game/reloj';
 import type { Mascota } from '../game/mascotas';
 import type { HistorialEstilo } from '../game/estilo';
 import { TOPE_VISITAS, type VisitaGuardada } from '../game/visitas';
@@ -41,8 +46,31 @@ import { generarSemilla } from '../game/semilla';
 import { normalizarAvatar } from '../game/avatares';
 import { REGLAS_POR_DEFECTO } from '../game/reglas';
 import { baseDatos, hayFirebase } from './cliente';
+import { conRed } from './fallos';
 
 export { hayFirebase };
+
+/* -------------------------------------------------------------------- hora */
+
+/** Lo más que se le achaca a la red en la ida y vuelta de la hora. */
+const IDA_Y_VUELTA_MS = 4000;
+
+/**
+ * Pregunta la hora al servidor y pone la app en ella.
+ *
+ * Firestore no la da suelta: se escribe una marca y se lee lo que haya puesto.
+ * Entre que la pone y que se sabe pasa la mitad del viaje, y se descuenta.
+ */
+export async function pedirHora(uid: string): Promise<void> {
+  const ref = doc(baseDatos(), 'usuarios', uid, 'reloj', 'hora');
+  const salida = performance.now();
+  await setDoc(ref, { hora: serverTimestamp() });
+  const llegada = performance.now();
+  const puesta = (await getDocFromServer(ref)).data()?.hora as Timestamp | undefined;
+  if (!puesta) return;
+  const viaje = Math.min(llegada - salida, IDA_Y_VUELTA_MS) / 2;
+  ponerEnHora(puesta.toMillis() + viaje + (performance.now() - llegada));
+}
 
 /* ----------------------------------------------------------------- perfiles */
 
@@ -204,24 +232,15 @@ export async function guardarMiticosAvisados(
  * solución. El día lo lee entero cualquier miembro del torneo; esto no lo lee
  * nadie más que su dueño, y la regla de Firestore lo sostiene.
  */
-export type PartidaEnCurso = {
-  intentos: string[];
-  estado: 'jugando' | 'ganada' | 'perdida';
-};
+export type PartidaEnCurso = Jugada;
 
 /** Un documento por torneo y día. La fecha va dentro del id, no en un campo. */
 function refPartida(uid: string, torneoId: string, fecha: string) {
   return doc(baseDatos(), 'usuarios', uid, 'partidas', `${torneoId}_${fecha}`);
 }
 
-export async function leerPartidaEnCurso(
-  uid: string,
-  torneoId: string,
-  fecha: string
-): Promise<PartidaEnCurso | null> {
-  const documento = await getDoc(refPartida(uid, torneoId, fecha));
-  if (!documento.exists()) return null;
-  const datos = documento.data();
+function comoPartida(datos: Record<string, unknown> | undefined): PartidaEnCurso | null {
+  if (!datos) return null;
   const intentos = Array.isArray(datos.intentos)
     ? datos.intentos.filter((i: unknown): i is string => typeof i === 'string')
     : [];
@@ -232,16 +251,60 @@ export async function leerPartidaEnCurso(
   };
 }
 
-export async function guardarPartidaEnCurso(
+export async function leerPartidaEnCurso(
+  uid: string,
+  torneoId: string,
+  fecha: string
+): Promise<PartidaEnCurso | null> {
+  return comoPartida((await getDoc(refPartida(uid, torneoId, fecha))).data());
+}
+
+/**
+ * La partida, en vivo: lo que se ponga en otro aparato aparece en éste.
+ *
+ * Si no hay forma de escucharla se sigue con la del móvil, que para mirar vale;
+ * para poner un intento hace falta guardarlo, y ahí ya se verá.
+ */
+export function observarPartida(
+  uid: string,
+  torneoId: string,
+  fecha: string,
+  callback: (partida: PartidaEnCurso | null) => void
+): Unsubscribe {
+  return onSnapshot(
+    refPartida(uid, torneoId, fecha),
+    (instantanea) => callback(comoPartida(instantanea.data())),
+    () => callback(null)
+  );
+}
+
+/**
+ * Guarda los intentos y devuelve la partida que ha quedado en el servidor.
+ *
+ * Si no es la que se mandaba es que en otro aparato se ha ido por delante, y
+ * entonces no se escribe nada: vale la que hay. Falla sin conexión, a
+ * propósito: un intento que no consta no puede enseñar sus colores.
+ */
+export async function guardarIntentos(
   uid: string,
   torneoId: string,
   fecha: string,
   partida: PartidaEnCurso
-): Promise<void> {
-  await setDoc(refPartida(uid, torneoId, fecha), {
-    ...partida,
-    actualizada: serverTimestamp(),
-  });
+): Promise<PartidaEnCurso> {
+  const ref = refPartida(uid, torneoId, fecha);
+  return conRed((aTiempo) =>
+    runTransaction(baseDatos(), async (tx) => {
+      const hay = comoPartida((await tx.get(ref)).data());
+      if (!continua(hay, partida)) return hay ?? partida;
+      aTiempo();
+      tx.set(ref, {
+        intentos: partida.intentos,
+        estado: partida.estado,
+        actualizada: serverTimestamp(),
+      });
+      return partida;
+    })
+  );
 }
 
 /* ------------------------------------------------------------------ arcade */
@@ -349,7 +412,7 @@ export async function crearTorneo(
     perfiles: { [uid]: { nombre, avatar } },
     reglas: { ...REGLAS_POR_DEFECTO },
     fechaInicio: fechaJuego(),
-    creado: Date.now(),
+    creado: ahora(),
   };
 
   // El código se reserva en una transacción: si dos personas crean un torneo a
@@ -386,15 +449,16 @@ export async function buscarInvitacion(codigo: string): Promise<Invitacion | nul
   return documento.data() as Invitacion;
 }
 
+/** Entra en un torneo. El código va con la petición: sin él las reglas no abren. */
 export async function unirseATorneo(
-  torneoId: string,
+  invitacion: Invitacion,
   uid: string,
   nombre: string,
   avatar: Avatar
 ): Promise<void> {
-  await updateDoc(doc(baseDatos(), 'torneos', torneoId), {
+  await updateDoc(doc(baseDatos(), 'torneos', invitacion.torneoId), {
     miembros: arrayUnion(uid),
-    [`perfiles.${uid}`]: { nombre, avatar },
+    [`perfiles.${uid}`]: { nombre, avatar, codigo: invitacion.codigo },
   });
 }
 
@@ -419,19 +483,6 @@ export async function salirYBorrarPerfil(torneoId: string, uid: string): Promise
     miembros: arrayRemove(uid),
     [`perfiles.${uid}`]: deleteField(),
   });
-}
-
-/**
- * Empieza la competición de cero desde la fecha que se le diga.
- *
- * No se borra nada: se mueve la fecha de fundación, y la clasificación ya
- * ignora todo lo anterior a ella. Los resultados viejos siguen guardados —el
- * historial no miente— y de paso reinicia los ciclos de blueshells y el conteo
- * de faltas, que también cuelgan de esa fecha. Borrar jornadas exigiría
- * permiso de borrado en la base de datos y no habría marcha atrás.
- */
-export async function reiniciarTorneo(torneoId: string, fecha: string): Promise<void> {
-  await updateDoc(doc(baseDatos(), 'torneos', torneoId), { fechaInicio: fecha });
 }
 
 /** Sólo el fundador, y se lleva por delante el código de invitación. */
@@ -473,63 +524,89 @@ export async function guardarDesempate(
   });
 }
 
-/** Cambiar las normas de la casa. Sólo lo deja hacer el fundador. */
-export async function guardarReglas(torneoId: string, reglas: ReglasTorneo): Promise<void> {
-  await updateDoc(doc(baseDatos(), 'torneos', torneoId), { reglas });
+/**
+ * Cambiar las normas de la casa a partir de un día. Sólo lo deja hacer el
+ * fundador, y sólo para mañana. Con `null` se quita el cambio pendiente.
+ */
+export async function guardarReglas(
+  torneoId: string,
+  desde: string,
+  reglas: ReglasTorneo | null
+): Promise<void> {
+  await updateDoc(doc(baseDatos(), 'torneos', torneoId), {
+    [`cambiosReglas.${desde}`]: reglas ?? deleteField(),
+  });
 }
 
-/* ------------------------------------------------------------ blueshells */
+/* --------------------------------------------------------------- arsenal */
+
+/** Lo que hace falta saber para gastar algo: de quién, cuándo y cuánto lleva. */
+export type Gasto = {
+  torneoId: string;
+  uid: string;
+  /** El mes del que se descuenta. */
+  mes: string;
+  /** La jornada a la que afecta. */
+  para: string;
+  /** Las jornadas para las que ya lo ha gastado este mes, según el historial. */
+  gastadas: string[];
+  /** Cuántos hay al mes. */
+  tope: number;
+};
+
+/** Ya no quedan, aunque en este aparato todavía no se supiera. */
+export class SinMunicion extends Error {}
+
+/**
+ * Apunta el gasto en el arsenal del mes y lo pone en la jornada, todo a la vez.
+ *
+ * El servidor cuenta por el arsenal, que no existía antes de este parche: se
+ * estrena con lo que ya conste gastado en el historial, para que nadie recupere
+ * munición a mitad de mes.
+ */
+async function gastar(
+  { torneoId, uid, mes, para, gastadas, tope }: Gasto,
+  arma: 'balas' | 'escudos' | 'ultis',
+  casilla: Partial<DiaTorneo>
+): Promise<void> {
+  const refMes: DocumentReference = doc(
+    baseDatos(), 'torneos', torneoId, 'arsenal', uid, 'meses', mes
+  );
+  await conRed((aTiempo) =>
+    runTransaction(baseDatos(), async (tx) => {
+      const apuntadas = (await tx.get(refMes)).data()?.[arma];
+      const van = [...new Set([...(Array.isArray(apuntadas) ? apuntadas : []), ...gastadas])];
+      if (van.includes(para) || van.length >= tope) throw new SinMunicion();
+      aTiempo();
+      tx.set(refMes, { [arma]: [...van, para] }, { merge: true });
+      tx.set(
+        doc(baseDatos(), 'torneos', torneoId, 'dias', para),
+        { fecha: para, ...casilla },
+        { merge: true }
+      );
+    })
+  );
+}
 
 /**
  * Dispara una blueshell contra el líder.
  *
- * Se escribe en el documento de la jornada a la que golpea, que normalmente
- * todavía no existe: por eso va con merge, que lo crea si hace falta y si no
- * añade sólo esta casilla sin tocar los resultados de nadie.
+ * Se escribe en la jornada a la que golpea, que normalmente todavía no existe:
+ * por eso va con merge, que la crea si hace falta y si no añade sólo esta
+ * casilla sin tocar los resultados de nadie.
  */
-export async function lanzarBlueshell(
-  torneoId: string,
-  fechaObjetivo: string,
-  autor: string,
-  blueshell: Blueshell
-): Promise<void> {
-  await setDoc(
-    doc(baseDatos(), 'torneos', torneoId, 'dias', fechaObjetivo),
-    { fecha: fechaObjetivo, blueshells: { [autor]: blueshell } },
-    { merge: true }
-  );
+export async function lanzarBlueshell(gasto: Gasto, blueshell: Blueshell): Promise<void> {
+  await gastar(gasto, 'balas', { blueshells: { [gasto.uid]: blueshell } });
 }
 
-/**
- * Gasta la ulti: la palabra que jugará mañana el resto del torneo.
- *
- * Va al documento de la jornada a la que afecta, que normalmente todavía no
- * existe: por eso con merge, igual que las balas.
- */
-export async function lanzarUlti(
-  torneoId: string,
-  fechaObjetivo: string,
-  autor: string,
-  ulti: Ulti
-): Promise<void> {
-  await setDoc(
-    doc(baseDatos(), 'torneos', torneoId, 'dias', fechaObjetivo),
-    { fecha: fechaObjetivo, ultis: { [autor]: ulti } },
-    { merge: true }
-  );
+/** Gasta la ulti: la palabra que jugará mañana el resto del torneo. */
+export async function lanzarUlti(gasto: Gasto, ulti: Ulti): Promise<void> {
+  await gastar(gasto, 'ultis', { ultis: { [gasto.uid]: ulti } });
 }
 
 /** Gasta la protección de la jornada, que anula todas las balas recibidas. */
-export async function activarProteccion(
-  torneoId: string,
-  fecha: string,
-  uid: string
-): Promise<void> {
-  await setDoc(
-    doc(baseDatos(), 'torneos', torneoId, 'dias', fecha),
-    { fecha, protecciones: { [uid]: true } },
-    { merge: true }
-  );
+export async function activarProteccion(gasto: Gasto): Promise<void> {
+  await gastar(gasto, 'escudos', { protecciones: { [gasto.uid]: true } });
 }
 
 /* -------------------------------------------------------------- resultados */
@@ -560,7 +637,7 @@ export function observarJornadas(
       where('fecha', '<=', hasta)
     ),
     (instantanea) => {
-      const dias = instantanea.docs.map((d) => comoJornada(d.data()));
+      const dias = instantanea.docs.flatMap((d) => comoJornada(d.id, d.data()));
       dias.sort((a, b) => a.fecha.localeCompare(b.fecha));
       callback(dias);
     },
@@ -579,16 +656,17 @@ export function observarJornadas(
  * campo a null. Aquí se queda sin poner, que es justo lo que corresponde: aún no
  * hay hora que valga.
  */
-function comoJornada(crudo: unknown): DiaTorneo {
-  const dia = crudo as DiaTorneo;
-  if (!dia.resultados) return dia;
+function comoJornada(id: string, crudo: unknown): DiaTorneo[] {
+  const dia = jornadaSana(id, crudo);
+  if (!dia) return [];
+  if (!dia.resultados) return [dia];
 
   const resultados: Record<string, ResultadoDia> = {};
   for (const [uid, resultado] of Object.entries(dia.resultados)) {
     const marca = (resultado as { publicado?: unknown }).publicado;
     resultados[uid] = { ...resultado, ...comoMilisegundos(marca) };
   }
-  return { ...dia, resultados };
+  return [{ ...dia, resultados }];
 }
 
 function comoMilisegundos(marca: unknown): { publicado?: number } {
@@ -609,7 +687,7 @@ function comoMilisegundos(marca: unknown): { publicado?: number } {
  */
 export async function obtenerJornadas(torneoId: string): Promise<DiaTorneo[]> {
   const instantanea = await getDocs(collection(baseDatos(), 'torneos', torneoId, 'dias'));
-  const dias = instantanea.docs.map((d) => comoJornada(d.data()));
+  const dias = instantanea.docs.flatMap((d) => comoJornada(d.id, d.data()));
   dias.sort((a, b) => a.fecha.localeCompare(b.fecha));
   return dias;
 }
@@ -649,7 +727,7 @@ export async function publicarResultado(
            * falsear cambiando el reloj, y lo único que se gana con eso es el
            * spray del búho.
            */
-          hora: new Date().getHours(),
+          hora: new Date(ahora()).getHours(),
         },
       },
     },

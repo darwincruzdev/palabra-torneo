@@ -200,6 +200,14 @@ export type Torneo = {
    */
   reglas?: ReglasTorneo;
   /**
+   * Día desde el que rigen -> las normas nuevas.
+   *
+   * `reglas` son las de salida y no se tocan: cada cambio se apunta aquí con el
+   * día en que empieza, que siempre es el siguiente. Así cada jornada se cuenta
+   * con las normas con que se jugó.
+   */
+  cambiosReglas?: Record<string, ReglasTorneo>;
+  /**
    * mes -> quién ganó el desempate, cuando el torneo lo resuelve a mano.
    *
    * Sólo se hace caso si ese uid está entre los que empataron de verdad. No es

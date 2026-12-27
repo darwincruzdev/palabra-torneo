@@ -32,7 +32,9 @@ import {
 } from '../game/clasificacion';
 import { misPartidas } from '../game/estadisticas';
 import {
+  ULTIS_POR_MES,
   impedimentoParaUlti,
+  jornadasConUlti,
   problemaConLaPalabra,
   ultiDe,
   ultisQueLeQuedan,
@@ -43,11 +45,16 @@ import { fechaJuego, sumarDias } from '../game/fecha';
 import { esAceptada } from '../game/palabras';
 import { normalizar } from '../game/normalizar';
 import {
+  BLUESHELLS_POR_MES,
+  PROTECCIONES_POR_MES,
   balasQueLeQuedan,
   escudosQueLeQuedan,
   estaProtegido,
-  normalizarReglas,
+  jornadasConBala,
+  jornadasConEscudo,
+  mismasReglas,
   obligacionesDe,
+  reglasDelDia,
   todasLasBlueshells,
   type BlueshellLanzada,
 } from '../game/reglas';
@@ -90,7 +97,10 @@ import {
 import { borrarMisDuelos } from '../firebase/duelos';
 import { useSesionGoogle, type EstadoSesion } from '../firebase/sesion';
 import { FACTOR_LETRA_GRANDE, ProveedorEscala } from './escala';
+import { useHoraDelServidor } from './useHoraDelServidor';
+import { useHoy } from './useHoy';
 import * as datos from '../firebase/datos';
+import { tipoDeFallo } from '../firebase/fallos';
 import { construirMaqueta, MAQUETA_ACTIVA, UID_MAQUETA } from '../maqueta/datos';
 import { asientoDe, type VisitaGuardada } from '../game/visitas';
 import { estaDesbloqueada } from '../game/tiers';
@@ -199,12 +209,17 @@ type Estado = {
   miResultado: (torneoId: string, fecha: string) => ResultadoDia | null;
   /** ¿Voy último en solitario? Entonces hoy me toca una letra de regalo. */
   ultimoEn: (torneoId: string) => boolean;
-  /** Las normas de la casa de un torneo, con las de siempre por defecto. */
-  reglasDe: (torneoId: string) => ReglasTorneo;
+  /** La jornada de hoy, según el servidor. */
+  hoy: string;
+  /** ¿Han llegado ya las jornadas de ese torneo? */
+  jornadasListas: (torneoId: string) => boolean;
+  /** Las normas de la casa en una jornada. Sin fecha, las de hoy. */
+  reglasDe: (torneoId: string, fecha?: string) => ReglasTorneo;
   /** Qué palabras tengo impuestas hoy en ese torneo, y en qué intento. */
   obligacionesHoy: (torneoId: string) => Obligacion[];
   /** Todo lo que hace falta para pintar y usar las blueshells. */
   blueshellsDe: (torneoId: string) => EstadoBlueshell;
+  /** Cambia las normas desde mañana. Lo de hoy se juega como empezó. */
   cambiarReglas: (torneoId: string, reglas: ReglasTorneo) => Promise<void>;
   /**
    * Dispara contra quien termine primero hoy. La palabra golpea mañana.
@@ -217,6 +232,8 @@ type Estado = {
   usarProteccion: (torneoId: string) => Promise<void>;
   /** La foto de la ulti de un torneo para quien mira. */
   ultisDe: (torneoId: string) => EstadoUlti;
+  /** La ulti que manda en una jornada concreta, si la hay. */
+  ultiDelDia: (torneoId: string, fecha: string) => UltiLanzada | null;
   /** Gasta la ulti poniéndole esa palabra al resto del torneo para mañana. */
   lanzarUlti: (torneoId: string, palabra: string) => Promise<void>;
   cambiarPerfil: (
@@ -363,8 +380,6 @@ type Estado = {
   salir: (torneoId: string) => Promise<void>;
   /** El fundador decide quién gana un mes empatado. */
   decidirDesempate: (torneoId: string, mes: string, jugador: string) => Promise<void>;
-  /** El fundador reinicia la competición: la clasificación cuenta desde hoy. */
-  reiniciarTorneo: (torneoId: string) => Promise<void>;
   publicar: (
     torneoId: string,
     fecha: string,
@@ -431,6 +446,13 @@ function avisarDelFallo(que: string) {
   return (error: unknown) => {
     console.warn(`[mascotas] no se ha podido guardar ${que}:`, error);
   };
+}
+/** Por qué no se ha podido gastar algo, dicho para quien lo intenta. */
+function porQueNoSale(e: unknown, textos: { agotado: string; rechazado: string }): string {
+  if (e instanceof datos.SinMunicion) return textos.agotado;
+  const fallo = tipoDeFallo(e);
+  if (fallo === 'sin-red') return 'Sin conexión: no se ha gastado. Prueba cuando vuelva.';
+  return textos.rechazado;
 }
 export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const sesion = useSesionGoogle();
@@ -599,6 +621,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     );
     setRecordArcade(inventados.record);
   }, [sesion.usuario]);
+  const enHora = useHoraDelServidor(datos.hayFirebase ? (sesion.usuario?.uid ?? null) : null);
   // Mis torneos.
   useEffect(() => {
     // La maqueta trae sus propios torneos y no debe pisarlos con la red.
@@ -607,24 +630,27 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       setTorneos([]);
       return;
     }
+    if (!enHora) return;
     return datos.observarMisTorneos(uid, (mios) => {
       setTorneos(mios);
       setTorneosCargados(true);
     });
-  }, [uid, sesion.usuario]);
-  const hoy = fechaJuego();
+  }, [uid, sesion.usuario, enHora]);
+  const hoy = useHoy();
   /**
    * Una escucha por torneo, pero sólo de la temporada en curso.
    *
    * La ventana se estira hasta mañana aunque se salga del mes: las blueshells
    * viven en el día al que golpean, así que la que se dispara el 31 está ya en
-   * el documento del 1.
+   * el documento del 1. Y empieza en el mes de ayer, que el día 1 no es éste:
+   * esa bala se resuelve con la tabla con que cerró el mes, y la partida del 31
+   * todavía se puede estar publicando.
    */
   useEffect(() => {
     if (!datos.hayFirebase) return;
     if (MAQUETA_ACTIVA && !sesion.usuario) return;
     const mes = mesDe(hoy);
-    const desde = primerDiaDelMes(mes);
+    const desde = primerDiaDelMes(mesDe(sumarDias(hoy, -1)));
     const finDeMes = ultimoDiaDelMes(mes);
     const manana = sumarDias(hoy, 1);
     const hasta = manana > finDeMes ? manana : finDeMes;
@@ -730,16 +756,17 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     return [...Object.values(partidasViejas).flat(), ...delMes];
   }, [torneos, jornadas, partidasViejas, uid]);
   const reglasDe = useCallback(
-    (torneoId: string) =>
-      normalizarReglas(torneos.find((t) => t.id === torneoId)?.reglas),
-    [torneos]
+    (torneoId: string, fecha: string = hoy) =>
+      reglasDelDia(torneos.find((t) => t.id === torneoId), fecha),
+    [torneos, hoy]
   );
+  const jornadasListas = useCallback((torneoId: string) => !!jornadas[torneoId], [jornadas]);
   const penalizadoEn = useCallback(
     (torneoId: string) => {
       if (!uid) return false;
       const torneo = torneos.find((t) => t.id === torneoId);
       if (!torneo) return false;
-      if (!normalizarReglas(torneo.reglas).penalizacionLider) return false;
+      if (!reglasDelDia(torneo, hoy).penalizacionLider) return false;
       const filas = clasificacion(torneo, jornadas[torneoId] ?? [], { hasta: hoy });
       return liderDestacado(filas) === uid;
     },
@@ -763,7 +790,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       if (!uid) return false;
       const torneo = torneos.find((t) => t.id === torneoId);
       if (!torneo) return false;
-      if (!normalizarReglas(torneo.reglas).ayudaAlUltimo) return false;
+      if (!reglasDelDia(torneo, hoy).ayudaAlUltimo) return false;
       const filas = clasificacion(torneo, jornadas[torneoId] ?? [], { hasta: hoy });
       return colistaDestacado(filas) === uid;
     },
@@ -776,7 +803,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       if (!torneo) return [];
       const dias = jornadas[torneoId] ?? [];
       return obligacionesDe({
-        reglas: normalizarReglas(torneo.reglas),
+        reglas: reglasDelDia(torneo, hoy),
         liderando: liderDestacado(clasificacion(torneo, dias, { hasta: hoy })) === uid,
         blueshells: balasEfectivas(
           dias.find((d) => d.fecha === hoy),
@@ -810,7 +837,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         enJuego: { hoy: [], manana: [] },
       };
       if (!torneo || !uid) return vacio;
-      const activas = normalizarReglas(torneo.reglas).blueshells;
+      const activas = reglasDelDia(torneo, hoy).blueshells;
       const dias = jornadas[torneoId] ?? [];
       const diaHoy = dias.find((d) => d.fecha === hoy);
       const recibidas = balasContra(diaHoy, torneo, dias, uid);
@@ -827,9 +854,13 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
        */
       const impedimento = !activas
         ? 'Este torneo juega sin blueshells.'
-        : balas === 0
-          ? 'Te has quedado sin balas este mes.'
-          : null;
+        : !reglasDelDia(torneo, sumarDias(hoy, 1)).blueshells
+          ? 'Mañana este torneo ya juega sin blueshells.'
+          : balas === 0
+            ? 'Te has quedado sin balas este mes.'
+            : dias.find((d) => d.fecha === sumarDias(hoy, 1))?.blueshells?.[uid]
+              ? 'Ya has disparado hoy.'
+              : null;
       return {
         activas,
         puedoLanzar: activas && impedimento === null,
@@ -870,13 +901,14 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       };
       const torneo = torneos.find((t) => t.id === torneoId);
       if (!torneo || !uid) return vacio;
-      const reglas = normalizarReglas(torneo.reglas);
+      const reglas = reglasDelDia(torneo, hoy);
+      const manana = reglasDelDia(torneo, sumarDias(hoy, 1));
       const dias = jornadas[torneoId] ?? [];
       const laDeHoy = ultiDe(dias.find((d) => d.fecha === hoy), reglas);
-      const laDeManana = ultiDe(dias.find((d) => d.fecha === sumarDias(hoy, 1)), reglas);
+      const laDeManana = ultiDe(dias.find((d) => d.fecha === sumarDias(hoy, 1)), manana);
       const quedan = ultisQueLeQuedan(dias, torneo.fechaInicio, mes, uid);
       const impedimento = impedimentoParaUlti({
-        activa: reglas.ulti,
+        activa: reglas.ulti && manana.ulti,
         quedan,
         ocupada: laDeManana !== null,
       });
@@ -893,6 +925,30 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [torneos, jornadas, uid, hoy]
   );
+  const ultiDelDia = useCallback(
+    (torneoId: string, fecha: string) =>
+      ultiDe(
+        (jornadas[torneoId] ?? []).find((d) => d.fecha === fecha),
+        reglasDe(torneoId, fecha)
+      ),
+    [jornadas, reglasDe]
+  );
+  /** Lo común a gastar una bala, un escudo o una ulti en un torneo. */
+  const gastoDe = useCallback(
+    (
+      torneoId: string,
+      quien: string,
+      para: string,
+      jornadasCon: typeof jornadasConBala,
+      tope: number
+    ): datos.Gasto => {
+      const inicio = torneos.find((t) => t.id === torneoId)?.fechaInicio ?? '';
+      const mes = mesDe(hoy);
+      const gastadas = jornadasCon(jornadas[torneoId] ?? [], inicio, mes, quien);
+      return { torneoId, uid: quien, mes, para, gastadas, tope };
+    },
+    [torneos, jornadas, hoy]
+  );
   const lanzarUlti = useCallback(
     async (torneoId: string, palabra: string) => {
       if (!uid) throw new Error('Hay que entrar con Google para gastar la ulti');
@@ -906,26 +962,32 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       const ulti: Ulti = { palabra: limpia, lanzada: hoy };
       try {
         // Afecta a mañana: la jornada de hoy ya la está jugando gente.
-        await datos.lanzarUlti(torneoId, sumarDias(hoy, 1), uid, ulti);
+        await datos.lanzarUlti(
+          gastoDe(torneoId, uid, sumarDias(hoy, 1), jornadasConUlti, ULTIS_POR_MES),
+          ulti
+        );
       } catch (e) {
         // El servidor no deja dos ultis en la misma jornada. Si dos personas
         // pulsan a la vez, la segunda llega aquí: el permiso denegado es la
         // respuesta correcta, pero contado así no se entiende nada.
-        const codigo = (e as { code?: string })?.code ?? '';
-        if (codigo.includes('permission-denied')) {
-          throw new Error('Alguien se te ha adelantado: mañana ya tiene palabra puesta.');
-        }
-        throw e;
+        throw new Error(
+          porQueNoSale(e, {
+            agotado: 'Ya has gastado tu ulti este mes.',
+            rechazado: 'Alguien se te ha adelantado: mañana ya tiene palabra puesta.',
+          })
+        );
       }
     },
-    [uid, hoy, ultisDe]
+    [uid, hoy, ultisDe, gastoDe]
   );
   const cambiarReglas = useCallback(
     async (torneoId: string, reglas: ReglasTorneo) => {
       if (!uid || !datos.hayFirebase) return;
-      await datos.guardarReglas(torneoId, reglas);
+      // Dejarlas como están hoy es arrepentirse: se quita el cambio y ya.
+      const comoHoy = mismasReglas(reglas, reglasDe(torneoId));
+      await datos.guardarReglas(torneoId, sumarDias(hoy, 1), comoHoy ? null : reglas);
     },
-    [uid]
+    [uid, hoy, reglasDe]
   );
   const lanzarBlueshell = useCallback(
     async (torneoId: string, palabra: string) => {
@@ -945,22 +1007,41 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
        * apuntado el día en que se disparó: con eso se resuelve contra el líder
        * al cierre de hoy. No se guarda víctima, que todavía no la hay.
        */
-      await datos.lanzarBlueshell(torneoId, sumarDias(hoy, 1), uid, {
-        palabra: limpia,
-        lanzada: hoy,
-        mes: mesDe(hoy),
-      });
+      try {
+        await datos.lanzarBlueshell(
+          gastoDe(torneoId, uid, sumarDias(hoy, 1), jornadasConBala, BLUESHELLS_POR_MES),
+          { palabra: limpia, lanzada: hoy, mes: mesDe(hoy) }
+        );
+      } catch (e) {
+        throw new Error(
+          porQueNoSale(e, {
+            agotado: 'No te quedan balas este mes.',
+            rechazado: 'No se ha podido disparar. Recarga y vuelve a probar.',
+          })
+        );
+      }
       return { palabra: limpia };
     },
-    [uid, hoy, blueshellsDe]
+    [uid, hoy, blueshellsDe, gastoDe]
   );
   const usarProteccion = useCallback(
     async (torneoId: string) => {
       if (!uid) return;
       if (!blueshellsDe(torneoId).puedoProteger) return;
-      await datos.activarProteccion(torneoId, hoy, uid);
+      try {
+        await datos.activarProteccion(
+          gastoDe(torneoId, uid, hoy, jornadasConEscudo, PROTECCIONES_POR_MES)
+        );
+      } catch (e) {
+        throw new Error(
+          porQueNoSale(e, {
+            agotado: 'No te quedan escudos este mes.',
+            rechazado: 'No se ha podido gastar el escudo. Recarga y vuelve a probar.',
+          })
+        );
+      }
     },
-    [uid, hoy, blueshellsDe]
+    [uid, hoy, blueshellsDe, gastoDe]
   );
   const elegirTorneo = useCallback((torneoId: string) => {
     setActivoId(torneoId);
@@ -1165,7 +1246,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       if (!uid) throw new Error('Hay que entrar con Google para unirse a un torneo');
       const invitacion = await datos.buscarInvitacion(codigo);
       if (!invitacion) return null;
-      await datos.unirseATorneo(invitacion.torneoId, uid, nombre || 'Jugador', avatar);
+      await datos.unirseATorneo(invitacion, uid, nombre || 'Jugador', avatar);
       elegirTorneo(invitacion.torneoId);
       return (
         torneos.find((t) => t.id === invitacion.torneoId) ??
@@ -1181,22 +1262,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       if (activoId === torneoId) elegirTorneo(TORNEO_LIBRE.id);
     },
     [uid, activoId, elegirTorneo]
-  );
-  /**
-   * Reinicia la competición desde la jornada siguiente.
-   *
-   * Desde mañana y no desde hoy a propósito: la jornada de hoy ya está a medio
-   * jugar, y arrancarla en hoy le dejaba los puntos de esta mañana a quien ya
-   * hubiera jugado. El que no había jugado se veía a cero y los demás no, así
-   * que parecía que el reinicio sólo funcionaba para uno. Empezando mañana, la
-   * tabla se queda a cero para todos en el mismo instante.
-   */
-  const reiniciarTorneo = useCallback(
-    async (torneoId: string) => {
-      if (!uid || !datos.hayFirebase) throw new Error('Hay que entrar con Google');
-      await datos.reiniciarTorneo(torneoId, sumarDias(hoy, 1));
-    },
-    [uid, hoy]
   );
   const decidirDesempate = useCallback(
     async (torneoId: string, mes: string, jugador: string) => {
@@ -1971,6 +2036,8 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     penalizadoEn,
     ultimoEn,
     miResultado,
+    hoy,
+    jornadasListas,
     reglasDe,
     obligacionesHoy,
     blueshellsDe,
@@ -1978,6 +2045,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     lanzarBlueshell,
     usarProteccion,
     ultisDe,
+    ultiDelDia,
     lanzarUlti,
     cambiarPerfil,
     letraGrande,
@@ -1989,7 +2057,6 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     crearTorneo,
     unirsePorCodigo,
     salir,
-    reiniciarTorneo,
     decidirDesempate,
     publicar,
     logrosDe,

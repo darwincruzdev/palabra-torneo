@@ -65,23 +65,35 @@ export function solucionParaMi(
 }
 
 /**
- * Ultis gastadas ese mes.
+ * Las jornadas contra las que ha gastado una ulti ese mes.
  *
  * Por el día en que se gastó y no por el día al que afecta, igual que las
  * balas: gastarla el 31 no puede robarle la del mes siguiente. Y lo anterior a
  * la fundación no cuenta, que es lo que hace que reiniciar la competición la
  * devuelva.
  */
+export function jornadasConUlti(
+  dias: DiaTorneo[],
+  fechaInicio: string,
+  mes: string,
+  uid: string
+): string[] {
+  return dias
+    .filter((dia) => {
+      const mia = dia.ultis?.[uid];
+      return !!mia && mia.lanzada >= fechaInicio && mesDe(mia.lanzada) === mes;
+    })
+    .map((dia) => dia.fecha);
+}
+
+/** Ultis gastadas ese mes. */
 export function ultisGastadas(
   dias: DiaTorneo[],
   fechaInicio: string,
   mes: string,
   uid: string
 ): number {
-  return dias.filter((dia) => {
-    const mia = dia.ultis?.[uid];
-    return !!mia && mia.lanzada >= fechaInicio && mesDe(mia.lanzada) === mes;
-  }).length;
+  return jornadasConUlti(dias, fechaInicio, mes, uid).length;
 }
 
 /** Las que le quedan este mes. Nunca por debajo de cero. */

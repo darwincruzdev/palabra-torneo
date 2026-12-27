@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { hayQueSubirLaPartida, partidaQueManda } from '../src/game/partida';
+import { continua, hayQueSubirLaPartida, partidaQueManda } from '../src/game/partida';
 import type { PartidaLocal } from '../src/tipos';
 
 function local(intentos: string[], estado: PartidaLocal['estado'] = 'jugando'): PartidaLocal {
@@ -55,9 +55,21 @@ describe('el mismo torneo abierto en dos aparatos', () => {
     assert.equal(manda?.intentos.length, 6);
   });
 
-  it('sin red se sigue con lo del móvil', () => {
-    // `leerPartidaEnCurso` devuelve null si falla: jugar sin cobertura tiene
-    // que seguir funcionando, que es media gracia de esta app.
+  it('si no son la misma partida, manda el servidor aunque lleve menos', () => {
+    // Tres palabras probadas a escondidas no tapan la que ya constaba.
+    const enElMovil = local(['bruma', 'pleno', 'sauce'], 'ganada');
+    const manda = partidaQueManda(enElMovil, { intentos: ['coral'], estado: 'jugando' });
+    assert.deepEqual(manda?.intentos, ['coral']);
+    assert.equal(manda?.estado, 'jugando');
+  });
+
+  it('una terminada en el servidor no se alarga desde el móvil', () => {
+    const enElMovil = local(['coral', 'limon', 'bruma']);
+    const manda = partidaQueManda(enElMovil, { intentos: ['coral', 'limon'], estado: 'ganada' });
+    assert.deepEqual(manda?.intentos, ['coral', 'limon']);
+  });
+
+  it('sin nada en el servidor se sigue con lo del móvil', () => {
     const enElMovil = local(['coral', 'limon']);
     assert.deepEqual(partidaQueManda(enElMovil, null), enElMovil);
   });
@@ -71,6 +83,30 @@ describe('el mismo torneo abierto en dos aparatos', () => {
 
   it('sin partida local no hay nada que reconciliar', () => {
     assert.equal(partidaQueManda(null, { intentos: ['coral'], estado: 'jugando' }), null);
+  });
+});
+
+describe('qué intentos se pueden guardar', () => {
+  const jugada = (intentos: string[], estado: PartidaLocal['estado'] = 'jugando') => ({
+    intentos,
+    estado,
+  });
+
+  it('el primero, y los que siguen a los guardados', () => {
+    assert.equal(continua(null, jugada(['coral'])), true);
+    assert.equal(continua(jugada(['coral']), jugada(['coral', 'limon'])), true);
+  });
+
+  it('nada que los cambie, los repita o los acorte', () => {
+    const guardada = jugada(['coral', 'limon']);
+    assert.equal(continua(null, jugada([])), false);
+    assert.equal(continua(guardada, jugada(['coral'])), false);
+    assert.equal(continua(guardada, jugada(['coral', 'limon'])), false);
+    assert.equal(continua(guardada, jugada(['bruma', 'limon', 'pleno'])), false);
+  });
+
+  it('ni detrás de una terminada', () => {
+    assert.equal(continua(jugada(['coral'], 'ganada'), jugada(['coral', 'limon'])), false);
   });
 });
 

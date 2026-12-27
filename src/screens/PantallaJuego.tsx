@@ -172,6 +172,11 @@ export function PantallaJuego({ irATorneos, irATabla }: Props) {
 
       {!mostrarFinal && (
         <View style={estilos.avisos}>
+          {juego.sinRed && (
+            <Texto style={estilos.sinRed} accessibilityRole="alert">
+              Sin conexión · en torneo no se puede jugar hasta que vuelva
+            </Texto>
+          )}
           {abriendo && (
             <View style={estilos.penalizacion}>
               <Texto style={estilos.textoPenalizacion}>
@@ -360,7 +365,7 @@ export function PantallaJuego({ irATorneos, irATabla }: Props) {
           }
           yaPublicada={Boolean(yaHecha)}
           torneoId={activo.tipo === 'torneo' ? activo.id : null}
-          fecha={fechaJuego()}
+          fecha={juego.fecha}
           mascota={activo.tipo === 'torneo' ? miMascota(activo.id) : null}
         />
       ) : (
@@ -525,6 +530,13 @@ function Resultado({
 const estilos = StyleSheet.create({
   pantalla: { flex: 1, backgroundColor: colores.fondo },
   avisos: { paddingTop: espaciado.sm, gap: espaciado.xs },
+  sinRed: {
+    color: colores.peligro,
+    fontFamily: fuentes.cuerpoFuerte,
+    fontSize: escala.pequeno,
+    textAlign: 'center',
+    paddingHorizontal: espaciado.md,
+  },
   penalizacion: { paddingHorizontal: espaciado.md, gap: 6 },
   textoPenalizacion: {
     color: colores.penalizacion,

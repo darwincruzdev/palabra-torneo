@@ -7,7 +7,7 @@ import {
 } from './clasificacion';
 import { LONGITUD, MAX_INTENTOS } from './constantes';
 import { indiceDia, sumarDias } from './fecha';
-import { estaProtegido, normalizarReglas } from './reglas';
+import { estaProtegido, reglasDelDia } from './reglas';
 import {
   mesCerrado,
   mesDe,
@@ -19,7 +19,6 @@ import {
 import type {
   DiaTorneo,
   FilaClasificacion,
-  ReglasTorneo,
   ResultadoDia,
   Torneo,
 } from '../tipos';
@@ -587,7 +586,7 @@ export const LOGROS: readonly Logro[] = [
         indice,
         uid,
         (r, fecha) =>
-          indice.reglas.penalizacionLider &&
+          reglasDelDia(indice.torneo, fecha).penalizacionLider &&
           r.acertada &&
           indice.liderAntesDe(fecha) === uid
       ),
@@ -884,7 +883,6 @@ export function logroPorId(id: string | undefined | null): Logro | null {
  */
 export type IndiceLiga = {
   torneo: Torneo;
-  reglas: ReglasTorneo;
   hoy: string;
   /** Las jornadas de la liga, en orden y ya recortadas por `fechaInicio`. */
   dias: DiaTorneo[];
@@ -967,7 +965,6 @@ export function indiceDeLiga(
 
   const indice: IndiceLiga = {
     torneo: completa,
-    reglas: normalizarReglas(torneo.reglas),
     hoy,
     dias,
     miembros: torneo.miembros ?? [],

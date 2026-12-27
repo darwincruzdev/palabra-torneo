@@ -1,33 +1,44 @@
 import type { PartidaLocal } from '../tipos';
 
+/** Lo que se juega en una jornada: las palabras puestas y cómo va. */
+export type Jugada = { intentos: string[]; estado: PartidaLocal['estado'] };
+
+/**
+ * ¿Es `despues` la misma partida que `antes`, con algún intento más?
+ *
+ * Es la misma condición que ponen las reglas: los intentos sólo crecen, y una
+ * partida terminada no sigue.
+ */
+export function continua(antes: Jugada | null, despues: Jugada): boolean {
+  if (!antes) return despues.intentos.length > 0;
+  return (
+    antes.estado === 'jugando' &&
+    despues.intentos.length > antes.intentos.length &&
+    antes.intentos.every((intento, i) => intento === despues.intentos[i])
+  );
+}
+
 /**
  * Lo que hay que creerse cuando el móvil y el servidor no dicen lo mismo.
  *
- * Manda **el que lleva más intentos**, siempre. Es lo único que cierra la
- * trampa de los dos aparatos: si valiera el más reciente, bastaría con abrir
- * el otro tablero después para que los intentos quemados desaparecieran.
- *
- * Los intentos sólo crecen dentro de una jornada, así que "más intentos" es
- * también "más al día". Y una partida terminada gana a una en juego con los
- * mismos intentos: el final no se deshace abriendo otro aparato.
+ * Manda **el servidor**, que es donde consta cada intento y de donde sale el
+ * resultado. La única excepción es que el móvil lleve la misma partida más
+ * adelantada: son intentos puestos sin cobertura con una versión anterior, y
+ * esos se suben, no se tiran.
  */
 export function partidaQueManda(
   local: PartidaLocal | null,
-  servidor: { intentos: string[]; estado: PartidaLocal['estado'] } | null
+  servidor: Jugada | null
 ): PartidaLocal | null {
   if (!local) return null;
-  if (!servidor) return local;
-  if (servidor.intentos.length > local.intentos.length) {
-    return { ...local, intentos: servidor.intentos, estado: servidor.estado };
-  }
+  if (!servidor || continua(servidor, local)) return local;
   if (
-    servidor.intentos.length === local.intentos.length &&
-    local.estado === 'jugando' &&
-    servidor.estado !== 'jugando'
+    servidor.estado === local.estado &&
+    servidor.intentos.join() === local.intentos.join()
   ) {
-    return { ...local, estado: servidor.estado };
+    return local;
   }
-  return local;
+  return { ...local, intentos: servidor.intentos, estado: servidor.estado };
 }
 
 /**

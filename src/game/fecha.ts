@@ -1,4 +1,5 @@
 import { FECHA_EPOCA, ZONA_HORARIA } from './constantes';
+import { ahora } from './reloj';
 
 const MS_POR_DIA = 24 * 60 * 60 * 1000;
 
@@ -7,9 +8,10 @@ const MS_POR_DIA = 24 * 60 * 60 * 1000;
  *
  * Se calcula siempre en la zona horaria del torneo, no en la del móvil, para
  * que la jornada empiece y acabe a la vez para todo el mundo y para que
- * cambiar la hora del teléfono no adelante la palabra de mañana.
+ * cambiar la hora del teléfono no adelante la palabra de mañana. La hora de
+ * ahora es la del servidor: ver `reloj.ts`.
  */
-export function fechaJuego(momento: Date = new Date()): string {
+export function fechaJuego(momento: Date = new Date(ahora())): string {
   try {
     // 'en-CA' produce directamente YYYY-MM-DD.
     return new Intl.DateTimeFormat('en-CA', {
@@ -59,7 +61,7 @@ export function inicioDelDia(fecha: string): number {
 }
 
 /** Milisegundos que faltan para que cambie la palabra. */
-export function msHastaProximaJornada(momento: Date = new Date()): number {
+export function msHastaProximaJornada(momento: Date = new Date(ahora())): number {
   const hoy = fechaJuego(momento);
   // Buscamos hacia delante el primer instante cuya fecha de juego ya es otra.
   let bajo = momento.getTime();
@@ -70,6 +72,15 @@ export function msHastaProximaJornada(momento: Date = new Date()): number {
     else alto = medio;
   }
   return alto - momento.getTime();
+}
+
+/** Lo que se deja, pasada la medianoche, para acabar una partida ya empezada. */
+export const GRACIA_MS = 15 * 60_000;
+
+/** Lo que queda de ese cuarto de hora, o cero si ya ha pasado. */
+export function msDeGracia(momento: Date = new Date(ahora())): number {
+  const llevamos = momento.getTime() - inicioDelDia(fechaJuego(momento));
+  return Math.max(0, GRACIA_MS - llevamos);
 }
 
 /** "2026-11-26" -> "jueves 26 nov", para la cabecera. */

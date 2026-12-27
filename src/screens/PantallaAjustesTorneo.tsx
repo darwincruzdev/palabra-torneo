@@ -7,6 +7,7 @@ import { Boton, Sutil, Tarjeta } from '../components/ui';
 import { Confirmacion } from '../components/Confirmacion';
 import { HojaInvitar } from './HojaInvitar';
 import { normalizarAvatar } from '../game/avatares';
+import { sumarDias } from '../game/fecha';
 import { BLUESHELLS_POR_MES, MAX_VOCALES_AL_ABRIR } from '../game/reglas';
 import type { ReglasTorneo } from '../tipos';
 import { useApp } from '../estado/AppContext';
@@ -17,13 +18,15 @@ type Props = {
   volver: () => void;
 };
 
-/** Miembros, normas, código, reinicio y salida. Lo que no se mira cada día. */
+/** Miembros, normas, código y salida. Lo que no se mira cada día. */
 export function PantallaAjustesTorneo({ torneoId, volver }: Props) {
-  const { torneos, uid, reglasDe, cambiarReglas, salir, reiniciarTorneo } = useApp();
+  const { torneos, uid, hoy, reglasDe, cambiarReglas, salir } = useApp();
   const torneo = torneos.find((t) => t.id === torneoId);
-  const reglas = reglasDe(torneoId);
+  // Se enseñan las de mañana, que son las que se están cambiando.
+  const deHoy = reglasDe(torneoId);
+  const reglas = reglasDe(torneoId, sumarDias(hoy, 1));
   const esFundador = Boolean(torneo && uid === torneo.propietario);
-  const [preguntando, setPreguntando] = useState<'salir' | 'reiniciar' | null>(null);
+  const [preguntando, setPreguntando] = useState<'salir' | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
   const [invitar, setInvitar] = useState(false);
@@ -38,7 +41,10 @@ export function PantallaAjustesTorneo({ torneoId, volver }: Props) {
   }
 
   function alternar(cual: keyof ReglasTorneo, valor: boolean) {
-    cambiarReglas(torneo!.id, { ...reglas, [cual]: valor }).catch(() => {});
+    setError(null);
+    cambiarReglas(torneo!.id, { ...reglas, [cual]: valor }).catch(() =>
+      setError('No se ha podido cambiar la norma.')
+    );
   }
 
   return (
@@ -65,13 +71,16 @@ export function PantallaAjustesTorneo({ torneoId, volver }: Props) {
 
       <View style={estilos.filaRotulo}>
         <Texto style={estilos.rotulo}>Normas de la casa</Texto>
-        <Texto style={estilos.solo}>solo el fundador</Texto>
+        <Texto style={estilos.solo}>
+          {esFundador ? 'los cambios, desde mañana' : 'solo el fundador'}
+        </Texto>
       </View>
       <Tarjeta>
         <Regla
           titulo="Penalización al líder"
           descripcion="El primero abre con VIVIR, PELEE, AMADA..."
           valor={reglas.penalizacionLider}
+          cambia={reglas.penalizacionLider !== deHoy.penalizacionLider}
           editable={esFundador}
           alCambiar={(v) => alternar('penalizacionLider', v)}
         />
@@ -79,6 +88,7 @@ export function PantallaAjustesTorneo({ torneoId, volver }: Props) {
           titulo="Sin cuatro vocales al abrir"
           descripcion={`La 1.ª palabra, máximo ${MAX_VOCALES_AL_ABRIR} vocales`}
           valor={reglas.sinVocalesAlAbrir}
+          cambia={reglas.sinVocalesAlAbrir !== deHoy.sinVocalesAlAbrir}
           editable={esFundador}
           alCambiar={(v) => alternar('sinVocalesAlAbrir', v)}
         />
@@ -86,6 +96,7 @@ export function PantallaAjustesTorneo({ torneoId, volver }: Props) {
           titulo="Una letra para el último"
           descripcion="Al que va último se le chiva una"
           valor={reglas.ayudaAlUltimo}
+          cambia={reglas.ayudaAlUltimo !== deHoy.ayudaAlUltimo}
           editable={esFundador}
           alCambiar={(v) => alternar('ayudaAlUltimo', v)}
         />
@@ -93,6 +104,7 @@ export function PantallaAjustesTorneo({ torneoId, volver }: Props) {
           titulo="Blueshells y escudos"
           descripcion={`${BLUESHELLS_POR_MES} + ${BLUESHELLS_POR_MES} al mes para picar al líder`}
           valor={reglas.blueshells}
+          cambia={reglas.blueshells !== deHoy.blueshells}
           editable={esFundador}
           alCambiar={(v) => alternar('blueshells', v)}
         />
@@ -100,6 +112,7 @@ export function PantallaAjustesTorneo({ torneoId, volver }: Props) {
           titulo="La ulti"
           descripcion="Una al mes: eliges la palabra de los demás"
           valor={reglas.ulti}
+          cambia={reglas.ulti !== deHoy.ulti}
           editable={esFundador}
           alCambiar={(v) => alternar('ulti', v)}
         />
@@ -107,6 +120,7 @@ export function PantallaAjustesTorneo({ torneoId, volver }: Props) {
           titulo="Falta por no jugar"
           descripcion="Saltarse una jornada resta 1 punto"
           valor={reglas.faltaPorNoJugar}
+          cambia={reglas.faltaPorNoJugar !== deHoy.faltaPorNoJugar}
           editable={esFundador}
           alCambiar={(v) => alternar('faltaPorNoJugar', v)}
         />
@@ -114,6 +128,7 @@ export function PantallaAjustesTorneo({ torneoId, volver }: Props) {
           titulo="Desempatar el mes a mano"
           descripcion="El empate se queda esperando y lo resuelves tú en la Tabla. Si no, decide aciertos y media de intentos"
           valor={reglas.desempateManual}
+          cambia={reglas.desempateManual !== deHoy.desempateManual}
           editable={esFundador}
           alCambiar={(v) => alternar('desempateManual', v)}
         />
@@ -135,13 +150,6 @@ export function PantallaAjustesTorneo({ torneoId, volver }: Props) {
         </View>
       </Tarjeta>
 
-      {esFundador && (
-        <Boton
-          titulo="Reiniciar la competición"
-          variante="secundario"
-          onPress={() => setPreguntando('reiniciar')}
-        />
-      )}
       {error && <Texto style={estilos.error}>{error}</Texto>}
       <Boton titulo="Salir del torneo" variante="peligro" onPress={() => setPreguntando('salir')} />
 
@@ -157,20 +165,6 @@ export function PantallaAjustesTorneo({ torneoId, volver }: Props) {
         }}
         onCancelar={() => setPreguntando(null)}
       />
-      <Confirmacion
-        visible={preguntando === 'reiniciar'}
-        titulo="Reiniciar la competición"
-        mensaje="La clasificación se pone a cero y la nueva arranca mañana. Las partidas viejas siguen en las jornadas."
-        textoConfirmar="Reiniciar"
-        onConfirmar={() => {
-          setPreguntando(null);
-          setError(null);
-          reiniciarTorneo(torneo.id).catch(() =>
-            setError('No se ha podido reiniciar. Puede que falten las reglas nuevas del servidor.')
-          );
-        }}
-        onCancelar={() => setPreguntando(null)}
-      />
       <HojaInvitar torneoId={torneo.id} visible={invitar} cerrar={() => setInvitar(false)} />
     </ScrollView>
   );
@@ -180,12 +174,15 @@ function Regla({
   titulo,
   descripcion,
   valor,
+  cambia,
   editable,
   alCambiar,
 }: {
   titulo: string;
   descripcion: string;
   valor: boolean;
+  /** ¿Es distinta de la que rige hoy? */
+  cambia: boolean;
   editable: boolean;
   alCambiar: (valor: boolean) => void;
 }) {
@@ -194,6 +191,9 @@ function Regla({
       <View style={{ flex: 1 }}>
         <Texto style={estilos.tituloRegla}>{titulo}</Texto>
         <Texto style={estilos.descripcionRegla}>{descripcion}</Texto>
+        {cambia && (
+          <Texto style={estilos.cambiaRegla}>Mañana se {valor ? 'activa' : 'quita'}</Texto>
+        )}
       </View>
       <Switch
         value={valor}
@@ -270,6 +270,12 @@ const estilos = StyleSheet.create({
     color: colores.textoSuave,
     fontFamily: fuentes.cuerpo,
     fontSize: escala.pequeno,
+    marginTop: 2,
+  },
+  cambiaRegla: {
+    color: colores.acento,
+    fontFamily: fuentes.cuerpoFuerte,
+    fontSize: escala.micro,
     marginTop: 2,
   },
   filaCodigo: {

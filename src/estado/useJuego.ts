@@ -10,18 +10,26 @@ import {
   sinBlueshells,
 } from '../game/reglas';
 import { estadoTeclado, patronCompartible, puntosDe } from '../game/evaluar';
-import { fechaJuego, msHastaProximaJornada } from '../game/fecha';
+import { msDeGracia, sumarDias } from '../game/fecha';
 import { esAceptada, solucionDe } from '../game/palabras';
 import { solucionParaMi } from '../game/ulti';
 import { borrarEn, escribirEn, filaVacia, rellenarFila, texto } from '../game/fila';
 import { normalizar } from '../game/normalizar';
 import { anotarEnHistorial, cargarPartida, guardarPartida } from '../almacen/local';
 import * as datos from '../firebase/datos';
-import { hayQueSubirLaPartida, partidaQueManda } from '../game/partida';
+import { tipoDeFallo } from '../firebase/fallos';
+import { continua, hayQueSubirLaPartida, partidaQueManda, type Jugada } from '../game/partida';
 import type { Obligacion, PartidaLocal } from '../tipos';
 import { TORNEO_LIBRE, useApp } from './AppContext';
+import { useSinRed } from './useSinRed';
 
 const AVISO_MS = 1800;
+/** Los que explican por qué no se puede seguir dan tiempo a leerse. */
+const AVISO_LARGO_MS = 4500;
+/** A partir de aquí se dice que el intento está de camino. */
+const TARDA_MS = 1200;
+/** Lo que se deja ver el resultado de anoche antes de pasar a la de hoy. */
+const RESULTADO_MS = 8000;
 
 function partidaNueva(
   torneoId: string,
@@ -67,14 +75,16 @@ export function useJuego() {
     usarProteccion,
     publicar,
     miResultado,
+    hoy,
+    jornadasListas,
     reglasDe,
     ultimoEn,
-    ultisDe,
+    ultiDelDia,
     uid,
   } = useApp();
 
   const torneoId = activo.id;
-  const [fecha, setFecha] = useState(fechaJuego);
+  const [fecha, setFecha] = useState(hoy);
   const [partida, setPartida] = useState<PartidaLocal | null>(null);
   /**
    * Las letras y el cursor van en un mismo estado a propósito.
@@ -100,7 +110,7 @@ export function useJuego() {
    *
    * En modo libre no existe: ahí no hay torneo al que picar.
    */
-  const ulti = activo.tipo === 'torneo' ? ultisDe(torneoId).hoy : null;
+  const ulti = activo.tipo === 'torneo' ? ultiDelDia(torneoId, fecha) : null;
 
   /**
    * La palabra de hoy, que ya no tiene por qué ser la misma para todos.
@@ -124,13 +134,21 @@ export function useJuego() {
     hayQueSubirLaPartida({ uid, torneoId, idLibre: TORNEO_LIBRE.id });
 
   /**
+   * ¿Se sabe ya todo lo que decide la partida?
+   *
+   * Las palabras impuestas y la ulti salen de las jornadas. Sin ellas se
+   * estaría jugando otra palabra, y los intentos ya no se pueden borrar.
+   */
+  const lista = activo.tipo !== 'torneo' || jornadasListas(torneoId);
+
+  /**
    * La norma de no abrir con cuatro vocales, que es de torneo.
    *
    * En modo libre no se aplica: ahí no se compite con nadie y no hay ventaja
    * que recortar.
    */
   const sinVocalesAlAbrir =
-    activo.tipo === 'torneo' && reglasDe(torneoId).sinVocalesAlAbrir;
+    activo.tipo === 'torneo' && reglasDe(torneoId, fecha).sinVocalesAlAbrir;
 
   /**
    * La letra de regalo para quien va último.
@@ -171,11 +189,67 @@ export function useJuego() {
     [activo]
   );
 
-  const mostrarAviso = useCallback((mensaje: string) => {
+  const mostrarAviso = useCallback((mensaje: string, ms = AVISO_MS) => {
     setAviso(mensaje);
     if (relojAviso.current) clearTimeout(relojAviso.current);
-    relojAviso.current = setTimeout(() => setAviso(null), AVISO_MS);
+    relojAviso.current = setTimeout(() => setAviso(null), ms);
   }, []);
+
+  const [sinRed, setSinRed] = useSinRed();
+
+  /**
+   * Hay un intento de camino al servidor.
+   *
+   * Mientras tanto no se admite otro, y lo que llegue por la escucha espera: si
+   * no, la fila se destaparía dos veces, una por cada camino.
+   */
+  const enviando = useRef(false);
+  const enElServidor = useRef<Jugada | null>(null);
+  const dondeEstoy = useRef('');
+  dondeEstoy.current = `${torneoId}:${fecha}`;
+
+  const alDia = useCallback((jugada: Jugada | null) => {
+    setPartida((previa) => partidaQueManda(previa, jugada));
+  }, []);
+
+  /**
+   * Qué jornada se juega: la de hoy, menos el cuarto de hora de medianoche.
+   *
+   * Quien tuviera la de ayer empezada y sin publicar la sigue viendo hasta
+   * terminarla, o hasta que se acabe el plazo. El servidor hace la misma cuenta.
+   */
+  const yaPublicada = useRef(miResultado);
+  yaPublicada.current = miResultado;
+  useEffect(() => {
+    const queda = msDeGracia();
+    if (!subirLaPartida || !lista || queda === 0) {
+      setFecha(hoy);
+      return;
+    }
+    let vigente = true;
+    const ayer = sumarDias(hoy, -1);
+    datos
+      .leerPartidaEnCurso(uid as string, torneoId, ayer)
+      .catch(() => null)
+      .then((deAyer) => {
+        if (!vigente) return;
+        const aMedias = !!deAyer && !yaPublicada.current(torneoId, ayer);
+        setFecha(aMedias ? ayer : hoy);
+      });
+    const reloj = setTimeout(() => setFecha(hoy), queda);
+    return () => {
+      vigente = false;
+      clearTimeout(reloj);
+    };
+  }, [torneoId, hoy, subirLaPartida, lista, uid]);
+
+  // Publicada la de anoche, se deja ver un momento y se pasa a la de hoy.
+  const hechaAnoche = fecha < hoy && publicada !== null;
+  useEffect(() => {
+    if (!hechaAnoche) return;
+    const reloj = setTimeout(() => setFecha(hoy), RESULTADO_MS);
+    return () => clearTimeout(reloj);
+  }, [hechaAnoche, hoy]);
 
   // Recuperar la partida al abrir la app o al cambiar de torneo.
   useEffect(() => {
@@ -183,37 +257,56 @@ export function useJuego() {
     setPartida(null);
     setFila({ letras: filaVacia(), cursor: 0 });
     setFilaAnimada(null);
-    cargarPartida(torneoId, fecha).then(async (guardada) => {
+    enElServidor.current = null;
+    if (!lista) return;
+    let dejar = () => {};
+    cargarPartida(torneoId, fecha).then((guardada) => {
       if (!vigente) return;
       const enElMovil =
         guardada ?? partidaNueva(torneoId, fecha, impuestas, sinVocalesAlAbrir, pista);
-
-      /**
-       * Lo que diga el servidor, si lleva más intentos.
-       *
-       * Aquí es donde se cierra lo de los dos aparatos: el tablero del
-       * ordenador y el del móvil dejan de ser dos partidas distintas. Si falla
-       * la red se sigue con la del móvil, que es lo que permite jugar sin
-       * cobertura; lo que no puede pasar es que abrir el otro aparato devuelva
-       * intentos ya gastados.
-       */
       if (!subirLaPartida) {
         setPartida(enElMovil);
         return;
       }
-      const enElServidor = await datos
-        .leerPartidaEnCurso(uid as string, torneoId, fecha)
-        .catch(() => null);
-      if (!vigente) return;
-      setPartida(partidaQueManda(enElMovil, enElServidor));
+
+      /**
+       * Lo que diga el servidor, ahora y mientras se juega.
+       *
+       * Aquí es donde se cierra lo de los dos aparatos: el tablero del
+       * ordenador y el del móvil son el mismo, y lo que se pone en uno aparece
+       * en el otro. No se enseña nada hasta que contesta, para no dar por
+       * vacío un tablero que no lo está.
+       */
+      let primera = true;
+      dejar = datos.observarPartida(uid as string, torneoId, fecha, (jugada) => {
+        if (!vigente) return;
+        enElServidor.current = jugada;
+        if (primera) {
+          primera = false;
+          setPartida(partidaQueManda(enElMovil, jugada));
+          // Intentos puestos sin cobertura con la versión anterior: se suben.
+          if (continua(jugada, enElMovil)) {
+            datos.guardarIntentos(uid as string, torneoId, fecha, enElMovil).catch(() => {});
+          }
+        } else if (!enviando.current) {
+          alDia(jugada);
+        }
+      });
     });
     return () => {
       vigente = false;
+      dejar();
     };
-    // `impuestas` a propósito fuera: llega más tarde, cuando cargan los torneos
-    // y sus jornadas, y lo ajusta el efecto siguiente sin reiniciar la partida.
+    // `impuestas` a propósito fuera: si cambia, lo ajusta el efecto siguiente
+    // sin reiniciar la partida.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [torneoId, fecha]);
+  }, [torneoId, fecha, lista, subirLaPartida, uid]);
+
+  // Cada paso queda también en el móvil: es lo que guarda las palabras
+  // impuestas tal y como estaban al empezar.
+  useEffect(() => {
+    if (partida && partida.intentos.length > 0) guardarPartida(partida);
+  }, [partida]);
 
   /**
    * Las palabras impuestas se confirman al cargar los torneos, que tarda un
@@ -257,14 +350,19 @@ export function useJuego() {
     );
   }, [pista]);
 
-  // Cambio de jornada con la app abierta: a medianoche entra palabra nueva.
+  // El escudo gastado en otro aparato también vale en éste.
+  const protegido =
+    activo.tipo === 'torneo' && fecha === hoy && blueshellsDe(torneoId).protegido;
   useEffect(() => {
-    const espera = Math.min(msHastaProximaJornada() + 1000, 2 ** 31 - 1);
-    const reloj = setTimeout(() => setFecha(fechaJuego()), espera);
-    return () => clearTimeout(reloj);
-  }, [fecha]);
+    if (!protegido) return;
+    setPartida((previa) =>
+      previa?.obligaciones?.some((o) => o.motivo === 'blueshell')
+        ? { ...previa, obligaciones: sinBlueshells(previa.obligaciones) }
+        : previa
+    );
+  }, [protegido, partida?.obligaciones]);
 
-  // Publicar el resultado en el torneo. Se reintenta si vuelve la conexión.
+  // Publicar el resultado en el torneo. Se reintenta al volver la conexión.
   useEffect(() => {
     if (!partida || partida.estado === 'jugando' || partida.enviado) return;
     if (partida.torneoId === 'libre') return;
@@ -273,23 +371,36 @@ export function useJuego() {
 
     const acertada = partida.estado === 'ganada';
     const intentos = partida.intentos.length;
-    publicar(partida.torneoId, partida.fecha, {
-      intentos,
-      acertada,
-      puntos: puntosDe(intentos, acertada),
-      patron: patronCompartible(partida.intentos, solucion),
-    })
-      .then(() => {
-        setPartida((previa) => {
-          if (!previa || previa.fecha !== partida.fecha) return previa;
-          if (previa.torneoId !== partida.torneoId) return previa;
-          const actualizada = { ...previa, enviado: true };
-          guardarPartida(actualizada);
-          return actualizada;
-        });
+    // El servidor sólo acepta lo que conste en la partida guardada, así que
+    // antes de publicar se asegura de que está.
+    const guardada = subirLaPartida
+      ? datos.guardarIntentos(uid as string, partida.torneoId, partida.fecha, partida)
+      : Promise.resolve(partida);
+    guardada
+      .then((jugada) => {
+        if (jugada.intentos.join() !== partida.intentos.join()) {
+          alDia(jugada);
+          return false;
+        }
+        return publicar(partida.torneoId, partida.fecha, {
+          intentos,
+          acertada,
+          puntos: puntosDe(intentos, acertada),
+          patron: patronCompartible(partida.intentos, solucion),
+        }).then(() => true);
       })
-      .catch(() => {});
-  }, [partida, publicar, solucion, publicada]);
+      .then((publicado) => {
+        if (!publicado) return;
+        setPartida((previa) =>
+          previa?.fecha === partida.fecha && previa.torneoId === partida.torneoId
+            ? { ...previa, enviado: true }
+            : previa
+        );
+      })
+      .catch((fallo) => {
+        if (tipoDeFallo(fallo) === 'sin-red') setSinRed(true);
+      });
+  }, [partida, publicar, solucion, publicada, subirLaPartida, uid, alDia, sinRed, setSinRed]);
 
   const jugando = partida?.estado === 'jugando';
 
@@ -332,7 +443,7 @@ export function useJuego() {
   );
 
   const enviar = useCallback(async () => {
-    if (!partida || partida.estado !== 'jugando') return;
+    if (!partida || partida.estado !== 'jugando' || enviando.current) return;
     if (publicada) {
       mostrarAviso('Esta jornada ya la tienes jugada');
       return;
@@ -392,19 +503,52 @@ export function useJuego() {
         ? 'perdida'
         : 'jugando';
 
-    const actualizada: PartidaLocal = { ...partida, intentos, estado };
-    setPartida(actualizada);
+    /**
+     * En torneo, el intento no cuenta —ni enseña los colores— hasta que consta
+     * en el servidor. Sin conexión no se juega: es lo que impide probar
+     * palabras a escondidas y publicar luego la partida que interese.
+     */
+    if (subirLaPartida) {
+      const aqui = dondeEstoy.current;
+      enviando.current = true;
+      let queda: Jugada;
+      const tarda = setTimeout(() => mostrarAviso('Enviando el intento…', AVISO_LARGO_MS * 2), TARDA_MS);
+      try {
+        queda = await datos.guardarIntentos(uid as string, torneoId, fecha, { intentos, estado });
+      } catch (fallo) {
+        if (dondeEstoy.current !== aqui) return;
+        alDia(enElServidor.current);
+        setTemblor((n) => n + 1);
+        const sinConexion = tipoDeFallo(fallo) === 'sin-red';
+        if (sinConexion) setSinRed(true);
+        mostrarAviso(
+          sinConexion
+            ? 'Sin conexión: el intento no se ha enviado'
+            : fecha < hoy
+              ? 'Se acabó el plazo de la jornada de ayer'
+              : 'No se ha podido guardar el intento. Recarga la app',
+          AVISO_LARGO_MS
+        );
+        return;
+      } finally {
+        clearTimeout(tarda);
+        enviando.current = false;
+      }
+      setAviso(null);
+      setSinRed(false);
+      if (dondeEstoy.current !== aqui) return;
+      if (queda.intentos.join() !== intentos.join()) {
+        alDia(queda);
+        mostrarAviso('Ya habías seguido en otro aparato', AVISO_LARGO_MS);
+        return;
+      }
+    }
+
+    setPartida({ ...partida, intentos, estado });
     setFila({ letras: filaVacia(), cursor: 0 });
     setFilaAnimada(intentos.length - 1);
-    guardarPartida(actualizada);
-    // Sin esperar: el tablero no se queda parado por la red, y si el envío
-    // falla la partida sigue en el móvil. Lo que importa es que el otro
-    // aparato no encuentre el tablero en blanco.
-    if (subirLaPartida) {
-      datos
-        .guardarPartidaEnCurso(uid as string, torneoId, fecha, { intentos, estado })
-        .catch(() => {});
-    }
+    // Por si mientras iba el intento ha llegado otro desde otro aparato.
+    if (subirLaPartida) alDia(enElServidor.current);
 
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light).catch(() => {});
 
@@ -427,7 +571,10 @@ export function useJuego() {
         LONGITUD * 240
       );
     }
-  }, [partida, borrador, solucion, mostrarAviso, nombreDe, publicada]);
+  }, [
+    partida, borrador, solucion, mostrarAviso, nombreDe, publicada,
+    subirLaPartida, uid, torneoId, fecha, hoy, alDia, setSinRed,
+  ]);
 
   const intentos = partida?.intentos ?? [];
   const obligaciones = partida?.obligaciones ?? [];
@@ -447,13 +594,15 @@ export function useJuego() {
    * palabra hasta que llegara la actualización de la jornada.
    */
   const protegerse = useCallback(async () => {
-    await usarProteccion(torneoId);
-    setPartida((previa) => {
-      if (!previa) return previa;
-      const actualizada = { ...previa, obligaciones: sinBlueshells(previa.obligaciones ?? []) };
-      guardarPartida(actualizada);
-      return actualizada;
-    });
+    try {
+      await usarProteccion(torneoId);
+    } catch (e) {
+      mostrarAviso(e instanceof Error ? e.message : 'No se ha podido gastar el escudo', AVISO_LARGO_MS);
+      return;
+    }
+    setPartida((previa) =>
+      previa ? { ...previa, obligaciones: sinBlueshells(previa.obligaciones ?? []) } : previa
+    );
     mostrarAviso('Protección gastada: hoy no te obliga ninguna blueshell');
   }, [torneoId, usarProteccion, mostrarAviso]);
 
@@ -477,6 +626,7 @@ export function useJuego() {
     puedeProtegerse:
       balasPendientes > 0 &&
       partida?.estado === 'jugando' &&
+      fecha === hoy &&
       blueshellsDe(torneoId).puedoProteger,
     protegerse,
     fecha,
@@ -492,6 +642,8 @@ export function useJuego() {
     filaAnimada,
     temblor,
     aviso,
+    /** En torneo no se puede poner nada hasta que vuelva la conexión. */
+    sinRed: sinRed && subirLaPartida,
     puntos: partida ? puntosDe(partida.intentos.length, partida.estado === 'ganada') : 0,
     escribir,
     borrar,

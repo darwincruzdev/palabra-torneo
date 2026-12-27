@@ -13,7 +13,7 @@ import { numeroJornada, solucionDe } from '../game/palabras';
 import { colorDeTorneo } from '../game/emblema';
 import { rejillasVisibles } from '../game/pendientes';
 import { normalizarAvatar } from '../game/avatares';
-import { mesLargo } from '../game/temporada';
+import { mesDe, mesLargo, primerDiaDelMes } from '../game/temporada';
 import { useApp } from '../estado/AppContext';
 import { colores, espaciado, fuentes, texto as escala } from '../tema';
 import type { DiaTorneo, Torneo } from '../tipos';
@@ -41,7 +41,12 @@ export function PantallaHistorial({ torneoId, volver }: Props) {
   const dias = useMemo(() => {
     if (!torneo) return [];
     return (jornadas[torneo.id] ?? [])
-      .filter((d) => d.fecha <= hoy && d.fecha >= torneo.fechaInicio)
+      .filter(
+        (d) =>
+          d.fecha <= hoy &&
+          d.fecha >= torneo.fechaInicio &&
+          d.fecha >= primerDiaDelMes(mesDe(hoy))
+      )
       .sort((a, b) => b.fecha.localeCompare(a.fecha));
   }, [jornadas, torneo, hoy]);
 
