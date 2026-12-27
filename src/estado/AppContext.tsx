@@ -112,6 +112,13 @@ import {
 } from '../game/casa';
 import { puestoEn, suerteDe as suerteDelPuesto, type Puesto } from '../game/puesto';
 import {
+  ambienteDe,
+  apuntarEstilo,
+  realceEn,
+  type Ambiente,
+  type HistorialEstilo,
+} from '../game/estilo';
+import {
   COSTE_READOPTAR,
   COSTE_RESUCITAR,
   adoptar,
@@ -127,6 +134,7 @@ import {
   readoptar,
   resucitar,
   LARGO_NOMBRE,
+  mudar,
   cerrarDias,
   despensaDe,
   ganadoPorDia,
@@ -252,6 +260,8 @@ type Estado = {
   puestoDe: (torneoId: string, quien: string) => Puesto;
   /** Lo que su puesto le hace hoy a la mascota de alguien: ver `puesto.ts`. */
   suerteDe: (torneoId: string, quien: string) => Suerte;
+  /** Cuánto destaca su ropa ahora: de -1 (envidia) a 1 (admirada). */
+  realceDe: (torneoId: string, quien: string) => number;
   adoptarMascota: (
     torneoId: string,
     especie: Especie,
@@ -437,6 +447,8 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const [jornadas, setJornadas] = useState<Record<string, DiaTorneo[]>>({});
   /** Las mascotas de cada liga, por uid. Se escuchan en vivo: el parque las saca juntas. */
   const [mascotas, setMascotas] = useState<Record<string, Record<string, Mascota>>>({});
+  /** Cómo ha ido vestida cada una. Sin la liga dentro es que aún no ha llegado. */
+  const [estilos, setEstilos] = useState<Record<string, Record<string, HistorialEstilo>>>({});
   const [visitasDeMaqueta, setVisitasDeMaqueta] = useState<Record<string, VisitaGuardada[]>>({});
   /**
    * La comida ganada en los meses ya cerrados de cada liga.
@@ -566,6 +578,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     setTorneos(inventados.torneos);
     setJornadas(inventados.jornadas);
     setMascotas(inventados.mascotas);
+    setEstilos(inventados.estilos);
     setVisitasDeMaqueta(inventados.visitas);
     setResumenes(inventados.resumenes);
     /**
@@ -621,6 +634,9 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       ),
       datos.observarMascotas(torneo.id, (bichos) =>
         setMascotas((previo) => ({ ...previo, [torneo.id]: bichos }))
+      ),
+      datos.observarEstilos(torneo.id, (suyos) =>
+        setEstilos((previo) => ({ ...previo, [torneo.id]: suyos }))
       ),
     ]);
     return () => cancelaciones.forEach((cancelar) => cancelar());
@@ -1339,17 +1355,96 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     (torneoId: string, quien: string) => puestoEn(tablasDelMes[torneoId] ?? [], quien),
     [tablasDelMes]
   );
+  /**
+   * Quién envidia a quién en cada liga, a lo largo del tiempo.
+   *
+   * Se rehace cuando alguien cambia de ropa, adopta, muere o se mueve en la
+   * tabla, y sólo la liga en la que ha pasado.
+   */
+  const ambientesHechos = useRef<Record<string, { con: unknown[]; ambiente: Ambiente }>>({});
+  const ambientes = useMemo(() => {
+    const hechos: typeof ambientesHechos.current = {};
+    for (const [torneoId, bichos] of Object.entries(mascotas)) {
+      const con = [bichos, estilos[torneoId], tablasDelMes[torneoId], hoy];
+      const antes = ambientesHechos.current[torneoId];
+      hechos[torneoId] =
+        antes && antes.con.every((x, i) => x === con[i])
+          ? antes
+          : {
+              con,
+              ambiente: ambienteDe({
+                mascotas: bichos,
+                historiales: estilos[torneoId] ?? {},
+                suerteDe: (quien) =>
+                  suerteDelPuesto(puestoDe(torneoId, quien), torneoId, quien, bichos[quien], hoy),
+                ahora: Date.now(),
+              }),
+            };
+    }
+    ambientesHechos.current = hechos;
+    return hechos;
+  }, [mascotas, estilos, tablasDelMes, puestoDe, hoy]);
   const suerteDe = useCallback(
-    (torneoId: string, quien: string): Suerte =>
-      suerteDelPuesto(
+    (torneoId: string, quien: string): Suerte => ({
+      ...suerteDelPuesto(
         puestoDe(torneoId, quien),
         torneoId,
         quien,
         mascotas[torneoId]?.[quien] ?? {},
         hoy
       ),
-    [puestoDe, mascotas, hoy]
+      animo: ambientes[torneoId]?.ambiente.animo[quien],
+    }),
+    [puestoDe, mascotas, ambientes, hoy]
   );
+  const realceDe = useCallback(
+    (torneoId: string, quien: string) =>
+      realceEn(ambientes[torneoId]?.ambiente, quien, Date.now()),
+    [ambientes]
+  );
+  /** Cuándo murió la mía, si está muerta. */
+  const murioLaMia = useCallback(
+    (torneoId: string, ahora: number): number | null => {
+      const cuando = uid ? ambientes[torneoId]?.ambiente.muertes[uid] : undefined;
+      return cuando !== undefined && cuando <= ahora ? cuando : null;
+    },
+    [ambientes, uid]
+  );
+  /**
+   * Deja apuntado cómo va vestida la mía después de un cambio.
+   *
+   * Se manda sin esperar a que se guarde la mascota: Firestore escribe por
+   * orden, y si aquélla rebota, ésta también.
+   */
+  const apuntar = useCallback(
+    (torneoId: string, antes: Mascota | null, despues: Mascota, ahora: number, murio: number | null = null) => {
+      if (!uid || !estilos[torneoId]) return;
+      const nuevo = apuntarEstilo(estilos[torneoId][uid], antes, despues, ahora, murio);
+      if (!nuevo) return;
+      setEstilos((previo) => ({
+        ...previo,
+        [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: nuevo },
+      }));
+      if (!datos.hayFirebase) return;
+      datos.guardarEstilo(torneoId, uid, nuevo).catch(avisarDelFallo('cómo va vestida'));
+    },
+    [uid, estilos]
+  );
+  /*
+    Lo que falte por apuntar: la primera vez, o si se vistió con una versión
+    de la app que no apuntaba. Con un respiro, que el cambio y su apunte llegan
+    por separado y no hay que adelantarse.
+  */
+  useEffect(() => {
+    if (!uid || !datos.hayFirebase || (MAQUETA_ACTIVA && !sesion.usuario)) return;
+    const reloj = setTimeout(() => {
+      for (const torneoId of Object.keys(estilos)) {
+        const mia = mascotas[torneoId]?.[uid];
+        if (mia && murioLaMia(torneoId, Date.now()) === null) apuntar(torneoId, mia, mia, Date.now());
+      }
+    }, 5000);
+    return () => clearTimeout(reloj);
+  }, [uid, sesion.usuario, estilos, mascotas, murioLaMia, apuntar]);
   const adoptarMascota = useCallback(
     async (
       torneoId: string,
@@ -1365,12 +1460,13 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         ...previo,
         [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: bicho },
       }));
-      if (!datos.hayFirebase) return;
-      await datos
-        .guardarMascota(torneoId, uid, bicho)
-        .catch(avisarDelFallo('la mascota recién adoptada'));
+      const guardada = datos.hayFirebase
+        ? datos.guardarMascota(torneoId, uid, bicho)
+        : Promise.resolve();
+      apuntar(torneoId, null, bicho, bicho.adoptada);
+      await guardada.catch(avisarDelFallo('la mascota recién adoptada'));
     },
-    [uid, hoy]
+    [uid, hoy, apuntar]
   );
   const pintarMascota = useCallback(
     async (torneoId: string, colores: ColoresMascota): Promise<string | null> => {
@@ -1452,10 +1548,14 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         ...previo,
         [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: bicho },
       }));
-      if (!datos.hayFirebase) return;
-      await datos.guardarMascota(torneoId, uid, bicho).catch(() => {});
+      const guardada = datos.hayFirebase
+        ? datos.guardarMascota(torneoId, uid, bicho)
+        : Promise.resolve();
+      const ahora = Date.now();
+      if (murioLaMia(torneoId, ahora) === null) apuntar(torneoId, crudo, bicho, ahora);
+      await guardada.catch(() => {});
     },
-    [uid, mascotas, hoy]
+    [uid, mascotas, hoy, apuntar, murioLaMia]
   );
   const ponerMueble = useCallback(
     async (torneoId: string, ranura: RanuraCasa, id: IdMueble | null) => {
@@ -1465,7 +1565,9 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       const tiene = mueblesDe(crudo);
       if (id !== null && !tiene.includes(id)) return;
       const casa = conMueble(crudo.casa, ranura, id, tiene);
-      const bicho = { ...alDia(crudo, hoy), casa };
+      const ahora = Date.now();
+      const antes = alDia(crudo, hoy);
+      const bicho = mudar(antes, { ...antes, casa }, ahora, hoy, suerteDe(torneoId, uid));
       setMascotas((previo) => ({
         ...previo,
         [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: bicho },
@@ -1473,7 +1575,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       if (!datos.hayFirebase) return;
       await datos.guardarMascota(torneoId, uid, bicho).catch(avisarDelFallo('la casa'));
     },
-    [uid, mascotas, hoy]
+    [uid, mascotas, hoy, suerteDe]
   );
   /**
    * Resucitarla o cambiarla por otra. Devuelve por qué no se ha podido.
@@ -1497,13 +1599,17 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
 
       const antes = crudo;
       const bicho = nueva(alDia(crudo, hoy));
+      const ahora = Date.now();
       setMascotas((previo) => ({
         ...previo,
         [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: bicho },
       }));
-      if (!datos.hayFirebase) return null;
+      const guardada = datos.hayFirebase
+        ? datos.guardarMascota(torneoId, uid, bicho)
+        : Promise.resolve();
+      apuntar(torneoId, crudo, bicho, ahora, murioLaMia(torneoId, ahora) ?? ahora);
       try {
-        await datos.guardarMascota(torneoId, uid, bicho);
+        await guardada;
         return null;
       } catch (error) {
         // Si no se ha guardado, no ha pasado: se deja el cadáver donde estaba.
@@ -1515,7 +1621,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         return 'No se ha podido. Prueba otra vez.';
       }
     },
-    [uid, mascotas, comidaDe, hoy]
+    [uid, mascotas, comidaDe, hoy, apuntar, murioLaMia]
   );
   const resucitarMascota = useCallback(
     (torneoId: string) =>
@@ -1565,9 +1671,12 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         ...previo,
         [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: bicho },
       }));
-      if (!datos.hayFirebase) return null;
+      const guardada = datos.hayFirebase
+        ? datos.guardarMascota(torneoId, uid, bicho)
+        : Promise.resolve();
+      apuntar(torneoId, crudo, bicho, ahora, murioLaMia(torneoId, ahora));
       try {
-        await datos.guardarMascota(torneoId, uid, bicho);
+        await guardada;
         return null;
       } catch (error) {
         avisarDelFallo('la mascota nueva')(error);
@@ -1578,7 +1687,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         return 'No se ha podido. Prueba otra vez.';
       }
     },
-    [uid, mascotas, hoy]
+    [uid, mascotas, hoy, apuntar, murioLaMia]
   );
 
   const jubilarMascota = useCallback(
@@ -1586,7 +1695,12 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       relevar(
         torneoId,
         (vieja, ahora) => {
-          const falta = impedimentoParaJubilar(vieja, ahora, hoy);
+          const falta = impedimentoParaJubilar(
+            vieja,
+            ahora,
+            hoy,
+            uid ? suerteDe(torneoId, uid) : undefined
+          );
           if (falta) return falta;
           // Jubilar sube el nivel, así que ya puede elegir del que estrena.
           return estaDesbloqueada(especie, jubiladasDe(vieja) + 1)
@@ -1595,7 +1709,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         },
         (vieja, ahora) => jubilar(vieja, especie, nombre, ahora, hoy, colores)
       ),
-    [relevar, hoy]
+    [relevar, hoy, uid, suerteDe]
   );
 
   const canjearCodigoEn = useCallback(
@@ -1651,7 +1765,8 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       if (!crudo) return 'Primero adopta una mascota en esta liga.';
       // El saldo lo calcula el cliente con el historial de la liga; la regla
       // sólo puede comprobar que lo gastado suba lo que vale.
-      const compra = comprar(alDia(crudo, hoy), comidaDe(torneoId));
+      const alDiaDeHoy = alDia(crudo, hoy);
+      const compra = comprar(alDiaDeHoy, comidaDe(torneoId));
       if (!compra.ok) {
         return compra.motivo === 'sin-puntos'
           ? 'No te llegan los puntos.'
@@ -1660,13 +1775,19 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
             : 'Eso no está en la tienda.';
       }
       const antes = mascotas[torneoId]?.[uid];
+      const ahora = Date.now();
+      // Un mueble recién comprado se coloca solo: lo de antes, con la casa de antes.
+      const bicho = mudar(alDiaDeHoy, compra.mascota, ahora, hoy, suerteDe(torneoId, uid));
       setMascotas((previo) => ({
         ...previo,
-        [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: compra.mascota },
+        [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: bicho },
       }));
-      if (!datos.hayFirebase) return null;
+      const guardada = datos.hayFirebase
+        ? datos.guardarMascota(torneoId, uid, bicho)
+        : Promise.resolve();
+      if (murioLaMia(torneoId, ahora) === null) apuntar(torneoId, crudo, bicho, ahora);
       try {
-        await datos.guardarMascota(torneoId, uid, compra.mascota);
+        await guardada;
         return null;
       } catch {
         // Si no se ha guardado, no se ha comprado: se deshace.
@@ -1677,7 +1798,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         return 'No se ha podido comprar. Prueba otra vez.';
       }
     },
-    [uid, mascotas, hoy, comidaDe]
+    [uid, mascotas, hoy, comidaDe, suerteDe, apuntar, murioLaMia]
   );
   const comprarAccesorioDe = useCallback(
     (torneoId: string, id: IdAccesorio) =>
@@ -1702,7 +1823,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       const crudo = mascotas[torneoId]?.[uid];
       if (!crudo) return 'Aún no has adoptado ninguna.';
       const bicho = alDia(crudo, hoy);
-      if (estaMuerta(bicho, Date.now(), hoy)) {
+      if (estaMuerta(bicho, Date.now(), hoy, suerteDe(torneoId, uid))) {
         return 'Ha muerto. Resucítala o empieza con otra.';
       }
       const motivo = impedimento(accion, comidaDe(torneoId), detalle);
@@ -1728,14 +1849,16 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       if (!uid) return 'No has entrado.';
       if (duenyo === uid) return cuidar(torneoId, accion, detalle);
       const crudo = mascotas[torneoId]?.[duenyo];
-      if (crudo && estaMuerta(crudo, Date.now(), hoy)) return 'Ha muerto.';
+      if (crudo && estaMuerta(crudo, Date.now(), hoy, suerteDe(torneoId, duenyo))) {
+        return 'Ha muerto.';
+      }
       if (!crudo) return 'Esa mascota ya no está.';
       const mia = mascotas[torneoId]?.[uid];
       // Con la tuya muerta no se toca la de nadie. Ni para bien ni para mal:
       // quien ha dejado morir a la suya no anda por el parque dando mimos ni
       // tirando pelotazos hasta que la resucite o empiece con otra. Lo mismo
       // vale sin mascota aquí: en esta liga todavía no pintas nada.
-      const falta = sinMascotaViva(mia, Date.now(), hoy);
+      const falta = sinMascotaViva(mia, Date.now(), hoy, suerteDe(torneoId, uid));
       if (falta) return falta;
       const coste = costeDe(accion, detalle);
       const motivo = impedimento(accion, comidaDe(torneoId), detalle);
@@ -1878,6 +2001,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     comidaDe,
     puestoDe,
     suerteDe,
+    realceDe,
     adoptarMascota,
     pintarMascota,
     renombrarMascota,

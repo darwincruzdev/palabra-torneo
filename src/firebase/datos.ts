@@ -35,6 +35,7 @@ import type {
 } from '../tipos';
 import { fechaJuego } from '../game/fecha';
 import type { Mascota } from '../game/mascotas';
+import type { HistorialEstilo } from '../game/estilo';
 import { TOPE_VISITAS, type VisitaGuardada } from '../game/visitas';
 import { generarSemilla } from '../game/semilla';
 import { normalizarAvatar } from '../game/avatares';
@@ -805,7 +806,41 @@ export async function borrarMascota(torneoId: string, uid: string): Promise<void
     for (const d of libro.docs) lote.delete(d.ref);
     await lote.commit().catch(() => {});
   }
+  await deleteDoc(doc(baseDatos(), 'torneos', torneoId, 'estilos', uid)).catch(() => {});
   await deleteDoc(doc(baseDatos(), 'torneos', torneoId, 'mascotas', uid));
+}
+
+/* -------------------------------------------------------------------- estilo */
+
+function estilosDe(torneoId: string) {
+  return collection(baseDatos(), 'torneos', torneoId, 'estilos');
+}
+
+/** Cómo ha ido vestida cada una. Si no se puede leer, no se avisa de nada. */
+export function observarEstilos(
+  torneoId: string,
+  callback: (estilos: Record<string, HistorialEstilo>) => void
+): Unsubscribe {
+  return onSnapshot(
+    estilosDe(torneoId),
+    (todos) =>
+      callback(Object.fromEntries(todos.docs.map((d) => [d.id, d.data() as HistorialEstilo]))),
+    () => {}
+  );
+}
+
+/**
+ * Apunta un cambio de ropa.
+ *
+ * Va aparte de la mascota y justo detrás: la regla comprueba que lo último que
+ * dice es lo que lleva puesto, y si la mascota no se ha guardado, rebota.
+ */
+export async function guardarEstilo(
+  torneoId: string,
+  uid: string,
+  historial: HistorialEstilo
+): Promise<void> {
+  await setDoc(doc(estilosDe(torneoId), uid), historial);
 }
 
 /* ------------------------------------------------------------ borrar cuenta */

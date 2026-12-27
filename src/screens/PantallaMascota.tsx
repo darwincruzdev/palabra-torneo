@@ -61,6 +61,8 @@ import {
   SALUD_POR_MANZANA_CON_VENENO,
   puedePintarse,
 } from '../game/mascotas';
+import { beneficiosEnTexto } from '../game/beneficios';
+import { estiloDe, NOMBRE_SITUACION, situacionDe } from '../game/estilo';
 import { ManzanaEnvenenada } from '../components/ManzanaEnvenenada';
 import { NOMBRE_ESPECIE } from '../game/tiers';
 import {
@@ -134,6 +136,7 @@ export function PantallaMascota({
     uid,
     puestoDe,
     suerteDe,
+    realceDe,
   } = useApp();
   const insets = useSafeAreaInsets();
   const torneo = torneos.find((t) => t.id === torneoId) ?? null;
@@ -298,7 +301,7 @@ export function PantallaMascota({
     es lo que impide que quien ha dejado morir a la suya se dedique a reventar
     las de los demás gratis.
   */
-  const candado = deVisita ? sinMascotaViva(mia, Date.now(), hoy) : null;
+  const candado = deVisita ? sinMascotaViva(mia, Date.now(), hoy, uid ? suerteDe(torneoId, uid) : undefined) : null;
 
   return (
     <View style={[estilos.pantalla, { paddingTop: insets.top }]}>
@@ -333,6 +336,9 @@ export function PantallaMascota({
           bloqueo={candado}
           zona={puesto.zona}
         />
+        {!estado.muerta && beneficiosEnTexto(mascota.casa).length > 0 && (
+          <Texto style={estilos.beneficios}>{beneficiosEnTexto(mascota.casa).join(' · ')}</Texto>
+        )}
 
         {!deVisita && !estado.muerta && puedePintarse(mascota) && (
           <Pintado
@@ -435,6 +441,14 @@ export function PantallaMascota({
           {!deVisita && <Fila etiqueta="Comida" valor={`${comida}`} />}
           <Fila etiqueta="Tamaño" valor={tallaDe(crecimientoDe(mascota))} />
           <Fila etiqueta="Peso" valor={comoVaDePeso(estado.peso)} />
+          <Fila
+            etiqueta="Estilo"
+            valor={
+              estado.muerta
+                ? `${estiloDe(mascota.accesorios)}`
+                : `${estiloDe(mascota.accesorios)} · ${NOMBRE_SITUACION[situacionDe(realceDe(torneoId, suDuenyo))]}`
+            }
+          />
         </Tarjeta>
 
         {/*
@@ -480,7 +494,7 @@ export function PantallaMascota({
             mascotas={{
               jubiladas: jubiladasDe(mascota),
               diasParaJubilar: diasParaJubilar(mascota, Date.now()),
-              impedimento: impedimentoParaJubilar(mascota, Date.now(), hoy),
+              impedimento: impedimentoParaJubilar(mascota, Date.now(), hoy, suerteDe(torneoId, suDuenyo)),
               cambiosLibres: cambiosLibresDe(mascota),
               elegir: (especie, con) => {
                 setElegida(especie);
@@ -1089,6 +1103,7 @@ const estilos = StyleSheet.create({
   renombrar: { gap: espaciado.sm },
   escenario: { alignItems: 'center', justifyContent: 'center', paddingVertical: espaciado.sm },
   comentario: { color: colores.presente, textAlign: 'center' },
+  beneficios: { color: colores.escudo, textAlign: 'center', fontSize: 12 },
   porElPuesto: { color: colores.textoSuave, textAlign: 'center', fontSize: 13 },
   porElPuestoArriba: { color: colores.oro },
   aviso: { color: colores.peligro, textAlign: 'center' },

@@ -1192,8 +1192,10 @@ service cloud.firestore {
         //
         // Los tres ritmos son los de `VACIA_EN` en `game/mascotas.ts` —24, 36
         // y 30 horas— con el peor caso de la edad: a una vieja le va todo un
-        // 30 % más deprisa (`RITMO_EDAD` en `game/edad.ts`). **Si cambian allí
-        // hay que cambiarlos aquí**, o una visita honrada empezará a rebotar.
+        // 30 % más deprisa (`RITMO_EDAD` en `game/edad.ts`). La felicidad,
+        // además, con toda la envidia encima (`ENVIDIA_MAXIMA` en
+        // `game/estilo.ts`): 30 entre 1,3 y entre 1,3 son 17,7. **Si cambian
+        // allí hay que cambiarlos aquí**, o una visita honrada rebotará.
         //
         // La limpieza, con el reloj del último de la tabla, que se ensucia el
         // doble (`ENSUCIA` en `puesto.ts`): 36 entre 2 y entre 1,3 son 13,8. El
@@ -1218,7 +1220,7 @@ service cloud.firestore {
           let d = request.resource.data;
           return d.hambre >= reloj('hambre', 9.2) - 0.001
             && d.limpieza >= reloj('limpieza', 13.8) - 0.001
-            && d.felicidad >= reloj('felicidad', 23) - 0.001
+            && d.felicidad >= reloj('felicidad', 17.7) - 0.001
             && d.salud >= resource.data.salud - horasDeVisita() * 15.0
                           - margenDelVeneno() - 0.001;
         }
@@ -1250,12 +1252,12 @@ service cloud.firestore {
 
         // Sin ración, el hambre se queda como la deja el reloj: llenarla sin
         // pagar sería comida gratis. Aquí el reloj es el lento —veinticuatro
-        // horas, el de una mascota en condiciones—, porque esto es el tope de
-        // arriba: a una flaca el reloj la deja más baja todavía, y más baja
-        // pasa.
+        // horas entre 0,85, el de una con el mejor comedero (`POR_GAMA` en
+        // `game/beneficios.ts`)—, porque esto es el tope de arriba: a una
+        // flaca el reloj la deja más baja todavía, y más baja pasa.
         function hambreSinComer() {
           let h = request.resource.data.hambre;
-          return h <= reloj('hambre', 24) + 0.001 || h <= 0.001;
+          return h <= reloj('hambre', 28.24) + 0.001 || h <= 0.001;
         }
 
         // Lo que da quien visita sale de su despensa: su `donado` de ese día
@@ -1430,6 +1432,78 @@ service cloud.firestore {
                 || getAfter(suya).data.get('regalado', {}).get(d.dia, 0)
                    == antes.get('regalado', {}).get(d.dia, 0) + 1);
         }
+      }
+
+      // Cómo ha ido vestida cada mascota, y desde cuándo: de aquí sale la
+      // envidia (`game/estilo.ts`).
+      //
+      // Va en su documento y en su propia petición, detrás de la mascota, para
+      // no gastar del presupuesto de ésta. Lo que se vigila es que nadie
+      // reescriba el pasado: lo de antes se queda como estaba, lo último es lo
+      // que la mascota lleva puesto de verdad, y su hora es la de ahora.
+      match /estilos/{duenyo} {
+        function suyo() {
+          return esMiembro(torneoId) && request.auth.uid == duenyo;
+        }
+
+        // Diez minutos hacia atrás y cinco hacia delante, por los relojes.
+        function esDeAhora(cuando) {
+          return cuando is number
+            && cuando >= request.time.toMillis() - 600000
+            && cuando <= request.time.toMillis() + 300000;
+        }
+
+        function comoVaVestida() {
+          let t = request.resource.data.tramos;
+          let u = t[t.size() - 1];
+          let m = get(/databases/$(database)/documents/torneos/$(torneoId)/mascotas/$(duenyo)).data;
+          return request.resource.data.keys().hasOnly(['tramos'])
+            && t is list && t.size() <= 40
+            && u.keys().hasOnly(['desde', 'ropa'])
+            && u.ropa == m.get('accesorios', {});
+        }
+
+        // `n` tramos nuevos detrás de los que había. Sólo se pierden los más
+        // viejos, y sólo cuando ya no caben.
+        function anyade(n) {
+          let t = request.resource.data.tramos;
+          let v = resource.data.tramos;
+          let q = t.size() - n;
+          return q > 0 && q <= v.size()
+            && (q == v.size() || t.size() == 40)
+            && t[0:q] == v[v.size() - q:v.size()]
+            && esDeAhora(t[t.size() - 1].desde);
+        }
+
+        // El rato que estuvo muerta, antes de volver.
+        function estuvoFuera() {
+          let t = request.resource.data.tramos;
+          let v = resource.data.tramos;
+          let f = t[t.size() - 2];
+          return f.keys().hasOnly(['desde', 'fuera']) && f.fuera == true
+            && f.desde is number
+            && f.desde >= v[v.size() - 1].desde
+            && f.desde <= t[t.size() - 1].desde;
+        }
+
+        // Vestirse entera son varios toques seguidos: se corrige el último.
+        function retoca() {
+          let t = request.resource.data.tramos;
+          let v = resource.data.tramos;
+          return t.size() == v.size() && t.size() > 1
+            && t[0:t.size() - 1] == v[0:v.size() - 1]
+            && t[t.size() - 1].desde == v[v.size() - 1].desde
+            && esDeAhora(t[t.size() - 1].desde);
+        }
+
+        allow read: if esMiembro(torneoId);
+        allow create: if suyo() && comoVaVestida()
+          && request.resource.data.tramos.size() <= 3
+          && request.resource.data.tramos[request.resource.data.tramos.size() - 1].desde
+             <= request.time.toMillis() + 300000;
+        allow update: if suyo() && comoVaVestida()
+          && (retoca() || anyade(1) || (anyade(2) && estuvoFuera()));
+        allow delete: if conSesion() && request.auth.uid == duenyo;
       }
     }
   }

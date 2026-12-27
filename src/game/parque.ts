@@ -1010,7 +1010,9 @@ export type Icono =
   | 'destello'
   | 'manzana'
   | 'enfado'
-  | 'gota';
+  | 'gota'
+  /** El bocadillo de la que mira de reojo lo que lleva otra. */
+  | 'envidia';
 
 /**
  * Lo que se le pasa por la cabeza.

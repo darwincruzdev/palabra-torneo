@@ -759,3 +759,114 @@ describe('hacia dónde mira', () => {
     assert.ok(otra!.some((p) => p.haz === 'pose' && p.mira === 'a'));
   });
 });
+
+describe('la envidia en el parque', () => {
+  const POR_AHI: Punto[] = [
+    { x: 80, y: 200 }, { x: 300, y: 220 }, { x: 90, y: 420 }, { x: 310, y: 460 },
+    { x: 190, y: 480 }, { x: 60, y: 330 },
+  ];
+  const conRealces = (realces: number[], mas: Partial<Ser>[] = []) =>
+    mundoCon(
+      realces.map((realce, i) => ({
+        uid: `u${i}`,
+        especie: ESPECIES[i],
+        donde: i === 0 ? { x: 190, y: 320 } : POR_AHI[i - 1],
+        mas: { realce, proxEnvidia: INICIO + 1000 * i, ...mas[i] },
+      }))
+    );
+  /** Diez minutos de parque, mirando a cada latido. */
+  function correr(m: Mundo<Ser>, mira: (ahora: number) => void, minutos = 10) {
+    let ahora = INICIO;
+    while (ahora < INICIO + minutos * 60_000) {
+      const falta = latir(m, ahora);
+      mira(ahora);
+      ahora += falta;
+    }
+  }
+  /** El corro más grande que ha tenido la primera. */
+  function corroDe(m: Mundo<Ser>): number {
+    let mayor = 0;
+    correr(m, () => {
+      mayor = Math.max(mayor, [...m.seres.values()].filter((v) => v.admira?.uid === 'u0').length);
+    });
+    return mayor;
+  }
+
+  it('si van todas parecidas, nadie mira a nadie ni se pavonea', () => {
+    const m = conRealces([0, 0, 0, 0, 0]);
+    correr(m, () => {
+      for (const v of m.seres.values()) {
+        assert.equal(v.admira, null);
+        assert.ok(v.que !== 'envidia' && v.que !== 'pavoneo');
+        assert.notEqual(v.icono, 'envidia');
+      }
+    });
+  });
+
+  it('la que envidia se acerca, la mira, la sigue y se le nota; la otra se luce', () => {
+    const m = conRealces([1, -0.8, -0.5, 0]);
+    const visto = { cerca: false, mirando: false, siguiendo: false, bocadillo: false, lucida: false };
+    correr(m, (ahora) => {
+      const estrella = m.seres.get('u0')!;
+      assert.equal(estrella.admira, null);
+      assert.equal(m.seres.get('u3')!.admira, null, 'la de la media, a lo suyo');
+      visto.lucida ||= estrella.que === 'pavoneo';
+      for (const uid of ['u1', 'u2']) {
+        const v = m.seres.get(uid)!;
+        if (v.que !== 'envidia') continue;
+        const [aqui, alli] = [posicionDe(v, ahora), posicionDe(estrella, ahora)];
+        const lejos = distancia(aqui, alli);
+        visto.cerca ||= lejos < 95;
+        visto.siguiendo ||= v.paso?.haz === 'tras';
+        visto.bocadillo ||= v.icono === 'envidia' && ahora < v.iconoHasta;
+        if (v.paso?.haz === 'pose' && ahora === v.inicio && Math.abs(alli.x - aqui.x) > 2) {
+          assert.equal(v.mira, alli.x > aqui.x ? 'der' : 'izq', 'mira hacia ella');
+          visto.mirando = true;
+        }
+      }
+    });
+    assert.deepEqual(visto, { cerca: true, mirando: true, siguiendo: true, bocadillo: true, lucida: true });
+  });
+
+  it('cuanto más destaca, más la rodean', () => {
+    const [poco, mucho] = [0.1, 1].map((r) => corroDe(conRealces([r, -1, -1, -1, -1, -1])));
+    assert.equal(poco, 1);
+    assert.ok(mucho >= 3, `${mucho}`);
+  });
+
+  it('en el corro cada una tiene su sitio', () => {
+    const m = conRealces([1, -1, -1, -1, -1, -1]);
+    correr(m, () => {
+      const sitios = [...m.seres.values()].flatMap((v) => (v.admira ? [v.admira.sitio] : []));
+      assert.equal(new Set(sitios).size, sitios.length);
+    });
+  });
+
+  it('las enfermas no están para eso, y a una muerta no la admira nadie', () => {
+    const enferma = conRealces([1, -1], [{}, { humor: 'enferma' }]);
+    correr(enferma, () => assert.equal(enferma.seres.get('u1')!.admira, null));
+    const m = conRealces([1, -1, -1]);
+    let seMurio = false;
+    correr(m, () => {
+      const estrella = m.seres.get('u0')!;
+      if (!seMurio && m.seres.get('u1')!.admira) {
+        estrella.humor = 'muerta';
+        seMurio = true;
+        latir(m, m.seres.get('u1')!.inicio + 1);
+      }
+      if (seMurio) assert.equal(m.seres.get('u1')!.admira, null);
+    });
+    assert.ok(seMurio);
+  });
+
+  it('la vieja no corre detrás de nadie', () => {
+    const m = mundoCon([
+      { uid: 'u0', especie: 'gatito', donde: { x: 190, y: 320 }, mas: { realce: 1 } },
+      { uid: 'u1', especie: 'perro', donde: { x: 80, y: 200 }, edad: 'vieja', mas: { realce: -1, proxEnvidia: INICIO } },
+    ]);
+    correr(m, () => {
+      const v = m.seres.get('u1')!;
+      if (v.que === 'envidia' && v.paso?.haz === 'ir') assert.notEqual(v.paso.marcha, 'trote');
+    });
+  });
+});

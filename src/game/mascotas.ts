@@ -2,16 +2,19 @@ import type { AccesoriosGuardados, CasaGuardada, DiaTorneo } from '../tipos';
 import type { IdAccesorio } from './accesorios';
 import { normalizarColores, type ColoresMascota } from './colores';
 import { ZONA_HORARIA } from './constantes';
+import { BENEFICIOS_DESDE, beneficiosDe, factoresDe } from './beneficios';
 import {
+  conAjustes,
   cuandoLleve,
   edadDe,
   horasDeBarra,
   recuperaA,
   trechosDesde,
+  type Ajuste,
   type Edad,
   type Trecho,
 } from './edad';
-import { sumarDias } from './fecha';
+import { fechaJuego, inicioDelDia, sumarDias } from './fecha';
 
 /**
  * La mascota de cada uno: adoptar, cuidar y verla crecer.
@@ -823,7 +826,7 @@ type Reloj = {
   hambre: number;
   limpieza: number;
   felicidad: number;
-  /** Las edades por las que va pasando, con lo que aprieta cada una. */
+  /** Lo que aprieta cada rato: su edad, su casa y la envidia, ya multiplicado. */
   trechos: Trecho[];
   /** Si la flacura dobla la caída de la salud. */
   flaca: boolean;
@@ -833,14 +836,27 @@ type Reloj = {
   conVeneno: (horas: number) => boolean;
 };
 
-/** El reloj de una mascota, con su edad, su puesto, su flacura y su veneno. */
-function relojDe(mascota: Mascota, ensucia: number): Reloj {
+/** El reloj de una mascota, con su edad, su casa, la envidia, su puesto, su flacura y su veneno. */
+function relojDe(mascota: Mascota, { ensucia = 1, animo = [] }: Partial<Suerte>): Reloj {
   const flaca = estaFlaca(mascota);
+  const horas = (cuando: number) => Math.max(0, (cuando - mascota.medida) / HORA);
+  const suCasa: Ajuste = {
+    desde: horas(BENEFICIOS_DESDE),
+    hasta: Infinity,
+    factores: factoresDe(mascota.casa),
+  };
+  const envidia = animo.map(
+    (t): Ajuste => ({
+      desde: horas(t.desde),
+      hasta: horas(t.hasta),
+      factores: { felicidad: t.ritmo },
+    })
+  );
   return {
     hambre: VACIA_EN.hambre / (flaca ? RITMO_FLACA : 1),
     limpieza: VACIA_EN.limpieza / Math.max(1, ensucia),
     felicidad: VACIA_EN.felicidad,
-    trechos: trechosDesde(mascota, mascota.medida),
+    trechos: conAjustes(conAjustes(trechosDesde(mascota, mascota.medida), [suCasa]), envidia),
     flaca,
     golpes: golpesDeVeneno(mascota),
     conVeneno: (horas) => estaEnvenenada(mascota, mascota.medida + horas * HORA),
@@ -877,7 +893,12 @@ export type Suerte = {
   ensucia: number;
   /** Si hoy le ha tocado estar mala y nadie la ha curado. */
   mala: boolean;
+  /** Lo que la envidia le hace a su felicidad, rato a rato. Ver `estilo.ts`. */
+  animo?: TramoAnimo[];
 };
+
+/** Un rato, en ms, y por cuánto multiplica lo que le baja la felicidad. */
+export type TramoAnimo = { desde: number; hasta: number; ritmo: number };
 
 export const SIN_SUERTE: Suerte = { ensucia: 1, mala: false };
 
@@ -909,7 +930,7 @@ export function estadoAhora(
   ahora: number,
   suerte: Suerte = SIN_SUERTE
 ): Estado {
-  const natural = barrasAhora(mascota, ahora, suerte.ensucia);
+  const natural = barrasAhora(mascota, ahora, suerte);
   if (!suerte.mala) return natural;
   return { ...natural, salud: Math.min(natural.salud, SALUD_MALA), enferma: true };
 }
@@ -922,9 +943,9 @@ export function estadoAhora(
  * día la dejaría tocada los siguientes, y una visita —que no puede bajarle
  * la salud— no podría escribirla.
  */
-function barrasAhora(mascota: Mascota, ahora: number, ensucia: number): Estado {
+function barrasAhora(mascota: Mascota, ahora: number, suerte: Partial<Suerte>): Estado {
   const horas = Math.max(0, (ahora - mascota.medida) / HORA);
-  const reloj = relojDe(mascota, ensucia);
+  const reloj = relojDe(mascota, suerte);
   const cuenta = saludHasta(mascota, horas, reloj);
 
   // Si se murió por el camino, el cadáver se queda como estaba en ese
@@ -1257,10 +1278,11 @@ export function ayunosTotalesAhora(mascota: Mascota, hoy: string): number {
 export function sinMascotaViva(
   mia: Mascota | null | undefined,
   ahora: number,
-  hoy: string
+  hoy: string,
+  suerte?: Suerte
 ): string | null {
   if (!mia) return 'Necesitas tu propia mascota en esta liga para tocar la de otro.';
-  if (estaMuerta(mia, ahora, hoy)) {
+  if (estaMuerta(mia, ahora, hoy, suerte)) {
     return `${mia.nombre} ha muerto. Resucítala o empieza con otra para volver al parque.`;
   }
   return null;
@@ -1270,9 +1292,73 @@ export function sinMascotaViva(
  * Si está muerta, por lo que sea. La única pregunta que hay que hacerse antes
  * de dejar que alguien la toque.
  */
-export function estaMuerta(mascota: Mascota, ahora: number, hoy: string): boolean {
+export function estaMuerta(
+  mascota: Mascota,
+  ahora: number,
+  hoy: string,
+  suerte: Suerte = SIN_SUERTE
+): boolean {
   if (ayunosTotalesAhora(mascota, hoy) >= AYUNOS_MORTALES) return true;
-  return barrasAhora(mascota, ahora, 1).muerta;
+  return barrasAhora(mascota, ahora, suerte).muerta;
+}
+
+/**
+ * Cuándo se muere si nadie la toca, o null si llega viva a `hasta`.
+ *
+ * Lo que ocurra antes: que se le acabe la salud, o que se cierre su segundo
+ * día seguido sin probar bocado.
+ */
+export function cuandoMuere(
+  mascota: Mascota,
+  hasta: number,
+  suerte: Partial<Suerte> = {}
+): number | null {
+  const cuando: number[] = [];
+  const horas = Math.max(0, (hasta - mascota.medida) / HORA);
+  const { muertaEn } = saludHasta(mascota, horas, relojDe(mascota, suerte));
+  if (muertaEn !== null) cuando.push(mascota.medida + muertaEn * HORA);
+
+  if (mascota.cerrado) {
+    const ultimo = fechaJuego(new Date(hasta));
+    let ayunos = mascota.ayunosTotales ?? 0;
+    let fecha = sumarDias(mascota.cerrado, 1);
+    for (let n = 0; n < 400 && ayunos < AYUNOS_MORTALES && fecha < ultimo; n += 1) {
+      ayunos = comioEl(mascota, fecha) <= 0 ? ayunos + 1 : 0;
+      fecha = sumarDias(fecha, 1);
+    }
+    if (ayunos >= AYUNOS_MORTALES) cuando.push(inicioDelDia(fecha));
+  }
+  return cuando.length ? Math.min(...cuando) : null;
+}
+
+/**
+ * La misma con otra casa, y lo pasado ya cobrado con la de antes.
+ *
+ * Las barras se calculan desde `medida` con lo que haya puesto ahora: sin
+ * esto, colocar un comedero a última hora frenaría el hambre de todo el día.
+ */
+export function mudar(
+  antes: Mascota,
+  despues: Mascota,
+  ahora: number,
+  hoy: string,
+  suerte: Suerte = SIN_SUERTE
+): Mascota {
+  if (JSON.stringify(beneficiosDe(antes.casa)) === JSON.stringify(beneficiosDe(despues.casa))) {
+    return despues;
+  }
+  if (estaMuerta(antes, ahora, hoy, suerte)) return despues;
+  const cerrada = cerrarDias(antes, hoy);
+  const { hambre, limpieza, felicidad, salud, peso } = barrasAhora(cerrada, ahora, suerte);
+  return {
+    ...cerrarDias(despues, hoy),
+    hambre,
+    limpieza,
+    felicidad,
+    salud,
+    peso,
+    medida: Math.max(ahora, antes.medida),
+  };
 }
 
 // ------------------------------------------------------------------ acciones
@@ -1626,7 +1712,7 @@ function curada(
   cura: boolean,
   hoy: string
 ): Pick<Mascota, 'salud' | 'curadaEl'> {
-  const salud = barrasAhora(mascota, ahora, suerte.ensucia).salud;
+  const salud = barrasAhora(mascota, ahora, suerte).salud;
   if (!cura) return { salud, ...(mascota.curadaEl ? { curadaEl: mascota.curadaEl } : {}) };
   // Contra el veneno levanta cuatro veces más: ver `SALUD_POR_MANZANA_CON_VENENO`.
   const sube = estaEnvenenada(mascota, ahora)
@@ -1984,9 +2070,10 @@ export function puedeJubilarse(mascota: Pick<Mascota, 'adoptada'>, ahora: number
 export function impedimentoParaJubilar(
   mascota: Mascota,
   ahora: number,
-  hoy: string
+  hoy: string,
+  suerte?: Suerte
 ): string | null {
-  if (estaMuerta(mascota, ahora, hoy)) return 'Ha muerto: no se puede jubilar.';
+  if (estaMuerta(mascota, ahora, hoy, suerte)) return 'Ha muerto: no se puede jubilar.';
   const faltan = diasParaJubilar(mascota, ahora);
   if (faltan === 0) return null;
   return faltan === 1

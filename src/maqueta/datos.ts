@@ -1,4 +1,5 @@
 import { MUEBLES, type IdMueble } from '../game/casa';
+import type { HistorialEstilo } from '../game/estilo';
 import { puntosDe } from '../game/evaluar';
 import { sumarDias } from '../game/fecha';
 import { mesAnterior, mesDe, primerDiaDelMes } from '../game/temporada';
@@ -68,6 +69,8 @@ export function construirMaqueta(hoy: string): {
   jornadas: Record<string, DiaTorneo[]>;
   resumenes: Record<string, ResumenMes[]>;
   mascotas: Record<string, Record<string, Mascota>>;
+  /** Cómo ha ido vestida cada una. */
+  estilos: Record<string, Record<string, HistorialEstilo>>;
   /** El libro de visitas de mi mascota en cada liga. */
   visitas: Record<string, VisitaGuardada[]>;
   activoId: string;
@@ -442,6 +445,7 @@ export function construirMaqueta(hoy: string): {
   ];
 
   return {
+    estilos: { [familia]: {}, [curro]: {}, [padel]: {} },
     nombre: 'Darwin',
     avatar: AV.darwin,
     mascotas: {

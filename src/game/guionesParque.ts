@@ -57,7 +57,14 @@ export type Paso =
   /** Ir a un sitio, rodeando lo que haya que rodear. */
   | { haz: 'ir'; a: Punto; marcha?: Marcha; icono?: Icono }
   /** Ir al lado de otra, esté donde esté cuando le toque. */
-  | { haz: 'junto'; a: string; marcha?: Marcha; hueco?: number }
+  | {
+      haz: 'junto';
+      a: string;
+      marcha?: Marcha;
+      hueco?: number;
+      /** Por dónde se le pone. Sin él, al lado por el que venga. */
+      angulo?: number;
+    }
   /** Un salto, en el sitio o hasta otro. */
   | { haz: 'brinco'; a?: Punto; icono?: Icono; suceso?: Suceso }
   | {
@@ -618,6 +625,52 @@ export function escenaDe(que: Interaccion, una: Contexto, otra: Contexto): Escen
 function alejarse(c: Contexto, de: Contexto): Paso {
   const angulo = Math.atan2((c.punto.y - de.punto.y) / 0.55, c.punto.x - de.punto.x);
   return { haz: 'ir', a: haciaAlla(c, c.punto, angulo + entre(c.dado, -0.5, 0.5), 110) };
+}
+
+/* ---------------------------------------------------------------- la envidia */
+
+/**
+ * Los sitios de alrededor de una admirada, por orden: a los lados primero, y
+ * luego un poco por delante, que por detrás no se las vería.
+ */
+export const CORRO: readonly number[] = [Math.PI, 0, Math.PI * 0.74, Math.PI * 0.26];
+
+/** Cuántas caben a su alrededor: cuanto más destaca, más. */
+export function cabenEnElCorro(realce: number): number {
+  return Math.min(CORRO.length, 1 + Math.round((CORRO.length - 1) * realce));
+}
+
+/**
+ * La que envidia: la ve, se acerca a mirarla, la sigue un rato y se queda con
+ * las ganas. `cuanta` va de 0 a 1: a la que más le pica, le sienta peor.
+ */
+export function envidiarla(c: Contexto, a: string, angulo: number, cuanta: number): Paso[] {
+  const pasos: Paso[] = [
+    gesto(c, 'sit', 1, { mira: a }),
+    { haz: 'junto', a, angulo, hueco: 1.45, marcha: cuanta > 0.6 && c.edad !== 'vieja' ? 'trote' : 'paseo' },
+    gesto(c, 'sit', 2, { mira: a, icono: 'envidia' }),
+    { haz: 'tras', a, ms: entre(c.dado, 5000, 9000), marcha: 'paseo', cerca: 66 },
+    gesto(c, 'sit', varias(c, 1, 2), { mira: a }),
+    gesto(c, cuanta > 0.6 && suerte(c, 0.5) ? 'angry' : 'sad', 2, { mira: a, icono: 'envidia' }),
+  ];
+  return c.edad === 'vieja' ? conCalma(c, pasos.slice(1)) : pasos;
+}
+
+/** La admirada, que sabe que la miran: se arregla, se pasea y vuelve a arreglarse. */
+export function pavonearse(c: Contexto): Paso[] {
+  const arreglo = gesto(c, 'groom', 1, { icono: 'destello', suceso: 'lucirse' });
+  if (c.humor === 'triste' || c.humor === 'hambrienta') return [arreglo];
+  const giro = suerte(c, 0.5) ? 1 : -1;
+  const pasos: Paso[] = [arreglo];
+  let rumbo = rumboLibre(c) - giro * 0.6;
+  let aqui = c.punto;
+  for (let i = 0; i < (c.edad === 'vieja' ? 1 : 3); i += 1) {
+    aqui = haciaAlla(c, aqui, rumbo, entre(c.dado, 38, 60));
+    pasos.push({ haz: 'ir', a: aqui });
+    rumbo += giro * 0.7;
+  }
+  pasos.push(gesto(c, 'groom', 1, { icono: 'destello' }), gesto(c, c.edad === 'vieja' ? 'sit' : 'happy', 2));
+  return pasos;
 }
 
 /* -------------------------------------------------------------- las reacciones */

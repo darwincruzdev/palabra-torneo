@@ -151,6 +151,22 @@ const DIBUJOS: Record<Icono, { filas: string[]; tintas: Record<string, string> }
     ],
     tintas: { o: O, a: '#E6F7FF', b: '#86D1F7', c: '#55A8DB' },
   },
+  // Un bocadillo con los ojos verdes, entornados.
+  envidia: {
+    filas: [
+      '.ooooooooooo.',
+      'owwwwwwwwwwwo',
+      'owvvwwwwwvvwo',
+      'owvvvvwvvvvwo',
+      'owvgovwvgovwo',
+      'owwvvvwvvvwwo',
+      'owwwwwwwwwwwo',
+      '.oooowwooooo.',
+      '....owo......',
+      '....oo.......',
+    ],
+    tintas: { o: O, w: '#F4F7EE', v: '#3FA34D', g: '#C8F27A' },
+  },
 };
 
 const NATIVO = Platform.OS !== 'web';
