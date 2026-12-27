@@ -49,7 +49,7 @@ export type Campana = {
 };
 
 function soloTipos(p: PreferenciasAvisos): Preferencias {
-  return { ataque: p.ataque, enfermas: p.enfermas, peligro: p.peligro, diaria: p.diaria };
+  return { ataque: p.ataque, enfermas: p.enfermas, peligro: p.peligro, edad: p.edad, diaria: p.diaria };
 }
 
 export function useAvisos(torneoId: string | null): Campana {

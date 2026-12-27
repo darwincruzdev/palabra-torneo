@@ -1,5 +1,6 @@
 import type { Mascota, Estado } from './mascotas';
 import { horasDeVeneno, pelotazosDe, PELOTAZOS_PARA_FLACA } from './mascotas';
+import { cuandoCumple, edadDe, NOMBRE_EDAD } from './edad';
 import type { VisitaGuardada } from './visitas';
 
 /**
@@ -15,7 +16,7 @@ import type { VisitaGuardada } from './visitas';
  * Lo único que se guarda, y en el aparato, es hasta cuándo se ha leído.
  */
 
-export type TipoAviso = 'ataque' | 'enfermas' | 'peligro' | 'diaria';
+export type TipoAviso = 'ataque' | 'enfermas' | 'peligro' | 'edad' | 'diaria';
 
 /** A dónde lleva tocar un aviso. */
 export type Destino =
@@ -48,6 +49,7 @@ export const PREFERENCIAS_POR_DEFECTO: Preferencias = {
   ataque: true,
   enfermas: true,
   peligro: true,
+  edad: true,
   diaria: true,
 };
 
@@ -246,6 +248,26 @@ function peligro(entrada: EntradaAvisos, mia: Mascota | null): Aviso[] {
   return fuera;
 }
 
+/** Lo que dura en la campana que ha cambiado de edad. */
+const DIAS_DE_CUMPLE = 3;
+
+/** Que ha pasado a joven, a adulta o a vieja. */
+function cumple(entrada: EntradaAvisos, mia: Mascota | null): Aviso[] {
+  if (!mia || !entrada.estadoDe(entrada.uid) || entrada.estadoDe(entrada.uid)!.muerta) return [];
+  const edad = edadDe(mia, entrada.ahora);
+  const cuando = cuandoCumple(mia, edad);
+  if (edad === 'cachorra' || !(entrada.ahora - cuando < DIAS_DE_CUMPLE * 86_400_000)) return [];
+  return [
+    {
+      id: `edad:${edad}:${mia.adoptada}`,
+      tipo: 'edad',
+      cuando,
+      titulo: `${mia.nombre} ya es ${NOMBRE_EDAD[edad].toLowerCase()}`,
+      destino: { a: 'mia' },
+    },
+  ];
+}
+
 /** Que te falta la palabra de hoy. El único que no mira a la mascota. */
 function diaria(entrada: EntradaAvisos, nombreTorneo: string): Aviso[] {
   if (entrada.jugadaHoy) return [];
@@ -273,6 +295,7 @@ export function avisosDe(entrada: EntradaAvisos, nombreTorneo: string): Aviso[] 
     ...ataques(entrada, mia),
     ...enfermas(entrada),
     ...peligro(entrada, mia),
+    ...cumple(entrada, mia),
     ...diaria(entrada, nombreTorneo),
   ]
     .sort((a, b) => b.cuando - a.cuando || a.id.localeCompare(b.id))

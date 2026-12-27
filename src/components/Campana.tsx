@@ -23,6 +23,7 @@ const MARCAS: Record<TipoAviso, { signo: string; color: string }> = {
   ataque: { signo: '☠', color: colores.peligro },
   enfermas: { signo: '✚', color: colores.presente },
   peligro: { signo: '!', color: colores.peligro },
+  edad: { signo: '★', color: colores.oro },
   diaria: { signo: '▶', color: colores.acento },
 };
 
@@ -30,6 +31,7 @@ const INTERRUPTORES: { clave: keyof PreferenciasAvisos; titulo: string; pie: str
   { clave: 'ataque', titulo: 'Ataques recibidos', pie: 'Veneno, pelotazos y flacura.' },
   { clave: 'enfermas', titulo: 'Mascotas enfermas', pie: 'Las de toda la liga, para ir a salvarlas.' },
   { clave: 'peligro', titulo: 'Peligro de la mía', pie: 'Hambre, salud y cuenta atrás.' },
+  { clave: 'edad', titulo: 'Cambios de edad', pie: 'Cuando la tuya pasa a joven, adulta o vieja.' },
   { clave: 'diaria', titulo: 'Palabra diaria', pie: 'Si aún no has jugado la de hoy.' },
 ];
 

@@ -433,7 +433,7 @@ def escribir(datos):
         '  ojos: number;',
         '  cabeza: number;',
         '  espalda: [number, number];',
-        '  poses: Record<EstadoSprite, MedidasHoja>;',
+        "  poses: Record<Exclude<EstadoSprite, 'trip'>, MedidasHoja> & { trip?: MedidasHoja };",
         '};',
         '',
         'export const MEDIDAS: Record<Especie, Record<Variante, MedidasVariante>> = ',

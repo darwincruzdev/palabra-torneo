@@ -5,12 +5,14 @@ import {
   type IdAccesorio,
   type Ranura,
 } from '../game/accesorios';
+import type { Edad } from '../game/edad';
 import type { Especie } from '../game/mascotas';
-import { MEDIDAS, type MedidasHoja } from './anclajesMascota';
+import { LADO_HOJA } from './ladoHoja';
+import { medidasDe } from './medidasEdad';
 import { DIBUJOS } from './dibujosAccesorios';
 import { FOTOGRAMAS } from './escalon';
 
-export { DIBUJOS };
+export { DIBUJOS, LADO_HOJA };
 import type { EstadoSprite, Variante } from './hojasMascota';
 
 /**
@@ -18,9 +20,10 @@ import type { EstadoSprite, Variante } from './hojasMascota';
  *
  * Son dos piezas:
  *
- * - `MEDIDAS` (anclajesMascota.ts, generado midiendo los PNG): dónde caen la
+ * - `medidasDe` (medidasEdad.ts, de lo medido en los PNG): dónde caen la
  *   cabeza, los ojos y la barbilla en cada fotograma de cada hoja, y lo
- *   grandes que son la cabeza, los ojos y el cuerpo en cada especie y peso.
+ *   grandes que son la cabeza, los ojos y el cuerpo en cada especie, peso y
+ *   edad.
  *   Ahí está lo que bota la cabeza al saltar o al andar, y en qué fotogramas
  *   se tumba o se tapa la cara.
  * - `DIBUJOS` (dibujosAccesorios.ts, generado al dibujarlos): de cada
@@ -39,7 +42,6 @@ import type { EstadoSprite, Variante } from './hojasMascota';
 
 /** Los dibujos están hechos en la rejilla de 64 y guardados a x2, como las hojas. */
 const PIXEL = 2;
-export const LADO_HOJA = 128;
 
 /**
  * Las poses en que lo del cuello no se pone: comiendo, la comida va justo
@@ -123,10 +125,12 @@ export function colocar(
   especie: Especie,
   variante: Variante,
   estado: EstadoSprite,
-  id: IdAccesorio
+  id: IdAccesorio,
+  edad: Edad = 'adulta'
 ): Colocacion | null {
-  const medidas = MEDIDAS[especie][variante];
-  const hoja: MedidasHoja = medidas.poses[estado];
+  const medidas = medidasDe(especie, variante, edad);
+  const hoja = medidas.poses[estado];
+  if (!hoja) return null;
   const ranura = ACCESORIOS[id].ranura;
   if (ranura === 'cuello' && SIN_CUELLO.includes(estado)) return null;
   const dibujos = DIBUJOS[id];
@@ -139,7 +143,7 @@ export function colocar(
     ? hoja.vista === 'izq'
     : deLado && Boolean(dibujos.apuntaDer) && hoja.vista === 'der';
 
-  const [ex, ey] = escalas(medidas, ranura);
+  const [ex, ey] = escalas(medidas, ranura, edad);
   const ancho = dibujo.tam[0] * PIXEL * ex;
   const alto = dibujo.tam[1] * PIXEL * ey;
   const ax = (espejo ? dibujo.tam[0] - dibujo.ancla[0] : dibujo.ancla[0]) * PIXEL * ex;
@@ -180,7 +184,8 @@ export function colocar(
   if (!visible.some(Boolean)) return null;
   const cuelga =
     ranura === 'cuello'
-      ? ENCOGIDAS.includes(estado) || estado === 'stretch'
+      ? // A la cachorra y a la vieja les queda la barbilla más cerca del suelo.
+        edad !== 'adulta' || ENCOGIDAS.includes(estado) || estado === 'stretch'
       : HASTA_EL_SUELO.includes(id) && !alLomo && ENCOGIDAS.includes(estado);
   if (cuelga) {
     for (let i = 0; i < FOTOGRAMAS; i += 1) y[i] = Math.min(y[i], SUELO_HOJA - alto);
@@ -218,8 +223,14 @@ export function colocar(
  */
 export function escalas(
   medidas: { ojos: number; cabeza: number; espalda: [number, number] },
-  ranura: Ranura
+  ranura: Ranura,
+  edad: Edad = 'adulta'
 ): [number, number] {
+  // De la cabeza a los pies de una cachorra hay muy poco: una medalla a la
+  // escala de su cabeza le llegaría por debajo del suelo.
+  if (ranura === 'cuello' && edad === 'cachorra') {
+    return [medidas.cabeza * 0.85, medidas.cabeza * 0.7];
+  }
   if (ranura === 'ojos') return [medidas.ojos, medidas.ojos];
   if (ranura === 'espalda') {
     return [Math.max(medidas.cabeza, medidas.espalda[0]), medidas.espalda[1]];
@@ -241,13 +252,14 @@ export function colocarTodos(
   especie: Especie,
   variante: Variante,
   estado: EstadoSprite,
-  accesorios: AccesoriosMascota
+  accesorios: AccesoriosMascota,
+  edad: Edad = 'adulta'
 ): Colocacion[] {
   const fuera: Colocacion[] = [];
   for (const ranura of ORDEN_DE_CAPAS) {
     const id = accesorios[ranura];
     if (!id) continue;
-    const sitio = colocar(especie, variante, estado, id);
+    const sitio = colocar(especie, variante, estado, id, edad);
     if (sitio) fuera.push(sitio);
   }
   return fuera;

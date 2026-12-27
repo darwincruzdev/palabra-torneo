@@ -345,7 +345,7 @@ def montar(g, ns, nombre, zonas, burbuja, glifos):
         cv = np.zeros((G, G, 4), np.uint8)
         e = g.BASE * g.CHAR_SCALE
         Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(p['sx'], p['sy'], PIV) @ S(e, e, PIV)
-        Mh = Mg @ T(p['hdx'], p['hdy']) @ R(p['hrot'], NECK)
+        Mh = g.cabeza_M(Mg @ T(p['hdx'], p['hdy']) @ R(p['hrot'], NECK))
         L = Lienzo(g, cv, coords(g.body_M(Mg)), coords(Mh), coords(cola_M(Mg, 1)), p)
         L.Mh = Mh
         if with_fx:
@@ -382,7 +382,7 @@ def montar(g, ns, nombre, zonas, burbuja, glifos):
         cv = np.zeros((G, G, 4), np.uint8)
         e = g.BASE * g.CHAR_SCALE
         Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(e, e, PIV)
-        Mh = Mg @ T(0, p['hdy']) @ R(p['hrot'], NECK)
+        Mh = g.cabeza_M(Mg @ T(0, p['hdy']) @ R(p['hrot'], NECK), 'lado')
         L = Lienzo(g, cv, coords(g.body_M(Mg)), coords(Mh), coords(cola_M(Mg, -1)), p)
         L.Mh = Mh
         (nfx, nfl), (ffx, ffl) = p['nf'], p['ff']

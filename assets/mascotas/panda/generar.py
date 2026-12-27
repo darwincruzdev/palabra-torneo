@@ -373,7 +373,7 @@ def cara(cv, Mh, p):
 def render(p, with_fx=True):
     cv = np.zeros((G, G, 4), np.uint8)
     Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(p['sx'], p['sy'], PIV) @ S(BASE * CHAR_SCALE, BASE * CHAR_SCALE, PIV)
-    Mh = Mg @ T(p['hdx'], p['hdy']) @ R(p['hrot'], NECK)
+    Mh = cabeza_M(Mg @ T(p['hdx'], p['hdy']) @ R(p['hrot'], NECK))
     Qg = coords(body_M(Mg))
     if with_fx:  # el confeti va detrás del personaje
         for fx in p['fx']:
@@ -463,7 +463,7 @@ def render_side(p):
     """Panda de perfil mirando a la derecha (flip=True lo gira a la izquierda)."""
     cv = np.zeros((G, G, 4), np.uint8)
     Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(BASE * CHAR_SCALE, BASE * CHAR_SCALE, PIV)
-    Mh = Mg @ T(0, p['hdy']) @ R(p['hrot'], NECK)
+    Mh = cabeza_M(Mg @ T(0, p['hdy']) @ R(p['hrot'], NECK), 'lado')
     Qg = coords(body_M(Mg))
     (nfx, nfl), (ffx, ffl) = p['nf'], p['ff']
 
@@ -764,6 +764,17 @@ def body_M(M):
     if BODY_KX == 1.0 and BODY_KY == 1.0:
         return M
     return M @ S(BODY_KX, BODY_KY, (32.0, 61.5))
+
+
+AJUSTE_CABEZA = None  # lo pone ../edades.py: el tamaño y el porte de la cabeza en cada edad
+CABEZA = None         # dónde ha quedado la cabeza en lo último que se ha pintado
+
+
+def cabeza_M(M, vista='frente'):
+    """Dónde va la cabeza. La adulta, donde siempre."""
+    global CABEZA
+    CABEZA = AJUSTE_CABEZA(M, vista) if AJUSTE_CABEZA else M
+    return CABEZA
 
 
 def ribs(cv, Q, mask, col):

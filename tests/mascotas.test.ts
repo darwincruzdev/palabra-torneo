@@ -47,7 +47,7 @@ import {
   reluce,
   suciedad,
   tallaDe,
-  tamanoDe,
+  crecimientoDe,
   TOPE_CRECIMIENTO,
   TOPE_DESPENSA,
   COSTE_VENENO,
@@ -693,10 +693,10 @@ describe('lo que necesita cada día', () => {
 });
 
 describe('cómo crece', () => {
-  it('todas nacen cachorro', () => {
+  it('todas nacen pequeñas', () => {
     const m = adoptar('rana', 'Croac', T0, HOY);
     assert.equal(m.crecimiento, CACHORRO);
-    assert.equal(tallaDe(m.crecimiento), 'Cachorro');
+    assert.equal(tallaDe(m.crecimiento), 'Pequeña');
     assert.equal(m.desde, HOY);
   });
 
@@ -761,15 +761,15 @@ describe('cómo crece', () => {
   });
 
   it('cada tramo tiene su nombre', () => {
-    assert.equal(tallaDe(CACHORRO), 'Cachorro');
-    assert.equal(tallaDe(0.8), 'Joven');
-    assert.equal(tallaDe(1.05), 'Adulta');
+    assert.equal(tallaDe(CACHORRO), 'Pequeña');
+    assert.equal(tallaDe(0.8), 'Mediana');
+    assert.equal(tallaDe(1.05), 'Grande');
     assert.equal(tallaDe(TOPE_CRECIMIENTO), 'Grandota');
   });
 
   it('una mascota de las de antes no empieza de cero', () => {
     const vieja = { ...con({}), crecimiento: undefined, etapa: 2 } as unknown as Mascota;
-    assert.ok(tamanoDe(vieja) > CACHORRO, 'la que ya era mayor sigue siéndolo');
+    assert.ok(crecimientoDe(vieja) > CACHORRO, 'la que ya era mayor sigue siéndolo');
   });
 });
 

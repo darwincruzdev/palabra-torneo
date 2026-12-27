@@ -1,4 +1,5 @@
 import type { Estado, Mascota, Suerte } from './mascotas';
+import { NOMBRE_EDAD, proximaEdad } from './edad';
 import { estadoAhora, horasDeVeneno } from './mascotas';
 import { ZONA_CRITICA, type Preferencias } from './avisos';
 
@@ -110,6 +111,16 @@ export function agendaDe(entrada: EntradaAgenda): Programado[] {
   const estado = estadoAhora(mascota, ahora, suerte);
   if (estado.muerta) return fuera;
   const nombre = mascota.nombre;
+
+  const cumple = proximaEdad(mascota, ahora);
+  if (preferencias.edad && cumple && cumple.cuando - ahora <= HORIZONTE_HORAS * HORA) {
+    fuera.push({
+      id: 'edad',
+      titulo: `${nombre} ya es ${NOMBRE_EDAD[cumple.edad].toLowerCase()}`,
+      cuerpo: entrada.nombreTorneo,
+      cuando: cumple.cuando,
+    });
+  }
 
   if (preferencias.peligro) {
     /*

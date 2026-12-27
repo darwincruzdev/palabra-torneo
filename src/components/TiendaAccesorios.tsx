@@ -13,6 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Texto } from './Texto';
+import type { Edad } from '../game/edad';
 import { SpriteMascota } from './SpriteMascota';
 import { IMAGENES_ACCESORIOS } from './imagenesAccesorios';
 import { precargarCasa } from './precargaHojas';
@@ -77,6 +78,7 @@ type Props = {
   cerrar: () => void;
   especie: Especie;
   hechura: Hechura;
+  edad: Edad;
   pintura: ColoresMascota | null;
   puntos: number;
   puestos: AccesoriosMascota;
@@ -109,7 +111,7 @@ export type MueblesDeCasa = {
 export type Escaparate = {
   /** Cuántas ha jubilado: de ahí sale hasta dónde llega. */
   jubiladas: number;
-  /** Días que le faltan a la de ahora para ser adulta. Cero si ya lo es. */
+  /** Días que le faltan a la de ahora para poder jubilarse. Cero si ya puede. */
   diasParaJubilar: number;
   /** Por qué no se la puede jubilar hoy, o null si sí. */
   impedimento: string | null;
@@ -142,6 +144,7 @@ export function TiendaAccesorios({
   cerrar,
   especie,
   hechura,
+  edad,
   pintura,
   puntos,
   puestos,
@@ -250,6 +253,7 @@ export function TiendaAccesorios({
           {...casa}
           especie={especie}
           hechura={hechura}
+          edad={edad}
           pintura={pintura}
           accesorios={puestos}
           puntos={puntos}
@@ -266,6 +270,7 @@ export function TiendaAccesorios({
                 estado="idle"
                 lado={LADO_PROBADOR}
                 hechura={hechura}
+                edad={edad}
                 colores={pintura}
                 accesorios={enElProbador}
               />

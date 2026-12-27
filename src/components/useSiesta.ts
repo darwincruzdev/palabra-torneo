@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import type { Edad } from '../game/edad';
 import { duracionSiesta, esperaSiesta } from '../game/rutina';
 import type { EstadoSprite } from './hojasMascota';
 import { DURACION } from './ritmos';
@@ -22,8 +23,10 @@ export function useSiesta({
   hayQueLevantarse,
   irALaCama,
   volver,
+  edad,
+  prisa,
 }: {
-  /** Cambia si cambia la cama o el escenario. Null, si no hay cama. */
+  /** Cambia si cambia la cama o el escenario. Null, si no hay dónde. */
   sitio: string | null;
   /** Si le apetece dormir: con hambre, no. */
   puede: boolean;
@@ -31,13 +34,16 @@ export function useSiesta({
   /** Echar a andar. Devuelven lo que tardan y hacia dónde mira. */
   irALaCama: () => { ms: number; pose: EstadoSprite };
   volver: () => { ms: number; pose: EstadoSprite };
+  edad: Edad;
+  /** Si la primera es pronto: con cama nueva, que se vea usada. */
+  prisa: boolean;
 }): { pose: EstadoSprite | null; enLaCama: boolean; acostar: () => void } {
   const [pose, setPose] = useState<EstadoSprite | null>(null);
   const [enLaCama, setEnLaCama] = useState(false);
   const reloj = useRef<ReturnType<typeof setTimeout> | null>(null);
   const fase = useRef<'despierta' | 'yendo' | 'dentro' | 'volviendo'>('despierta');
-  const alDia = useRef({ puede, hayQueLevantarse, irALaCama, volver });
-  alDia.current = { puede, hayQueLevantarse, irALaCama, volver };
+  const alDia = useRef({ puede, hayQueLevantarse, irALaCama, volver, edad, prisa });
+  alDia.current = { puede, hayQueLevantarse, irALaCama, volver, edad, prisa };
 
   const luego = useCallback((ms: number, hacer: () => void) => {
     if (reloj.current) clearTimeout(reloj.current);
@@ -47,7 +53,8 @@ export function useSiesta({
   /** A esperar a que le entre el sueño. */
   const esperar = useCallback(
     (primera: boolean) => {
-      luego(esperaSiesta(new Date().getHours(), Math.random, primera), () => {
+      const { edad: suya, prisa: corre } = alDia.current;
+      luego(esperaSiesta(new Date().getHours(), Math.random, primera && corre, suya), () => {
         if (alDia.current.puede) dormir();
         else esperar(false);
       });
@@ -79,7 +86,7 @@ export function useSiesta({
       setPose('sleep');
       luego(DURACION.lento, () => {
         setPose('sleeping');
-        luego(duracionSiesta(new Date().getHours(), Math.random), () => {
+        luego(duracionSiesta(new Date().getHours(), Math.random, alDia.current.edad), () => {
           setPose('wake');
           luego(DURACION.lento, levantarse);
         });

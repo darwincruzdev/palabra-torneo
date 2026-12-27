@@ -222,6 +222,20 @@ describe('la manzana envenenada', () => {
     await assertFails(visita(suya, null, { salud: 0 }));
   });
 
+  it('una vieja gasta un 30 % más, y la visita honrada pasa aun flaca y última', async () => {
+    // Medida hace una hora: lo que le ha bajado a la que peor lo tiene.
+    const llena = bicho('Tomate', { hambre: 90, limpieza: 90, felicidad: 90, salud: 90 });
+    await sembrar(llena);
+    const suya = hacerAjena(llena, 'acariciar', AHORA, HOY, 'bea', { mimo: 5 });
+    const baja = (horas: number, veces: number) => 90 - ((100 * veces) / horas) * 1;
+    const vieja = { hambre: baja(24, 2 * 1.3), limpieza: baja(36, 2 * 1.3) };
+    await assertSucceeds(visita(suya, null, vieja));
+    await sembrar(llena);
+    await assertFails(visita(suya, null, { ...vieja, hambre: baja(24, 2 * 1.3) - 5 }));
+    await sembrar(llena);
+    await assertFails(visita(suya, null, { ...vieja, limpieza: baja(36, 2 * 1.3) - 5 }));
+  });
+
   it('pero envenenada sí baja, que la bajan las bajadas', async () => {
     // Medida hace seis horas y envenenada hace siete: le ha caído una bajada
     // entera, y la visita escribe la salud que de verdad tiene.

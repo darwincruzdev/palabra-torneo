@@ -11,7 +11,7 @@ import {
 } from '../src/game/tiers';
 import {
   CODIGOS,
-  EDAD_ADULTA,
+  EDAD_JUBILACION,
   ESPECIES,
   adoptar,
   cambioPromocional,
@@ -19,7 +19,7 @@ import {
   canjearCodigo,
   codigosDe,
   diasParaJubilar,
-  esAdulta,
+  puedeJubilarse,
   impedimentoParaJubilar,
   jubilar,
   jubiladasDe,
@@ -100,24 +100,24 @@ describe('jubilarla', () => {
   it('antes del mes no se puede, y se dice cuánto falta', () => {
     assert.equal(
       impedimentoParaJubilar(deEdad(0), T0, HOY),
-      'Le faltan 30 días para ser adulta.'
+      'Le faltan 30 días para poder jubilarse.'
     );
     assert.equal(
       impedimentoParaJubilar(deEdad(29), T0, HOY),
-      'Le falta 1 día para ser adulta.'
+      'Le falta 1 día para poder jubilarse.'
     );
   });
 
   it('a los treinta días ya es adulta', () => {
-    assert.equal(esAdulta(deEdad(29), T0), false);
-    assert.equal(esAdulta(deEdad(30), T0), true);
+    assert.equal(puedeJubilarse(deEdad(29), T0), false);
+    assert.equal(puedeJubilarse(deEdad(30), T0), true);
     assert.equal(impedimentoParaJubilar(deEdad(30), T0, HOY), null);
   });
 
   it('los días que faltan se redondean hacia arriba', () => {
     /* Con dos horas de margen quedan "un día": decir cero y que no la deje
        jubilar es peor que decir uno de más. */
-    const casi = con({ adoptada: T0 + 2 * 3_600_000 - EDAD_ADULTA });
+    const casi = con({ adoptada: T0 + 2 * 3_600_000 - EDAD_JUBILACION });
     assert.equal(diasParaJubilar(casi, T0), 1);
     assert.equal(diasParaJubilar(deEdad(30), T0), 0);
   });
@@ -179,7 +179,7 @@ describe('jubilarla', () => {
 
   it('el reloj del mes vuelve a empezar con la nueva', () => {
     const nueva = jubilar(deEdad(31), 'perro', 'Churro', T0, HOY);
-    assert.equal(esAdulta(nueva, T0), false);
+    assert.equal(puedeJubilarse(nueva, T0), false);
     assert.equal(diasParaJubilar(nueva, T0), 30);
   });
 });

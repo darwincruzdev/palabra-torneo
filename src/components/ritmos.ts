@@ -1,3 +1,4 @@
+import type { Edad } from '../game/edad';
 import type { Hechura } from '../game/mascotas';
 import type { EstadoSprite } from './hojasMascota';
 
@@ -12,8 +13,11 @@ export type Ritmo =
   | 'normal'
   | 'andar'
   | 'andarPesado'
+  | 'andarLigero'
+  | 'andarLento'
   | 'correr'
-  | 'correrPesado';
+  | 'correrPesado'
+  | 'correrLigero';
 
 /**
  * Lo que tarda cada ritmo en pasar los seis fotogramas.
@@ -23,7 +27,8 @@ export type Ritmo =
  * y los pesados un punto por debajo, que una gordita no mueve las patas tan
  * deprisa. `normal` es la de estar a lo suyo —respirar, parpadear, poner
  * caras—, `pausado` la misma para las que no están en su peso, que les falta
- * fuelle, y `lento` la de dormir.
+ * fuelle, y `lento` la de dormir. La joven mueve las patas más deprisa que
+ * nadie y la vieja las arrastra: por eso llevan los suyos.
  */
 export const DURACION: Record<Ritmo, number> = {
   lento: 1800,
@@ -31,8 +36,11 @@ export const DURACION: Record<Ritmo, number> = {
   normal: 1000,
   andar: 750,
   andarPesado: 1000,
+  andarLigero: 600,
+  andarLento: 1300,
   correr: 500,
   correrPesado: 640,
+  correrLigero: 400,
 };
 
 /** Las de descansar: tumbarse, dormir, desperezarse y estar sentada. */
@@ -45,17 +53,29 @@ const DE_DESCANSO: readonly EstadoSprite[] = ['sleep', 'sleeping', 'wake', 'stre
  * lo que se desplaza: a seis por segundo parecía que patinaba. Las gorditas
  * van por el suyo, más lento, que es parte de que se les note el peso.
  */
-export function ritmoDe(pose: EstadoSprite, hechura: Hechura): Ritmo {
+export function ritmoDe(pose: EstadoSprite, hechura: Hechura, edad: Edad = 'adulta'): Ritmo {
   // A la enclenque le pesan las patas por lo contrario que a la gordita.
   const pesada = hechura === 'gordita' || hechura === 'enclenque';
-  if (pose.startsWith('run')) return pesada ? 'correrPesado' : 'correr';
-  if (pose.startsWith('walk')) return pesada ? 'andarPesado' : 'andar';
+  if (pose.startsWith('run')) {
+    if (pesada || edad === 'vieja') return 'correrPesado';
+    return edad === 'joven' ? 'correrLigero' : 'correr';
+  }
+  if (pose.startsWith('walk')) {
+    if (edad === 'vieja') return 'andarLento';
+    if (pesada) return 'andarPesado';
+    return edad === 'joven' ? 'andarLigero' : 'andar';
+  }
   if (DE_DESCANSO.includes(pose)) return 'lento';
   // Fuera de su peso le falta fuelle hasta para respirar o poner caras.
-  return hechura === 'normal' ? 'normal' : 'pausado';
+  return hechura === 'normal' && edad !== 'vieja' ? 'normal' : 'pausado';
 }
 
 /** Lo que dura la hoja entera de una pose, `veces` seguidas. */
-export function vueltas(pose: EstadoSprite, hechura: Hechura, veces = 1): number {
-  return DURACION[ritmoDe(pose, hechura)] * veces;
+export function vueltas(
+  pose: EstadoSprite,
+  hechura: Hechura,
+  veces = 1,
+  edad: Edad = 'adulta'
+): number {
+  return DURACION[ritmoDe(pose, hechura, edad)] * veces;
 }

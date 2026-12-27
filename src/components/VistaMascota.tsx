@@ -10,6 +10,7 @@ import {
   type Estado,
   type Mascota,
 } from '../game/mascotas';
+import { edadDe, type Edad } from '../game/edad';
 import { colores } from '../tema';
 import { normalizarAccesorios, type AccesoriosMascota } from '../game/accesorios';
 import { normalizarColores } from '../game/colores';
@@ -145,6 +146,28 @@ export const MANCHAS = [
   { x: 0.45, y: 0.68, r: 0.045 },
   { x: 0.7, y: 0.38, r: 0.035 },
 ];
+
+/** Lo que ocupa cada edad de su recuadro, a lo ancho y desde los pies. */
+const BULTO: Record<Edad, [number, number]> = {
+  cachorra: [0.82, 0.8],
+  joven: [0.8, 0.95],
+  adulta: [1, 1],
+  vieja: [0.95, 0.92],
+};
+
+export function bultoDe(edad: Edad): [number, number] {
+  return BULTO[edad];
+}
+
+/** Las manchas donde está su cuerpo, que el de una cachorra es más pequeño. */
+export function manchasDe(edad: Edad): typeof MANCHAS {
+  const [ancho, alto] = BULTO[edad];
+  return MANCHAS.map((m) => ({
+    x: 0.5 + (m.x - 0.5) * ancho,
+    y: 0.97 - (0.97 - m.y) * alto,
+    r: m.r * alto,
+  }));
+}
 
 type Props = {
   mascota: Mascota;
@@ -438,7 +461,8 @@ export function VistaMascota({
   */
   const muerta = estado.muerta;
   const nivel = muerta ? 0 : nivelDe(brillo ?? (reluce(estado) && !sprite));
-  const escala = conEtapa ? tamanoDe(mascota) : 1;
+  const edad = edadDe(mascota, Date.now());
+  const escala = conEtapa ? tamanoDe(mascota, Date.now()) : 1;
 
   /*
     Su propia hoja: patas arriba, con las equis en los ojos y el alma que se
@@ -452,11 +476,11 @@ export function VistaMascota({
   */
   const manchas = useMemo(
     () =>
-      MANCHAS.map((mancha, i) => ({
+      manchasDe(edad).map((mancha, i) => ({
         ...mancha,
         vida: manchasVivas ? (manchasVivas[i] ?? 0) : i < Math.ceil(mugre * MANCHAS.length) ? 1 : 0,
       })).filter((mancha) => mancha.vida > 0),
-    [mugre, manchasVivas]
+    [mugre, manchasVivas, edad]
   );
   const hayMugre = manchas.length > 0;
 
@@ -479,6 +503,7 @@ export function VistaMascota({
             desfase={desfase}
             espejo={espejo}
             hechura={hechuraDe(estado.peso, estado.flaca)}
+            edad={edad}
             escala={escala}
             quieta={quieta}
             accesorios={

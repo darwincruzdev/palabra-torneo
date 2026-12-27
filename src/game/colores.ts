@@ -1,3 +1,4 @@
+import type { Edad } from './edad';
 import type { Especie } from './mascotas';
 import { ZONAS_COLOR } from './zonasColor';
 
@@ -166,17 +167,41 @@ export function empaquetar([r, g, b]: Rgb): number {
 }
 
 /**
+ * El color de una vieja: pierde color y se aclara un poco.
+ *
+ * Es la misma cuenta, con enteros, que `apagar` en assets/mascotas/edades.py,
+ * con la que se dibujaron sus hojas. Si cambia aquí, cambia allí.
+ */
+export function apagar([r, g, b]: Rgb): Rgb {
+  const gris = Math.floor((r * 299 + g * 587 + b * 114) / 1000);
+  const canal = (c: number) => {
+    const v = Math.floor((c * 58 + gris * 42) / 100);
+    return v + Math.floor(((255 - v) * 7) / 100);
+  };
+  return [canal(r), canal(g), canal(b)];
+}
+
+/**
  * Qué color de las hojas de una especie pasa a cuál: del RGB clásico (en un
  * número) al nuevo. Sólo lo que cambia; con los clásicos sale vacío.
+ *
+ * Las hojas de la vieja llevan los colores apagados, y los suyos se apagan
+ * igual. Los ojos no.
  */
-export function cambiosDePaleta(especie: Especie, colores: ColoresMascota): Map<number, Rgb> {
+export function cambiosDePaleta(
+  especie: Especie,
+  colores: ColoresMascota,
+  edad: Edad = 'adulta'
+): Map<number, Rgb> {
   const cambios = new Map<number, Rgb>();
   for (const zona of ZONAS) {
     const [base, ...resto] = ZONAS_COLOR[especie][zona];
     const nueva = aRgb(colores[zona]);
+    const tono = edad === 'vieja' && zona !== 'ojos' ? apagar : (color: Rgb) => color;
     for (const rol of [base, ...resto]) {
-      const color = derivar(base.rgb, rol.rgb, nueva);
-      if (empaquetar(color) !== empaquetar(rol.rgb)) cambios.set(empaquetar(rol.rgb), color);
+      const antes = tono(rol.rgb);
+      const color = tono(derivar(base.rgb, rol.rgb, nueva));
+      if (empaquetar(color) !== empaquetar(antes)) cambios.set(empaquetar(antes), color);
     }
   }
   return cambios;

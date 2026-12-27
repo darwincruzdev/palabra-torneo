@@ -9,11 +9,12 @@ import {
   type ImageSourcePropType,
 } from 'react-native';
 import type { AccesoriosMascota } from '../game/accesorios';
+import type { Edad } from '../game/edad';
 import type { Especie, Hechura } from '../game/mascotas';
 import { colocarTodos, LADO_HOJA, type Colocacion } from './accesoriosMascota';
 import { claveColores, type ColoresMascota } from '../game/colores';
-import { pideColores, precargarPintadas, useHojaPintada } from './hojaPintada';
-import { HOJAS, VARIANTE, type EstadoSprite, type Variante } from './hojasMascota';
+import { pideColores, precargarPoses, useHoja } from './hojaPintada';
+import { VARIANTE, type EstadoSprite, type Variante } from './hojasMascota';
 import { IMAGENES_ACCESORIOS } from './imagenesAccesorios';
 import { precargarHojas } from './precargaHojas';
 import { escalon, FOTOGRAMAS } from './escalon';
@@ -46,8 +47,11 @@ const relojes: Record<Ritmo, Animated.Value> = {
   normal: new Animated.Value(0),
   andar: new Animated.Value(0),
   andarPesado: new Animated.Value(0),
+  andarLigero: new Animated.Value(0),
+  andarLento: new Animated.Value(0),
   correr: new Animated.Value(0),
   correrPesado: new Animated.Value(0),
+  correrLigero: new Animated.Value(0),
 };
 
 const RITMOS = Object.keys(relojes) as Ritmo[];
@@ -131,6 +135,12 @@ const CON_PRINCIPIO: Partial<Record<EstadoSprite, 'una' | 'bucle'>> = {
   surprised: 'bucle',
   stretch: 'una',
   call: 'bucle',
+  trip: 'una',
+};
+
+const A_LA_DERECHA: Partial<Record<EstadoSprite, EstadoSprite>> = {
+  walk_left: 'walk_right',
+  run_left: 'run_right',
 };
 
 /** Por dónde va la vuelta, de 0 a 1: del reloj de todos o del suyo. */
@@ -148,7 +158,9 @@ type Props = {
   espejo?: boolean;
   /** Cómo está de carnes: elige el juego de hojas, flaco, obeso… */
   hechura?: Hechura;
-  /** Lo que crece con la etapa. */
+  /** Elige entre los dibujos de cachorra, joven, adulta y vieja. */
+  edad?: Edad;
+  /** Lo que crece comiendo. */
   escala?: number;
   /** Se queda en el primer fotograma. Para fichas y listas. */
   quieta?: boolean;
@@ -162,12 +174,13 @@ type Props = {
 
 export function SpriteMascota({
   especie,
-  estado,
+  estado: pedido,
   lado,
   ritmo = 'normal',
   desfase = 0,
-  espejo = false,
+  espejo: delReves = false,
   hechura = 'normal',
+  edad = 'adulta',
   escala = 1,
   quieta = false,
   opacidad = 1,
@@ -176,14 +189,19 @@ export function SpriteMascota({
 }: Props) {
   arrancarRelojesMascota();
 
+  // Fuera de la adulta, las que miran a la izquierda son las de la derecha.
+  const girada = edad === 'adulta' ? undefined : A_LA_DERECHA[pedido];
+  const estado = girada ?? pedido;
+  const espejo = girada ? !delReves : delReves;
+
   const variante = VARIANTE[hechura];
   const pinta = pideColores(especie, colores);
   const claveDeColores = pinta ? claveColores(colores!) : '';
   useEffect(() => {
-    precargarHojas(especie, hechura);
-    if (pinta) precargarPintadas(especie, variante, colores!);
+    precargarHojas(especie, hechura, edad);
+    precargarPoses(especie, variante, edad, colores);
     // `claveDeColores` resume los colores.
-  }, [especie, hechura, variante, claveDeColores]);
+  }, [especie, hechura, variante, edad, claveDeColores]);
 
   /*
     Doble búfer. Cambiar el `source` de una `<Image>` ya montada la deja en
@@ -196,14 +214,14 @@ export function SpriteMascota({
     diera un tirón al compás de la nueva.
   */
   /*
-    Con colores, la hoja hay que pintarla antes (`useHojaPintada`), y mientras
+    Con colores, o si no es adulta, la hoja hay que prepararla antes (`useHoja`), y mientras
     tanto no hay hoja: se sigue viendo la anterior, como si aún cargara. Si es
     la primera, no se ve nada ese instante, que es mejor que verla un momento
     con los colores de otra.
   */
-  const clave = `${especie}/${variante}/${estado}/${claveDeColores}`;
-  const hoja = useHojaPintada(HOJAS[especie][variante][estado], especie, colores);
-  const nueva = { clave, hoja, ritmo, espejo, especie, variante, estado };
+  const clave = `${especie}/${variante}/${edad}/${estado}/${claveDeColores}`;
+  const hoja = useHoja(especie, variante, estado, edad, colores);
+  const nueva = { clave, hoja, ritmo, espejo, especie, variante, edad, estado };
   const [vista, setVista] = useState<Capa>(() => nueva);
   const esperando = vista.clave !== clave || !vista.hoja;
   const pendiente: Capa | null = esperando && hoja ? nueva : null;
@@ -268,9 +286,9 @@ export function SpriteMascota({
       ojos,
       cuello,
       espalda,
-    });
+    }, vista.edad);
     return [todo.filter((c) => c.detras), todo.filter((c) => !c.detras)];
-  }, [vista.especie, vista.variante, vista.estado, cabeza, ojos, cuello, espalda]);
+  }, [vista.especie, vista.variante, vista.edad, vista.estado, cabeza, ojos, cuello, espalda]);
 
   const medidas = { width: lado * FOTOGRAMAS, height: lado };
 
@@ -427,5 +445,6 @@ type Capa = {
   espejo: boolean;
   especie: Especie;
   variante: Variante;
+  edad: Edad;
   estado: EstadoSprite;
 };
