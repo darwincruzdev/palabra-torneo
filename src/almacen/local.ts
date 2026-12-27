@@ -249,6 +249,7 @@ export type PreferenciasAvisos = {
   ataque: boolean;
   enfermas: boolean;
   peligro: boolean;
+  edad: boolean;
   diaria: boolean;
   dispositivo: boolean;
 };
@@ -257,6 +258,7 @@ export const PREFERENCIAS_AVISOS: PreferenciasAvisos = {
   ataque: true,
   enfermas: true,
   peligro: true,
+  edad: true,
   diaria: true,
   dispositivo: false,
 };

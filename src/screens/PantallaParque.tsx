@@ -25,10 +25,10 @@ import { useApp } from '../estado/AppContext';
 import { clasificacion } from '../game/clasificacion';
 import { animoDelPuesto, nivelDeBrillo } from '../game/puesto';
 import { colorDeTorneo } from '../game/emblema';
+import { edadDe, edadEnTexto, type Edad } from '../game/edad';
 import { fechaJuego } from '../game/fecha';
 import {
   estadoAhora,
-  tallaDe,
   tamanoDe,
   estaFlaca,
   estaMuerta,
@@ -156,7 +156,7 @@ function efectosDe(vuelo: Vuelo): Efectos<Vivo> {
     alBrincar(v, desde, alli, ms) {
       v.salto.stopAnimation();
       // Una gordita despega poco del suelo, y eso se ve antes que cualquier barra.
-      const alto = altoDelSalto(v.hechura);
+      const alto = altoDelSalto(v.hechura, v.edad);
       Animated.sequence([
         Animated.delay(ms / 3),
         hasta(v.salto, -alto, ms / 6, Easing.out(Easing.quad)),
@@ -292,7 +292,7 @@ const Bicho = memo(function Bicho({
     a la vez. Metido en el rango de la interpolación sigue sin costar nada:
     lo resuelve el driver nativo con el mismo valor que ya lo está moviendo.
   */
-  const suyo = tamanoDe(vivo.mascota);
+  const suyo = tamanoDe(vivo.mascota, Date.now());
   const tam = vivo.ay.interpolate({
     inputRange: [suelo.y0, Math.max(suelo.y0 + 1, suelo.y1)],
     outputRange: [escalaPorCercania(0) * suyo, escalaPorCercania(1) * suyo],
@@ -373,7 +373,7 @@ const Bicho = memo(function Bicho({
             estado={vivo.estado}
             lado={LADO}
             sprite={pose}
-            ritmo={ritmoDe(pose, vivo.hechura)}
+            ritmo={ritmoDe(pose, vivo.hechura, vivo.edad)}
             desfase={vivo.desfase}
             espejo={espejo}
             conEtapa={false}
@@ -414,14 +414,14 @@ export function PantallaParque({
   const quienesHay = Object.values(bichos)
     .map((m) => {
       const suyo = estadoAhora(m, Date.now());
-      return `${m.especie}:${hechuraDe(suyo.peso, suyo.flaca)}`;
+      return `${m.especie}:${hechuraDe(suyo.peso, suyo.flaca)}:${edadDe(m, Date.now())}`;
     })
     .sort()
     .join(',');
   useEffect(() => {
     for (const par of quienesHay.split(',').filter(Boolean)) {
-      const [especie, hechura] = par.split(':') as [Especie, Hechura];
-      precargarHojas(especie, hechura);
+      const [especie, hechura, edad] = par.split(':') as [Especie, Hechura, Edad];
+      precargarHojas(especie, hechura, edad);
     }
   }, [quienesHay]);
 
@@ -507,6 +507,7 @@ export function PantallaParque({
         existente.humor = humor;
         existente.brillo = brillo;
         existente.hechura = hechuraDe(estado.peso, estado.flaca);
+        existente.edad = edadDe(mascota, ahora);
         continue;
       }
       const dado = dadoDe(`${torneoId}:${suUid}`);
@@ -517,6 +518,7 @@ export function PantallaParque({
             uid: suUid,
             especie: mascota.especie,
             hechura: hechuraDe(estado.peso, estado.flaca),
+            edad: edadDe(mascota, ahora),
             humor,
             estado,
             destacada: destacados.has(suUid),
@@ -864,7 +866,7 @@ export function PantallaParque({
               <Sutil>De {mirando === uid ? 'ti' : nombreDe(mirando)}</Sutil>
               <Texto style={estilos.fichaLinea}>
                 {[
-                  tallaDe(tamanoDe(elegida)),
+                  edadEnTexto(elegida, Date.now()),
                   CARNES[
                     hechuraDe(
                       estadoAhora(elegida, Date.now()).peso,

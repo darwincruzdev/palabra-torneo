@@ -1,3 +1,4 @@
+import type { Edad } from './edad';
 import type { Especie, Estado, Hechura } from './mascotas';
 
 /**
@@ -250,6 +251,98 @@ const POR_ESPECIE: Record<Especie, Partial<Record<Accion, number>>> = {
   ninfa: { saltar: 2, celebrar: 1.4, correr: 0.7, cantar: 5, acicalarse: 1.6 },
 };
 
+/**
+ * Y lo que cambia la edad. La adulta es la de siempre.
+ *
+ * La cachorra lo quiere oler todo, juega a ratos y se queda frita en cualquier
+ * sitio; la joven no para; la vieja mira pasar el parque sentada, o dormida.
+ */
+const POR_EDAD: Record<Edad, Partial<Record<Accion, number>>> = {
+  cachorra: {
+    olisquear: 1.7,
+    saltar: 2.2,
+    jugar: 1.7,
+    correr: 1.3,
+    deambular: 1.1,
+    quieta: 0.7,
+    siesta: 3.2,
+    acicalarse: 0.5,
+    mania: 0.6,
+  },
+  joven: {
+    correr: 2.4,
+    jugar: 1.8,
+    saltar: 1.5,
+    mania: 1.3,
+    quieta: 0.45,
+    sentarse: 0.4,
+    acicalarse: 0.6,
+    siesta: 0.25,
+  },
+  adulta: {},
+  vieja: {
+    correr: 0.05,
+    saltar: 0.08,
+    jugar: 0.25,
+    celebrar: 0.4,
+    deambular: 0.5,
+    mania: 0.35,
+    quieta: 1.3,
+    sentarse: 3,
+    acicalarse: 1.2,
+    siesta: 3,
+  },
+};
+
+/** Cuánto le duran las ganas de moverse y los ratos de calma. */
+const FASE_POR_EDAD: Record<Edad, Record<FaseVida, number>> = {
+  cachorra: { activa: 0.6, calma: 0.6 },
+  joven: { activa: 1.7, calma: 0.5 },
+  adulta: { activa: 1, calma: 1 },
+  vieja: { activa: 0.5, calma: 1.7 },
+};
+
+/** Lo que se queda de pie entre una cosa y la siguiente. */
+export const PAUSA_POR_EDAD: Record<Edad, number> = {
+  cachorra: 0.7,
+  joven: 0.5,
+  adulta: 1,
+  vieja: 1.7,
+};
+
+/** Lo que duerme de una vez: la cachorra, muchas siestas y cortas. */
+export const SIESTA_POR_EDAD: Record<Edad, number> = {
+  cachorra: 0.45,
+  joven: 0.7,
+  adulta: 1,
+  vieja: 1.5,
+};
+
+/** Lo que se fija en lo que pasa alrededor. */
+export const CURIOSIDAD_POR_EDAD: Record<Edad, number> = {
+  cachorra: 1.6,
+  joven: 1.2,
+  adulta: 1,
+  vieja: 0.4,
+};
+
+/** Cuánto tarda en apetecerle otra vez compañía. */
+export const SOLEDAD_POR_EDAD: Record<Edad, number> = {
+  cachorra: 0.6,
+  joven: 0.55,
+  adulta: 1,
+  vieja: 1.4,
+};
+
+/** De cada tramo que corretea una cachorra, los que acaban en el suelo. */
+export const TROPIEZA = 0.3;
+
+/** Y de cada carrera tras la pelota, las que se tropieza a medio camino. */
+export const TROPIEZA_CON_LA_PELOTA = 0.35;
+
+/** Lo que la vieja se lo piensa antes de echar a andar. */
+export const ARRANQUE_VIEJA_MS: [number, number] = [700, 1500];
+
 /* --------------------------------------------------------------- las fases */
 
 /**
@@ -314,7 +407,8 @@ export function duraLaFase(
   especie: Especie,
   humor: Humor,
   hechura: Hechura,
-  dado: () => number
+  dado: () => number,
+  edad: Edad = 'adulta'
 ): number {
   const [corta, larga] = CARACTER[especie][fase];
   const pocasGanas =
@@ -327,13 +421,14 @@ export function duraLaFase(
         : humor === 'radiante'
           ? 0.6
           : 1;
-  return entre(dado, corta, larga) * factor;
+  return entre(dado, corta, larga) * factor * FASE_POR_EDAD[edad][fase];
 }
 
 type Circunstancias = {
   humor: Humor;
   especie: Especie;
   hechura: Hechura;
+  edad?: Edad;
   estado: Estado;
   /** Si no, el peso de la siesta se pone a cero: ya duermen bastantes. */
   puedeDormir: boolean;
@@ -352,6 +447,9 @@ export function pesosDe(c: Circunstancias): Record<Accion, number> {
         : pesos[accion as Accion] * (factor as number);
   }
   for (const [accion, factor] of Object.entries(POR_ESPECIE[c.especie])) {
+    pesos[accion as Accion] *= factor as number;
+  }
+  for (const [accion, factor] of Object.entries(POR_EDAD[c.edad ?? 'adulta'])) {
     pesos[accion as Accion] *= factor as number;
   }
   for (const [accion, factor] of Object.entries(POR_HECHURA[c.hechura])) {
@@ -475,8 +573,16 @@ export const POR_CARNES: Record<Hechura, number> = {
   gordita: 0.66,
 };
 
-export function velocidadDe(especie: Especie, hechura: Hechura): number {
-  return VELOCIDAD[especie] * POR_CARNES[hechura];
+/** Y lo que cambia la edad: la joven es la que más corre, y la vieja, la que menos. */
+export const VELOCIDAD_EDAD: Record<Edad, number> = {
+  cachorra: 0.85,
+  joven: 1.35,
+  adulta: 1,
+  vieja: 0.55,
+};
+
+export function velocidadDe(especie: Especie, hechura: Hechura, edad: Edad = 'adulta'): number {
+  return VELOCIDAD[especie] * POR_CARNES[hechura] * VELOCIDAD_EDAD[edad];
 }
 
 /**
@@ -487,10 +593,15 @@ export function velocidadDe(especie: Especie, hechura: Hechura): number {
  * paseo, multiplicadas, se vuelven absurdas: sin suelo una partida con un
  * panda gordito se hace eterna, y sin techo el hámster cruza el parque antes
  * de que la pelota toque el suelo. Dentro de la horquilla cada especie y cada
- * peso siguen notándose.
+ * peso siguen notándose. La edad va aparte, por encima de la horquilla: si no,
+ * un panda viejo correría lo mismo que uno adulto.
  */
-export function velocidadTrasLaPelota(especie: Especie, hechura: Hechura): number {
-  return Math.min(190, Math.max(70, velocidadDe(especie, hechura) * 5));
+export function velocidadTrasLaPelota(
+  especie: Especie,
+  hechura: Hechura,
+  edad: Edad = 'adulta'
+): number {
+  return Math.min(190, Math.max(70, velocidadDe(especie, hechura) * 5)) * VELOCIDAD_EDAD[edad];
 }
 
 /** Cómo se contonea al andar. */
@@ -500,11 +611,10 @@ export function meneoDe(hechura: Hechura): 'ninguno' | 'tambaleo' | 'pato' {
   return 'ninguno';
 }
 
-/** Lo alto que salta: la gordita y la enclenque, poco. */
-export function altoDelSalto(hechura: Hechura): number {
-  if (hechura === 'gordita') return 7;
-  if (hechura === 'enclenque') return 6;
-  return hechura === 'flaca' ? 14 : 17;
+/** Lo alto que salta: la gordita y la enclenque, poco; la vieja, menos. */
+export function altoDelSalto(hechura: Hechura, edad: Edad = 'adulta'): number {
+  const suyo = hechura === 'gordita' ? 7 : hechura === 'enclenque' ? 6 : hechura === 'flaca' ? 14 : 17;
+  return suyo * { cachorra: 0.7, joven: 1.25, adulta: 1, vieja: 0.4 }[edad];
 }
 
 /** Lo que se queda resoplando después de una carrera. 0 si no le hace falta. */
@@ -768,6 +878,7 @@ export type Candidata = {
   /** Ya está a lo suyo con otra, o la está cuidando su dueño. */
   ocupada: boolean;
   especie: Especie;
+  edad?: Edad;
   /** Si está en un rato tranquilo: entonces ni persigue ni la persiguen. */
   fase?: FaseVida;
 };
@@ -800,9 +911,21 @@ export function queHacenJuntas(
   if (flojas) return dado() < 0.6 ? 'saludar' : null;
 
   const suerte = dado();
-  if (una.fase === 'calma' || otra.fase === 'calma') {
+  const hayVieja = una.edad === 'vieja' || otra.edad === 'vieja';
+  if (una.fase === 'calma' || otra.fase === 'calma' || hayVieja) {
     if (suerte < 0.3) return 'saludar';
     return suerte < 0.65 ? 'sentarseJuntas' : null;
+  }
+  // La cachorra se va detrás de cualquiera, y la joven quiere que la persigan.
+  if (una.edad === 'cachorra') {
+    if (suerte < 0.15) return 'saludar';
+    if (suerte < 0.35) return 'jugarJuntas';
+    return suerte < 0.5 ? 'pillar' : 'seguir';
+  }
+  if (una.edad === 'joven' || otra.edad === 'joven') {
+    if (suerte < 0.12) return 'saludar';
+    if (suerte < 0.42) return 'jugarJuntas';
+    return suerte < 0.92 ? 'pillar' : 'seguir';
   }
   if (suerte < 0.3) return 'saludar';
   if (suerte < 0.55) return 'jugarJuntas';
@@ -850,9 +973,13 @@ export function emparejar(
       if (cogidas.has(segunda.uid) || segunda.ocupada) continue;
       if (distancia(primera.punto, segunda.punto) > radio) continue;
 
-      // La que duerme va siempre de segunda: es la otra la que se acerca.
-      const [una, otra] =
-        primera.durmiendo && !segunda.durmiendo ? [segunda, primera] : [primera, segunda];
+      // La que duerme va siempre de segunda: es la otra la que se acerca. Y si
+      // hay una cachorra, es ella la que va detrás.
+      const alReves =
+        primera.durmiendo !== segunda.durmiendo
+          ? primera.durmiendo
+          : segunda.edad === 'cachorra' && primera.edad !== 'cachorra';
+      const [una, otra] = alReves ? [segunda, primera] : [primera, segunda];
       const que = queHacenJuntas(una, otra, dado);
       if (!que) {
         alIgnorarse?.(una.uid, otra.uid);

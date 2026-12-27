@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Platform, Pressable, StyleSheet, View } from 'react-native';
 import { useApp } from '../estado/AppContext';
+import { edadDe } from '../game/edad';
 import { hechuraDe, reluce, tamanoDe, type Estado, type Mascota } from '../game/mascotas';
-import { dentroDelSuelo, distancia, type Punto, type Suelo } from '../game/parque';
+import { dentroDelSuelo, distancia, VELOCIDAD_EDAD, type Punto, type Suelo } from '../game/parque';
 import { normalizarCasa } from '../game/casa';
 import { reposoDe } from '../game/rutina';
 import { colores, radio } from '../tema';
@@ -11,6 +12,7 @@ import { ALTO_SALA, disposicion, LINEA_SUELO, PISA, type Sitio } from './disposi
 import { Habitacion } from './Habitacion';
 import type { EstadoSprite } from './hojasMascota';
 import { precargarHojas } from './precargaHojas';
+import { ritmoDe } from './ritmos';
 import type { Ritmo } from './SpriteMascota';
 import { useRutina } from './useRutina';
 import { useSiesta } from './useSiesta';
@@ -59,13 +61,6 @@ type Props = {
   zona?: Zona;
 };
 
-/** A qué paso pasa los fotogramas cada pose. */
-function ritmoDe(pose: EstadoSprite, pesada: boolean, deRutina: Ritmo): Ritmo {
-  if (pose.startsWith('run')) return pesada ? 'correrPesado' : 'correr';
-  if (pose.startsWith('walk')) return pesada ? 'andarPesado' : 'andar';
-  return deRutina;
-}
-
 export function CasaMascota({
   torneoId,
   mascota,
@@ -83,7 +78,8 @@ export function CasaMascota({
   const [fija, setFija] = useState<EstadoSprite | null>(null);
   const [manchasVivas, setManchasVivas] = useState<number[] | null>(null);
 
-  const tam = tamanoDe(mascota);
+  const edad = edadDe(mascota, Date.now());
+  const tam = tamanoDe(mascota, Date.now());
   const { fondo, alfombra, cama, cuenco, adorno } = normalizarCasa(mascota.casa);
   const muebles = useMemo(
     () => ({ fondo, alfombra, cama, cuenco, adorno }),
@@ -104,12 +100,11 @@ export function CasaMascota({
     };
   }, [medidas, tam, muebles]);
   const hechura = hechuraDe(estado.peso, estado.flaca);
-  const pesada = hechura === 'gordita' || hechura === 'enclenque';
 
   // Sus veintiséis hojas, antes de que la rutina o los cuidados le cambien la pose.
   useEffect(() => {
-    precargarHojas(mascota.especie, hechura);
-  }, [mascota.especie, hechura]);
+    precargarHojas(mascota.especie, hechura, edad);
+  }, [mascota.especie, hechura, edad]);
 
   /*
     Por dónde se puede mover: una franja abajo, que es adonde va a por la
@@ -142,9 +137,13 @@ export function CasaMascota({
     return { x: t.x0 + (t.x1 - t.x0) * k, y: t.y0 + (t.y1 - t.y0) * k };
   }, []);
 
+  /** Si lo último que ha andado ha sido hacia la izquierda. */
+  const aLaIzquierda = useRef(false);
+
   const mover = useCallback(
     (destino: Punto, velocidad: number): number => {
       const desde = donde();
+      aLaIzquierda.current = destino.x < desde.x;
       const ms = Math.max(140, (distancia(desde, destino) / velocidad) * 1000);
       const ahora = Date.now();
       tramo.current = { x0: desde.x, y0: desde.y, x1: destino.x, y1: destino.y, t0: ahora, t1: ahora + ms };
@@ -159,10 +158,14 @@ export function CasaMascota({
     [ax, ay, donde]
   );
 
-  /** Su cama y dónde queda, o null si no hay. Si cambia, se levanta de golpe. */
+  /**
+   * Dónde duerme, o null si no duerme. Si cambia, se levanta de golpe. Sin
+   * cama, la cachorra y la vieja se echan donde estén.
+   */
+  const duerme = Boolean(cama) || edad === 'cachorra' || edad === 'vieja';
   const suCama =
-    cama && medidas.ancho > 0 && !estado.muerta
-      ? `${cama} ${sitios.dormir.x} ${sitios.dormir.y}`
+    duerme && medidas.ancho > 0 && !estado.muerta
+      ? `${cama ?? 'suelo'} ${sitios.dormir.x} ${sitios.dormir.y}`
       : null;
 
   // En cuanto se sabe lo ancho que es el escenario, a su sitio, sin paseo.
@@ -178,20 +181,24 @@ export function CasaMascota({
   /** Un paseo, con la pose de ir hacia ese lado. */
   const pasear = useCallback(
     (destino: Punto, velocidad: number) => {
+      // Ya está ahí.
+      if (distancia(donde(), destino) < 4) return { ms: 0, pose: 'idle' as EstadoSprite };
       const pose: EstadoSprite = destino.x >= donde().x ? 'walk_right' : 'walk_left';
-      return { ms: mover(destino, velocidad), pose };
+      return { ms: mover(destino, velocidad * VELOCIDAD_EDAD[edad]), pose };
     },
-    [donde, mover]
+    [donde, mover, edad]
   );
   const siesta = useSiesta({
     sitio: suCama,
     // Con hambre no pega ojo: que se vea lo que le pasa.
     puede: reposoDe(estado) !== 'hungry',
     hayQueLevantarse: cuidando,
-    irALaCama: () => pasear(sitios.dormir, 55),
+    irALaCama: () => pasear(cama ? sitios.dormir : casa, 55),
     volver: () => pasear(casa, cuidando ? 130 : 55),
+    edad,
+    prisa: Boolean(cama),
   });
-  const rutina = useRutina(estado, !cuidando && !siesta.pose, animoDelPuesto(zona));
+  const rutina = useRutina(estado, !cuidando && !siesta.pose, animoDelPuesto(zona), edad);
   // Hasta que no ha vuelto de la cama no se la puede cuidar.
   const lista = cuidando && !siesta.pose;
 
@@ -303,10 +310,10 @@ export function CasaMascota({
     setManchasVivas(null);
     const aqui = donde();
     if (!siesta.pose && distancia(aqui, casa) > 4) {
-      const ms = mover(casa, 60);
+      const ms = mover(casa, 60 * VELOCIDAD_EDAD[edad]);
       poner(casa.x >= aqui.x ? 'walk_right' : 'walk_left', ms);
     }
-  }, [cuidando, donde, casa, mover, poner, siesta.pose]);
+  }, [cuidando, donde, casa, mover, poner, siesta.pose, edad]);
 
   /* ------------------------------------------------------------ pintarla */
 
@@ -314,6 +321,8 @@ export function CasaMascota({
     siesta.pose ?? fija ?? (cuidando ? reposoDe(estado) : rutina.pose);
   // Dormir va siempre despacio; lo demás, a lo suyo.
   const deBase: Ritmo = siesta.pose ? 'lento' : fija ? 'normal' : rutina.ritmo;
+  const andando = pose.startsWith('run') || pose.startsWith('walk');
+  const enCama = siesta.enLaCama && Boolean(cama);
   const lado = Math.round(LADO * tam);
 
   return (
@@ -330,7 +339,7 @@ export function CasaMascota({
           alto={medidas.alto}
           unidad={UNIDAD}
           tam={tam}
-          enLaCama={siesta.enLaCama}
+          enLaCama={enCama}
           alTocarCama={cuidando || estado.muerta ? undefined : siesta.acostar}
           etiquetaCama={`Mandar a ${mascota.nombre} a la cama`}
         >
@@ -352,7 +361,7 @@ export function CasaMascota({
               accessibilityRole="button"
               accessibilityLabel={`Cuidar a ${mascota.nombre}`}
             >
-              {!siesta.enLaCama && (
+              {!enCama && (
                 <View style={[estilos.sombra, { width: lado * 0.5, height: lado * 0.14, left: lado * 0.25 }]} />
               )}
               <Animated.View style={{ transform: [{ translateX: temblor }] }}>
@@ -361,7 +370,9 @@ export function CasaMascota({
                   estado={estado}
                   lado={lado}
                   sprite={pose}
-                  ritmo={ritmoDe(pose, pesada, deBase)}
+                  ritmo={andando ? ritmoDe(pose, hechura, edad) : deBase}
+                  // Se cae hacia donde iba.
+                  espejo={pose === 'trip' && aLaIzquierda.current}
                   conEtapa={false}
                   brillo={nivelDeBrillo(zona, reluce(estado))}
                   manchasVivas={manchasVivas ?? undefined}

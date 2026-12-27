@@ -228,7 +228,11 @@ export function construirMaqueta(hoy: string): {
     barras: Partial<Mascota> & { raciones?: number; dias?: number }
   ): Mascota => {
     const { raciones, dias = 14, ...resto } = barras;
-    const base = crudo(especie, nombre, resto);
+    // Con días contados, tiene esos: así salen de todas las edades.
+    const base = crudo(especie, nombre, {
+      ...(raciones === undefined ? {} : { adoptada: haceDias(dias) }),
+      ...resto,
+    });
     if (raciones === undefined) return base;
     const desde = sumarDias(hoy, -dias);
     return cerrarDias(
@@ -243,6 +247,7 @@ export function construirMaqueta(hoy: string): {
     );
   };
 
+  const haceDias = (dias: number) => ahora - dias * 86400_000;
   const crudo = (
     especie: Mascota['especie'],
     nombre: string,
@@ -250,7 +255,7 @@ export function construirMaqueta(hoy: string): {
   ): Mascota => ({
     especie,
     nombre,
-    adoptada: ahora - 40 * 86400_000,
+    adoptada: haceDias(40),
     hambre: 85,
     limpieza: 90,
     felicidad: 85,
@@ -280,9 +285,15 @@ export function construirMaqueta(hoy: string): {
   */
   const mascotasFamilia: Record<string, Mascota> = {
     // Bien alimentada desde hace tres semanas: la más grande del parque.
-    darwin: bicho('panda', 'Tomate', { raciones: 3, dias: 21, limpieza: 100, racha: 34 }),
-    // Cebada: crecida del todo y además anchísima.
-    lucia: bicho('gatito', 'Pelusa', { raciones: 7, dias: 21, racha: 3 }),
+    darwin: bicho('panda', 'Tomate', {
+      raciones: 3,
+      dias: 21,
+      adoptada: haceDias(40),
+      limpieza: 100,
+      racha: 34,
+    }),
+    // Cebada: crecida del todo y además anchísima. Y ya vieja.
+    lucia: bicho('gatito', 'Pelusa', { raciones: 7, dias: 21, adoptada: haceDias(60), racha: 3 }),
     // Mal alimentada los mismos días: pequeña y flaca al lado de Tomate.
     mama: bicho('conejo', 'Nube', { raciones: 1, dias: 21 }),
     papa: bicho('hamster', 'Churro', { raciones: 3, dias: 7, limpieza: 6, felicidad: 30 }),
@@ -376,6 +387,8 @@ export function construirMaqueta(hoy: string): {
       // De cachorro a grandota, para que el parque enseñe toda la escala.
       raciones: [3, 1, 3, 2, 7, 3][i],
       dias: [2, 14, 21, 14, 21, 9][i],
+      // El pingüino y el zorro, viejos.
+      ...([1, 4].includes(i) ? { adoptada: haceDias(45 + i * 10) } : {}),
     });
     conPuesto(mascotasFamilia[id], ROPA_VECINA[i]);
   });

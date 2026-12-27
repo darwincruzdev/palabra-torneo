@@ -97,7 +97,7 @@ export function Adopcion({
       })}
 
       <Rotulo>Sus colores</Rotulo>
-      <SelectorColores especie={especie} valor={pintura} onCambio={setPintura} />
+      <SelectorColores especie={especie} edad="cachorra" valor={pintura} onCambio={setPintura} />
 
       <Rotulo>Cómo se llama</Rotulo>
       <TextInput
@@ -155,6 +155,7 @@ function Jaula({
         lado={LADO_JAULA}
         ritmo="lento"
         desfase={NIVEL_DE[especie] / 4}
+        edad="cachorra"
         quieta={!abierta}
       />
       <Texto style={[estilos.nombreEspecie, !abierta && estilos.nombreCerrado]}>

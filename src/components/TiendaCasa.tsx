@@ -31,6 +31,7 @@ import {
   Vacio,
   type FiltroGama,
 } from './piezasTienda';
+import type { Edad } from '../game/edad';
 import { SpriteMascota } from './SpriteMascota';
 import { Texto } from './Texto';
 
@@ -52,6 +53,7 @@ type Props = {
   comprar: (id: IdMueble) => Promise<string | null>;
   especie: Especie;
   hechura: Hechura;
+  edad: Edad;
   pintura: ColoresMascota | null;
   accesorios: AccesoriosMascota;
   puntos: number;
@@ -75,6 +77,7 @@ export function TiendaCasa({
   comprar,
   especie,
   hechura,
+  edad,
   pintura,
   accesorios,
   puntos,
@@ -129,6 +132,7 @@ export function TiendaCasa({
               probada={ranuraProbada}
               especie={especie}
               hechura={hechura}
+              edad={edad}
               pintura={pintura}
               accesorios={accesorios}
             />
@@ -210,6 +214,7 @@ function Modelo({
   probada,
   especie,
   hechura,
+  edad,
   pintura,
   accesorios,
 }: {
@@ -219,6 +224,7 @@ function Modelo({
   probada: RanuraCasa | null;
   especie: Especie;
   hechura: Hechura;
+  edad: Edad;
   pintura: ColoresMascota | null;
   accesorios: AccesoriosMascota;
 }) {
@@ -245,6 +251,7 @@ function Modelo({
         lado={lado}
         ritmo={probada === 'cama' ? 'lento' : 'normal'}
         hechura={hechura}
+        edad={edad}
         colores={pintura}
         accesorios={accesorios}
       />

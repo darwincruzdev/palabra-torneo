@@ -24,6 +24,7 @@ import { useApp } from '../estado/AppContext';
 import { desbloqueadosDe, normalizarAccesorios } from '../game/accesorios';
 import { mueblesDe, normalizarCasa } from '../game/casa';
 import { colorDeTorneo } from '../game/emblema';
+import { edadDe, edadEnTexto, type Edad } from '../game/edad';
 import { fechaJuego } from '../game/fecha';
 import {
   COMIDAS,
@@ -39,6 +40,7 @@ import {
   NECESIDAD_DIARIA,
   TOPE_DESPENSA,
   comioEl,
+  crecimientoDe,
   tallaDe,
   tamanoDe,
   LARGO_NOMBRE,
@@ -317,7 +319,7 @@ export function PantallaMascota({
           />
         )}
         <Sutil>
-          {NOMBRE_ESPECIE[mascota.especie]} · {tallaDe(tamanoDe(mascota))}
+          {NOMBRE_ESPECIE[mascota.especie]} · {edadEnTexto(mascota, Date.now())}
         </Sutil>
 
         <CasaMascota
@@ -337,6 +339,7 @@ export function PantallaMascota({
             especie={mascota.especie}
             actuales={normalizarColores(mascota.colores)}
             hechura={hechuraDe(estado.peso, estado.flaca)}
+            edad={edadDe(mascota, Date.now())}
             pintar={(pintura) => pintarMascota(torneoId, pintura)}
           />
         )}
@@ -430,7 +433,7 @@ export function PantallaMascota({
             flojo={comidoHoy < NECESIDAD_DIARIA}
           />
           {!deVisita && <Fila etiqueta="Comida" valor={`${comida}`} />}
-          <Fila etiqueta="Tamaño" valor={tallaDe(tamanoDe(mascota))} />
+          <Fila etiqueta="Tamaño" valor={tallaDe(crecimientoDe(mascota))} />
           <Fila etiqueta="Peso" valor={comoVaDePeso(estado.peso)} />
         </Tarjeta>
 
@@ -460,6 +463,7 @@ export function PantallaMascota({
             cerrar={() => setEnLaTienda(false)}
             especie={mascota.especie}
             hechura={hechuraDe(estado.peso, estado.flaca)}
+            edad={edadDe(mascota, Date.now())}
             pintura={normalizarColores(mascota.colores)}
             puntos={comida}
             puestos={normalizarAccesorios(mascota.accesorios)}
@@ -467,7 +471,7 @@ export function PantallaMascota({
             poner={(ranura, id) => ponerAccesorio(torneoId, ranura, id)}
             comprar={(id) => comprarAccesorio(torneoId, id)}
             casa={{
-              tam: tamanoDe(mascota),
+              tam: tamanoDe(mascota, Date.now()),
               puestos: normalizarCasa(mascota.casa),
               comprados: mueblesDe(mascota),
               poner: (ranura, id) => ponerMueble(torneoId, ranura, id),
@@ -720,11 +724,13 @@ function Pintado({
   especie,
   actuales,
   hechura,
+  edad,
   pintar,
 }: {
   especie: Especie;
   actuales: ColoresMascota | null;
   hechura: Hechura;
+  edad: Edad;
   pintar: (pintura: ColoresMascota) => Promise<string | null>;
 }) {
   const [abierto, setAbierto] = useState(false);
@@ -760,6 +766,7 @@ function Pintado({
             <SelectorColores
               especie={especie}
               hechura={hechura}
+              edad={edad}
               valor={pintura}
               onCambio={setPintura}
             />

@@ -16,12 +16,14 @@ import {
   type Paso,
   type Suceso,
 } from './guionesParque';
+import type { Edad } from './edad';
 import type { Especie, Estado, Hechura } from './mascotas';
 import {
   cabeOtraDormida,
   CARACTER,
   CORRER_HACIA,
   CORRIENDO,
+  CURIOSIDAD_POR_EDAD,
   dadoDe,
   dentroDelSuelo,
   direccionHacia,
@@ -34,8 +36,10 @@ import {
   iconoDe,
   leRugenLasTripas,
   PAUSA,
+  PAUSA_POR_EDAD,
   pesosDe,
   rumboHacia,
+  SOLEDAD_POR_EDAD,
   velocidadDe,
   type Accion,
   type FaseVida,
@@ -69,6 +73,7 @@ export type Ser = {
   uid: string;
   especie: Especie;
   hechura: Hechura;
+  edad: Edad;
   humor: Humor;
   estado: Estado;
   destacada: boolean;
@@ -212,11 +217,11 @@ export function cambiarSuelo<S extends Ser>(m: Mundo<S>, suelo: Suelo, ahora: nu
 
 /** Una recién llegada, plantada en un sitio donde no pise a nadie. */
 export function serNuevo(
-  datos: Pick<Ser, 'uid' | 'especie' | 'hechura' | 'humor' | 'estado' | 'destacada' | 'dado'>,
+  datos: Pick<Ser, 'uid' | 'especie' | 'hechura' | 'edad' | 'humor' | 'estado' | 'destacada' | 'dado'>,
   donde: Punto,
   ahora: number
 ): Ser {
-  const { dado, especie, humor, hechura } = datos;
+  const { dado, especie, humor, hechura, edad } = datos;
   const fase: FaseVida = dado() < 0.5 ? 'activa' : 'calma';
   return {
     ...datos,
@@ -244,7 +249,7 @@ export function serNuevo(
     pendiente: null,
     fase,
     // Entra ya a mitad de su rato, no recién estrenado.
-    finFase: ahora + duraLaFase(fase, especie, humor, hechura, dado) * entre(dado, 0.3, 1),
+    finFase: ahora + duraLaFase(fase, especie, humor, hechura, dado, edad) * entre(dado, 0.3, 1),
     ultima: null,
     proxEncuentro: ahora + entre(dado, 1500, 9000),
     proxReaccion: ahora + 2000,
@@ -276,7 +281,7 @@ const DE_MARCHA: Record<Marcha, number> = { sigilo: 0.65, paseo: 1, trote: 2, ca
 function velocidadA(v: Ser, marcha: Marcha): number {
   // A la enferma y a la que se muere les cuesta hasta andar.
   const flojera = v.humor === 'enferma' || v.humor === 'agonia' ? 0.75 : 1;
-  return velocidadDe(v.especie, v.hechura) * DE_MARCHA[marcha] * flojera;
+  return velocidadDe(v.especie, v.hechura, v.edad) * DE_MARCHA[marcha] * flojera;
 }
 
 /** La manda en línea recta a un sitio. Devuelve lo que va a tardar. */
@@ -350,7 +355,7 @@ export function poseDe(v: Ser, ahora: number): EstadoSprite {
 }
 
 /** Las que están dibujadas mirando a la derecha y nada más. */
-const DE_PERFIL: readonly EstadoSprite[] = ['sit', 'sniff', 'stretch'];
+const DE_PERFIL: readonly EstadoSprite[] = ['sit', 'sniff', 'stretch', 'trip'];
 
 /** Si esa pose hay que pintarla dada la vuelta. */
 export function espejoDe(v: Ser, pose: EstadoSprite): boolean {
@@ -435,7 +440,7 @@ function empezar<S extends Ser>(m: Mundo<S>, v: S, paso: Paso, ahora: number, mu
     }
     case 'brinco': {
       plantar(m, v, ahora);
-      const dura = vueltas('jump', v.hechura);
+      const dura = vueltas('jump', v.hechura, 1, v.edad);
       const hasta = paso.a ? dentroDelSuelo(rodear(aqui, paso.a, muertos, m.suelo)[0], m.suelo) : aqui;
       if (paso.a) {
         // Los dos primeros fotogramas coge impulso, los dos siguientes vuela.
@@ -515,8 +520,8 @@ export function saludarla<S extends Ser>(m: Mundo<S>, v: S, ahora: number) {
     v,
     'saludada',
     dormia
-      ? [{ haz: 'pose', pose: 'wake', ms: vueltas('wake', v.hechura) }, { haz: 'pose', pose: 'stretch', ms: vueltas('stretch', v.hechura) }]
-      : [{ haz: 'pose', pose: 'happy', ms: vueltas('happy', v.hechura, 2) }],
+      ? [{ haz: 'pose', pose: 'wake', ms: vueltas('wake', v.hechura, 1, v.edad) }, { haz: 'pose', pose: 'stretch', ms: vueltas('stretch', v.hechura, 1, v.edad) }]
+      : [{ haz: 'pose', pose: 'happy', ms: vueltas('happy', v.hechura, 2, v.edad) }],
     ahora
   );
   ponerIcono(m, v, dormia ? 'zzz' : 'corazon', ahora, true);
@@ -576,6 +581,7 @@ function contextoDe<S extends Ser>(m: Mundo<S>, v: S, ahora: number, muertos: Pu
     punto: posicionDe(v, ahora),
     especie: v.especie,
     hechura: v.hechura,
+    edad: v.edad,
     humor: v.humor,
     fase: v.fase,
     dado: v.dado,
@@ -596,7 +602,7 @@ function decidir<S extends Ser>(m: Mundo<S>, v: S, ahora: number, muertos: Punto
   }
   if (ahora >= v.finFase) {
     v.fase = v.fase === 'activa' ? 'calma' : 'activa';
-    v.finFase = ahora + duraLaFase(v.fase, v.especie, v.humor, v.hechura, v.dado);
+    v.finFase = ahora + duraLaFase(v.fase, v.especie, v.humor, v.hechura, v.dado, v.edad);
   }
   const c = contextoDe(m, v, ahora, muertos);
 
@@ -617,6 +623,7 @@ function decidir<S extends Ser>(m: Mundo<S>, v: S, ahora: number, muertos: Punto
     humor: v.humor,
     especie: v.especie,
     hechura: v.hechura,
+    edad: v.edad,
     estado: v.estado,
     puedeDormir: cabeOtraDormida(dormidas, m.seres.size),
     destacada: v.destacada,
@@ -643,8 +650,8 @@ export function juntar<S extends Ser>(m: Mundo<S>, una: S, otra: S, que: Interac
   const muertos = muertosDe(m, ahora);
   const escena = escenaDe(que, contextoDe(m, una, ahora, muertos), contextoDe(m, otra, ahora, muertos));
   interrumpir(m, una, que, escena.una, ahora);
-  una.proxEncuentro = ahora + entre(una.dado, 18_000, 40_000);
-  otra.proxEncuentro = ahora + entre(otra.dado, 18_000, 40_000);
+  una.proxEncuentro = ahora + entre(una.dado, 18_000, 40_000) * SOLEDAD_POR_EDAD[una.edad];
+  otra.proxEncuentro = ahora + entre(otra.dado, 18_000, 40_000) * SOLEDAD_POR_EDAD[otra.edad];
   if (!escena.otra) return;
   interrumpir(m, otra, que === 'pillar' ? 'huir' : que, escena.otra, ahora);
   for (const [v, con] of [
@@ -748,7 +755,7 @@ function pillada<S extends Ser>(m: Mundo<S>, v: S, otra: S, ahora: number) {
     otra.finPaso = ahora;
     return;
   }
-  const brinco = vueltas('jump', otra.hechura);
+  const brinco = vueltas('jump', otra.hechura, 1, otra.edad);
   v.que = 'huir';
   v.paso = { haz: 'huir', de: otra.uid, ms: queda };
   v.reapunta = ahora;
@@ -831,7 +838,7 @@ function fijarseEnElVolador<S extends Ser>(m: Mundo<S>, ahora: number, muertos: 
     if (ahora < v.proxVolador || !disponible(v, ahora)) continue;
     if (distancia(posicionDe(v, ahora), donde) > 115) continue;
     v.proxVolador = ahora + entre(v.dado, 14_000, 32_000);
-    if (v.humor === 'enferma' || v.dado() > CARACTER[v.especie].curiosa) continue;
+    if (v.humor === 'enferma' || v.dado() > CARACTER[v.especie].curiosa * CURIOSIDAD_POR_EDAD[v.edad]) continue;
     const yaHay = [...m.seres.values()].some((o) =>
       [o.paso, ...o.pasos].some((p) => p?.haz === 'tras' && p.a === VOLADOR)
     );
@@ -861,8 +868,8 @@ function correrLaVoz<S extends Ser>(m: Mundo<S>, eco: Eco, ahora: number, muerto
     ) {
       v.proxReaccion = ahora + entre(v.dado, 12_000, 25_000);
       interrumpir(m, v, 'reaccion', [
-        { haz: 'pose', pose: 'wake', ms: vueltas('wake', v.hechura), duerme: true },
-        { haz: 'pose', pose: 'surprised', ms: vueltas('surprised', v.hechura), icono: 'sorpresa' },
+        { haz: 'pose', pose: 'wake', ms: vueltas('wake', v.hechura, 1, v.edad), duerme: true },
+        { haz: 'pose', pose: 'surprised', ms: vueltas('surprised', v.hechura, 1, v.edad), icono: 'sorpresa' },
       ], ahora);
       cuantas += 1;
       continue;
@@ -923,7 +930,7 @@ export function latir<S extends Ser>(m: Mundo<S>, ahora: number): number {
         v.durmiendo = false;
         v.que = 'quieta';
         const [corta, larga] = PAUSA[ESTILO[v.especie]];
-        v.finPausa = Math.max(v.finPausa, ahora + entre(v.dado, corta, larga));
+        v.finPausa = Math.max(v.finPausa, ahora + entre(v.dado, corta, larga) * PAUSA_POR_EDAD[v.edad]);
       }
       if (ahora < v.finPausa) break;
       decidir(m, v, ahora, muertos);
@@ -964,6 +971,7 @@ function encontrarse<S extends Ser>(m: Mundo<S>, ahora: number) {
       durmiendo: v.durmiendo,
       ocupada: false,
       especie: v.especie,
+      edad: v.edad,
       fase: v.fase,
     }));
   if (candidatas.length < 2) return;
@@ -988,8 +996,8 @@ function encontrarse<S extends Ser>(m: Mundo<S>, ahora: number) {
       }
       dormidas += 1;
       // Que no se levante según se le tumba la otra al lado.
-      const falta = ahora + 9000 + vueltas('sleeping', b.hechura, 6) - b.finPaso;
-      const vuelta = vueltas('sleeping', b.hechura);
+      const falta = ahora + 9000 + vueltas('sleeping', b.hechura, 6, b.edad) - b.finPaso;
+      const vuelta = vueltas('sleeping', b.hechura, 1, b.edad);
       if (falta > 0) b.finPaso += Math.ceil(falta / vuelta) * vuelta;
     }
     juntar(m, a, b, que, ahora);

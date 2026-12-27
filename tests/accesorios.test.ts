@@ -188,7 +188,7 @@ describe('las poses del parque: sentarse, olfatear, acicalarse, desperezarse y c
 
   it('se sientan, huelen y se estiran de perfil; se acicalan y cantan de frente', () => {
     for (const e of ESPECIES) {
-      const vista = (pose: EstadoSprite) => MEDIDAS[e].normal.poses[pose].vista;
+      const vista = (pose: EstadoSprite) => MEDIDAS[e].normal.poses[pose]!.vista;
       const aDosPatas = e === 'pinguino' || e === 'ninfa';
       assert.equal(vista('sit'), 'der', e);
       assert.equal(vista('sniff'), 'der', e);

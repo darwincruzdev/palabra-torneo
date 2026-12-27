@@ -9,6 +9,7 @@ import {
   type ColoresMascota,
   type Zona,
 } from '../game/colores';
+import type { Edad } from '../game/edad';
 import type { Especie, Hechura } from '../game/mascotas';
 import { colores as tema, espaciado, fuentes, radio } from '../tema';
 import { SpriteMascota } from './SpriteMascota';
@@ -28,11 +29,13 @@ const NOMBRE_ZONA: Record<Zona, string> = {
 export function SelectorColores({
   especie,
   hechura = 'normal',
+  edad,
   valor,
   onCambio,
 }: {
   especie: Especie;
   hechura?: Hechura;
+  edad: Edad;
   valor: ColoresMascota;
   onCambio: (colores: ColoresMascota) => void;
 }) {
@@ -57,6 +60,7 @@ export function SelectorColores({
           lado={112}
           ritmo="lento"
           hechura={hechura}
+          edad={edad}
           colores={valor}
         />
       </View>

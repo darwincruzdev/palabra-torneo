@@ -31,13 +31,16 @@ import {
   distancia,
   JADEO_MS,
   rumboHacia,
+  TROPIEZA_CON_LA_PELOTA,
   velocidadTrasLaPelota,
   type Punto,
   type Suelo,
 } from '../game/parque';
 import { colores, espaciado, fuentes, radio, texto as escala } from '../tema';
 import { Texto } from './Texto';
-import { MANCHAS } from './VistaMascota';
+import { edadDe } from '../game/edad';
+import { vueltas } from './ritmos';
+import { bultoDe, manchasDe, MANCHAS } from './VistaMascota';
 import { ManzanaEnvenenada } from './ManzanaEnvenenada';
 import type { EstadoSprite } from './hojasMascota';
 import { celebracion, golpe, negativa, roce } from './vibrar';
@@ -218,7 +221,7 @@ function useChispas() {
 /** El morro, que es adonde hay que acercarle la comida. */
 function laBoca(mando: Mando): Punto {
   const donde = mando.donde();
-  const alto = mando.lado * mando.escala();
+  const alto = mando.lado * mando.escala() * bultoDe(edadDe(mando.mascota, Date.now()))[1];
   return { x: donde.x, y: donde.y - alto * 0.52 };
 }
 
@@ -684,10 +687,11 @@ function Banar({ mando, aviso }: { mando: Mando; aviso: (que: string) => void })
     (donde: Punto) => {
       if (acabado.current) return;
       const cuerpo = elCuerpo(mando);
+      const suyas = manchasDe(edadDe(mando.mascota, Date.now()));
       let tocada = false;
       const siguientes = vivasRef.current.map((vida, i) => {
         if (vida <= 0) return 0;
-        const mancha = MANCHAS[i];
+        const mancha = suyas[i];
         const centro = {
           x: cuerpo.x + mancha.x * cuerpo.lado,
           y: cuerpo.y + mancha.y * cuerpo.lado,
@@ -788,25 +792,42 @@ function Jugar({ mando, aviso }: { mando: Mando; aviso: (que: string) => void })
     aviso('Desliza para lanzarle la pelota');
   }, [aviso]);
 
+  /** Una carrera hasta un sitio. La cachorra, a veces, se cae por el camino. */
+  const correrHasta = useCallback(
+    (sitio: Punto, alLlegar: () => void) => {
+      const edad = edadDe(mando.mascota, Date.now());
+      const correr = (a: Punto, luego: () => void) => {
+        const rumbo = rumboHacia(mando.donde(), a);
+        const ms = mando.mover(a, velocidadTrasLaPelota(mando.mascota.especie, hechura, edad));
+        mando.poner(CORRER_HACIA[rumbo], ms);
+        esperar(ms, luego);
+      };
+      const desde = mando.donde();
+      const seCae =
+        edad === 'cachorra' &&
+        distancia(desde, sitio) > 50 &&
+        Math.random() < TROPIEZA_CON_LA_PELOTA;
+      if (!seCae) return correr(sitio, alLlegar);
+      const medio = { x: (desde.x + sitio.x) / 2, y: (desde.y + sitio.y) / 2 };
+      correr(medio, () => {
+        const ms = vueltas('trip', hechura, 1, edad);
+        mando.poner('trip', ms);
+        esperar(ms, () => correr(sitio, alLlegar));
+      });
+    },
+    [mando, esperar, hechura]
+  );
+
   const traerla = useCallback(
     (donde: Punto) => {
       // Va a por ella…
-      const corre = velocidadTrasLaPelota(mando.mascota.especie, hechura);
-      const rumbo = rumboHacia(mando.donde(), donde);
-      const ida = mando.mover(donde, corre);
-      mando.poner(CORRER_HACIA[rumbo], ida);
       setFase('yendo');
-
-      esperar(ida, () => {
+      correrHasta(donde, () => {
         golpe();
         setPelota(null);
         // …y la trae.
-        const deVuelta = rumboHacia(mando.donde(), base.current);
-        const vuelta = mando.mover(base.current, corre);
-        mando.poner(CORRER_HACIA[deVuelta], vuelta);
         setFase('volviendo');
-
-        esperar(vuelta, () => {
+        correrHasta(base.current, () => {
           cobros.current += 1;
           desdeLaUltimaPausa.current += 1;
 
@@ -829,11 +850,13 @@ function Jugar({ mando, aviso }: { mando: Mando; aviso: (que: string) => void })
           }
 
           /*
-            A la gordita le dura poco el fuelle: cada dos carreras se sienta a
+            A la gordita y a la vieja les dura poco el fuelle: cada dos carreras se sienta a
             resoplar antes de la siguiente. Es la misma pausa que se le ve en
             el parque cuando corre por su cuenta.
           */
-          if (hechura === 'gordita' && desdeLaUltimaPausa.current >= 2) {
+          const sinFuelle =
+            hechura === 'gordita' || edadDe(mando.mascota, Date.now()) === 'vieja';
+          if (sinFuelle && desdeLaUltimaPausa.current >= 2) {
             desdeLaUltimaPausa.current = 0;
             mando.poner('idle', JADEO_MS);
             setFase('resoplando');
@@ -857,7 +880,7 @@ function Jugar({ mando, aviso }: { mando: Mando; aviso: (que: string) => void })
         });
       });
     },
-    [mando, esperar, soltar, hechura]
+    [mando, esperar, soltar, hechura, correrHasta]
   );
 
   const responder = useMemo(
@@ -879,7 +902,9 @@ function Jugar({ mando, aviso }: { mando: Mando; aviso: (que: string) => void })
           setPelota(caida);
           setFase('volando');
           roce();
-          esperar(420, () => traerla(caida));
+          // La vieja la ve caer y se lo piensa.
+          const vieja = edadDe(mando.mascota, Date.now()) === 'vieja';
+          esperar(vieja ? 1100 : 420, () => traerla(caida));
         },
       }),
     [mando.suelo, esperar, traerla]

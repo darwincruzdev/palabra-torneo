@@ -17,7 +17,8 @@ import type { Especie, Hechura } from '../game/mascotas';
  *
  * `run` es corriendo hacia nosotros y `run_up`, alejándose, de espaldas. `sit`,
  * `sniff` y `stretch` miran a la derecha: a la izquierda, con `espejo`. `call`
- * es la voz de cada uno: canta, ladra, ruge.
+ * es la voz de cada uno: canta, ladra, ruge. `trip`, tropezarse, sólo lo saben
+ * las cachorras: está en su paquete (`hojasEdades.ts`) y no aquí.
  */
 export type EstadoSprite =
   | 'angry'
@@ -44,6 +45,7 @@ export type EstadoSprite =
   | 'sniff'
   | 'stretch'
   | 'surprised'
+  | 'trip'
   | 'wake'
   | 'walk_left'
   | 'walk_right';
@@ -61,7 +63,7 @@ export const VARIANTE: Record<Hechura, Variante> = {
   gordita: 'obeso',
 };
 
-export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number>>> = {
+export const HOJAS: Record<Especie, Record<Variante, Record<Exclude<EstadoSprite, 'trip'>, number>>> = {
   conejo: {
     normal: {
       angry: require('../../assets/mascotas/conejo/angry.png'),
@@ -1479,6 +1481,11 @@ export const HOJAS: Record<Especie, Record<Variante, Record<EstadoSprite, number
     },
   },
 };
+
+/** La hoja de la adulta. El tropiezo, que no lo tiene, con cara de susto. */
+export function hojaAdulta(especie: Especie, variante: Variante, estado: EstadoSprite): number {
+  return HOJAS[especie][variante][estado === 'trip' ? 'surprised' : estado];
+}
 
 /**
  * Las que puede necesitar estando viva, para pedirlas de antemano: todas menos

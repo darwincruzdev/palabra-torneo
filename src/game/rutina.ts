@@ -1,3 +1,4 @@
+import type { Edad } from './edad';
 import { animo, hechuraDe, type Estado, type Hechura } from './mascotas';
 
 /**
@@ -27,7 +28,10 @@ export type PoseRutina =
   | 'celebrate'
   | 'surprised'
   | 'pet'
-  | 'angry';
+  | 'angry'
+  | 'sit'
+  | 'sniff'
+  | 'trip';
 
 /**
  * Lo que pone cuando está de pie sin hacer nada.
@@ -48,7 +52,26 @@ export const REPOSO_MS: Record<Hechura, [number, number]> = {
   enclenque: [7000, 12_000],
 };
 
+/** Lo que cambia la edad: la joven no para quieta y la vieja se toma su tiempo. */
+const REPOSO_POR_EDAD: Record<Edad, number> = { cachorra: 0.75, joven: 0.6, adulta: 1, vieja: 1.5 };
+
 type Tabla = Partial<Record<PoseRutina, number>>;
+
+/** Cuánto le tiran sus gestos según la edad. */
+const GESTOS_POR_EDAD: Record<Edad, Tabla> = {
+  cachorra: { jump: 1.6, play: 1.6, surprised: 1.6 },
+  joven: { jump: 1.8, play: 1.8, happy: 0.7 },
+  adulta: {},
+  vieja: { jump: 0.05, play: 0.2, celebrate: 0.3, happy: 0.8 },
+};
+
+/** Y los que sólo hace a esa edad, si está bien. */
+const PROPIOS_DE_EDAD: Record<Edad, Tabla> = {
+  cachorra: { sniff: 2, trip: 1.2 },
+  joven: {},
+  adulta: {},
+  vieja: { sit: 6 },
+};
 
 /**
  * Cómo le va a su dueño en la tabla del mes (ver `animoDelPuesto` en
@@ -106,12 +129,16 @@ function gestosPorCarnes(estado: Estado, hechura: Hechura, puesto: AnimoDelPuest
 export function gestoDe(
   estado: Estado,
   dado: () => number,
-  puesto: AnimoDelPuesto = null
+  puesto: AnimoDelPuesto = null,
+  edad: Edad = 'adulta'
 ): PoseRutina | null {
-  const tabla = Object.entries(gestosDe(estado, hechuraDe(estado.peso, estado.flaca), puesto)) as [
-    PoseRutina,
-    number,
-  ][];
+  const suyos = gestosDe(estado, hechuraDe(estado.peso, estado.flaca), puesto);
+  if (Object.keys(suyos).length === 0) return null;
+  const cara = animo(estado);
+  const bien = cara !== 'hungry' && cara !== 'sad';
+  const tabla = (
+    Object.entries(bien ? { ...suyos, ...PROPIOS_DE_EDAD[edad] } : suyos) as [PoseRutina, number][]
+  ).map(([pose, peso]): [PoseRutina, number] => [pose, peso * (GESTOS_POR_EDAD[edad][pose] ?? 1)]);
   const total = tabla.reduce((suma, [, peso]) => suma + peso, 0);
   if (total <= 0) return null;
   let resto = dado() * total;
@@ -129,13 +156,22 @@ export function gestoDe(
 export function reposoMs(
   estado: Estado,
   dado: () => number,
-  puesto: AnimoDelPuesto = null
+  puesto: AnimoDelPuesto = null,
+  edad: Edad = 'adulta'
 ): number {
   const [desde, hasta] = REPOSO_MS[hechuraDe(estado.peso, estado.flaca)];
-  return (desde + (hasta - desde) * dado()) * (puesto === 'abajo' ? 1.5 : 1);
+  return (desde + (hasta - desde) * dado()) * (puesto === 'abajo' ? 1.5 : 1) * REPOSO_POR_EDAD[edad];
 }
 
 /* ------------------------------------------------------------- la siesta */
+
+/** Cada cuánto se duerme y cuánto le dura: la cachorra, muchas y cortas. */
+const SIESTAS_POR_EDAD: Record<Edad, { espera: number; dura: number }> = {
+  cachorra: { espera: 0.5, dura: 0.6 },
+  joven: { espera: 1.8, dura: 0.7 },
+  adulta: { espera: 1, dura: 1 },
+  vieja: { espera: 0.6, dura: 1.6 },
+};
 
 /** De noche duerme antes y más rato. */
 function esDeNoche(hora: number): boolean {
@@ -146,13 +182,22 @@ function esDeNoche(hora: number): boolean {
  * Lo que tarda en irse a su cama, si tiene. La primera vez, pronto, que
  * quien ha comprado la cama la quiere ver usada.
  */
-export function esperaSiesta(hora: number, dado: () => number, primera: boolean): number {
+export function esperaSiesta(
+  hora: number,
+  dado: () => number,
+  primera: boolean,
+  edad: Edad = 'adulta'
+): number {
   const [desde, hasta] = esDeNoche(hora) || primera ? [8000, 14_000] : [30_000, 55_000];
-  return desde + (hasta - desde) * dado();
+  return (desde + (hasta - desde) * dado()) * (primera ? 1 : SIESTAS_POR_EDAD[edad].espera);
 }
 
 /** Lo que duerme de una vez. */
-export function duracionSiesta(hora: number, dado: () => number): number {
+export function duracionSiesta(
+  hora: number,
+  dado: () => number,
+  edad: Edad = 'adulta'
+): number {
   const [desde, hasta] = esDeNoche(hora) ? [40_000, 70_000] : [14_000, 24_000];
-  return desde + (hasta - desde) * dado();
+  return (desde + (hasta - desde) * dado()) * SIESTAS_POR_EDAD[edad].dura;
 }

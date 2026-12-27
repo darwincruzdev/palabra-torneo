@@ -2,6 +2,15 @@ import type { AccesoriosGuardados, CasaGuardada, DiaTorneo } from '../tipos';
 import type { IdAccesorio } from './accesorios';
 import { normalizarColores, type ColoresMascota } from './colores';
 import { ZONA_HORARIA } from './constantes';
+import {
+  cuandoLleve,
+  edadDe,
+  horasDeBarra,
+  recuperaA,
+  trechosDesde,
+  type Edad,
+  type Trecho,
+} from './edad';
 import { sumarDias } from './fecha';
 
 /**
@@ -57,7 +66,7 @@ export const LARGO_NOMBRE = 12;
 export type Mascota = {
   especie: Especie;
   nombre: string;
-  /** Cuándo se adoptó, en ms. Sólo para enseñar la edad. */
+  /** Cuándo se adoptó, en ms. De aquí sale su edad: ver `edad.ts`. */
   adoptada: number;
 
   /**
@@ -273,7 +282,7 @@ export type Mascota = {
 };
 
 /** Cuánto tiene que vivir una mascota para poder jubilarse: un mes. */
-export const EDAD_ADULTA = 30 * 86_400_000;
+export const EDAD_JUBILACION = 30 * 86_400_000;
 
 /**
  * Los códigos promocionales que existen, ya normalizados.
@@ -515,10 +524,14 @@ const HORA = 3600_000;
  * bicho del que hay que estar pendiente y no un adorno que se riega el
  * domingo. Saltarse un día duele; saltarse dos la mata.
  *
+ * Es el ritmo de una adulta; las demás edades lo aprietan (`RITMO_EDAD` en
+ * `edad.ts`).
+ *
  * Estas tres cifras están **también en `firestore.rules`** (`reloj()`,
- * `barrasNoEmpeoran()`, `hambreSinComer()`), porque el servidor tiene que
- * poder comprobar que una visita no ha hecho trampas con el reloj. Si se
- * tocan aquí, hay que tocarlas allí.
+ * `barrasNoEmpeoran()`, `hambreSinComer()`), con el peor caso de flacura,
+ * puesto y edad, porque el servidor tiene que poder comprobar que una visita
+ * no ha hecho trampas con el reloj. Si se tocan aquí o en `RITMO_EDAD`, hay
+ * que tocarlas allí.
  */
 const VACIA_EN = { hambre: 24, limpieza: 36, felicidad: 30 };
 
@@ -806,10 +819,12 @@ export type Estado = {
  * uno en uno por media docena de funciones era un argumento más en cada una.
  */
 type Reloj = {
-  /** Horas que tarda cada barra en vaciarse del todo. */
+  /** Horas que tarda cada barra en vaciarse del todo, siendo adulta. */
   hambre: number;
   limpieza: number;
   felicidad: number;
+  /** Las edades por las que va pasando, con lo que aprieta cada una. */
+  trechos: Trecho[];
   /** Si la flacura dobla la caída de la salud. */
   flaca: boolean;
   /** Cuándo caen las bajadas del veneno, en horas desde `medida`. */
@@ -818,13 +833,14 @@ type Reloj = {
   conVeneno: (horas: number) => boolean;
 };
 
-/** El reloj de una mascota, con su puesto, su flacura y su veneno. */
+/** El reloj de una mascota, con su edad, su puesto, su flacura y su veneno. */
 function relojDe(mascota: Mascota, ensucia: number): Reloj {
   const flaca = estaFlaca(mascota);
   return {
     hambre: VACIA_EN.hambre / (flaca ? RITMO_FLACA : 1),
     limpieza: VACIA_EN.limpieza / Math.max(1, ensucia),
     felicidad: VACIA_EN.felicidad,
+    trechos: trechosDesde(mascota, mascota.medida),
     flaca,
     golpes: golpesDeVeneno(mascota),
     conVeneno: (horas) => estaEnvenenada(mascota, mascota.medida + horas * HORA),
@@ -834,13 +850,20 @@ function relojDe(mascota: Mascota, ensucia: number): Reloj {
 /**
  * Las horas que una barra tarda en caer por debajo del umbral.
  *
- * Como baja en línea recta, no hace falta simular hora a hora: sale de una
- * resta. Eso es lo que permite que abrir la app tras un mes cueste lo mismo
- * que abrirla tras un minuto.
+ * Como baja en línea recta —con un quiebro si cambia de edad—, no hace falta
+ * simular hora a hora: sale de una resta. Eso es lo que permite que abrir la
+ * app tras un mes cueste lo mismo que abrirla tras un minuto.
  */
-function horasHastaMal(valor: number, vaciaEn: number): number {
-  if (valor <= UMBRAL_MAL) return 0;
-  return ((valor - UMBRAL_MAL) * vaciaEn) / 100;
+function horasHastaMal(mascota: Mascota, barra: Barra, reloj: Reloj): number {
+  if (mascota[barra] <= UMBRAL_MAL) return 0;
+  return cuandoLleve(reloj.trechos, barra, ((mascota[barra] - UMBRAL_MAL) * reloj[barra]) / 100);
+}
+
+type Barra = 'hambre' | 'limpieza' | 'felicidad';
+
+/** Cuándo se le vacía del todo el estómago. */
+function horasHastaVacia(mascota: Mascota, reloj: Reloj): number {
+  return cuandoLleve(reloj.trechos, 'hambre', (mascota.hambre * reloj.hambre) / 100);
 }
 
 /**
@@ -946,19 +969,16 @@ function barrasEn(
   horas: number,
   reloj: Reloj
 ): Pick<Estado, 'hambre' | 'limpieza' | 'felicidad' | 'peso'> {
-  const hambre = entre(mascota.hambre - (horas * 100) / reloj.hambre, 0, 100);
-  const limpieza = entre(mascota.limpieza - (horas * 100) / reloj.limpieza, 0, 100);
-  const felicidad = entre(
-    mascota.felicidad - (horas * 100) / reloj.felicidad,
-    0,
-    100
-  );
+  const barra = (cual: Barra) =>
+    entre(mascota[cual] - (horasDeBarra(reloj.trechos, cual, horas) * 100) / reloj[cual], 0, 100);
+  const hambre = barra('hambre');
+  const limpieza = barra('limpieza');
+  const felicidad = barra('felicidad');
 
   // El peso tira siempre hacia lo normal, y el hambre de verdad —el estómago
   // vacío del todo, no la barra a medias— tira hacia abajo. Cuidándola bien
   // gana la primera fuerza, que es lo que la devuelve a su sitio.
-  const vacioDesde = (mascota.hambre * reloj.hambre) / 100;
-  const sinComer = Math.max(0, horas - vacioDesde);
+  const sinComer = Math.max(0, horas - horasHastaVacia(mascota, reloj));
   const haciaNormal = Math.min(
     horas * PESO_VUELVE,
     Math.abs(PESO_NORMAL - mascota.peso)
@@ -1064,7 +1084,10 @@ function saludHasta(
 
     // A mitad de tramo: dentro de un tramo el ritmo no cambia, así que
     // mirarlo por el medio evita el empate justo en el punto de corte.
-    const ritmo = saludPorHora(barrasEn(mascota, (desde + hasta) / 2, reloj));
+    const medio = (desde + hasta) / 2;
+    const bruto = saludPorHora(barrasEn(mascota, medio, reloj));
+    // Una vieja se recupera más despacio. Empeorar, empeora como todas.
+    const ritmo = bruto > 0 ? bruto * recuperaA(reloj.trechos, medio) : bruto;
 
     if (salud <= 0 && ritmo <= 0) {
       // Ya estaba seca y sigue sin arreglo: aquí es donde se muere.
@@ -1136,7 +1159,7 @@ function saludTras(
  * El tiempo partido en tramos de ritmo constante.
  *
  * Los cortes son los momentos en que algo cambia: cada barra al cruzar el
- * rojo y el peso al entrar o salir de lo extremo.
+ * rojo, el peso al entrar o salir de lo extremo y los cambios de edad.
  */
 function tramos(
   mascota: Mascota,
@@ -1144,9 +1167,10 @@ function tramos(
   reloj: Reloj
 ): [number, number][] {
   const cortes = [
-    horasHastaMal(mascota.hambre, reloj.hambre),
-    horasHastaMal(mascota.limpieza, reloj.limpieza),
-    horasHastaMal(mascota.felicidad, reloj.felicidad),
+    horasHastaMal(mascota, 'hambre', reloj),
+    horasHastaMal(mascota, 'limpieza', reloj),
+    horasHastaMal(mascota, 'felicidad', reloj),
+    ...reloj.trechos.map((t) => t.desde),
     ...cruzaDePeso(mascota, horas, reloj),
     // Y cada bajada del veneno, que cae de golpe: sin su corte, el salto
     // quedaría a mitad de tramo y la cuenta atrás arrancaría tarde.
@@ -1175,7 +1199,7 @@ function cruzaDePeso(
 ): number[] {
   const quiebros = [
     Math.abs(PESO_NORMAL - mascota.peso) / PESO_VUELVE,
-    (mascota.hambre * reloj.hambre) / 100,
+    horasHastaVacia(mascota, reloj),
   ].filter((t) => t > 0 && t < horas);
 
   const bordes = [0, ...quiebros, horas].sort((a, b) => a - b);
@@ -1355,25 +1379,48 @@ export function pasoDeCrecimiento(crecimiento: number, comido: number): number {
 }
 
 /**
- * Lo grande que está, lista para pintar.
+ * Lo que ha crecido a base de comer, de 0,6 a 1,3.
  *
  * Pasa por el respaldo porque en el parque se pintan también mascotas de
  * otros, y la de alguien que no ha abierto la app desde el cambio todavía no
  * trae `crecimiento`.
  */
-export function tamanoDe(mascota: Mascota): number {
+export function crecimientoDe(mascota: Mascota): number {
   const crecida = typeof mascota.crecimiento === 'number' ? mascota.crecimiento : null;
   if (crecida === null) return [0.8, 1, 1.15, TOPE_CRECIMIENTO][entre(mascota.etapa ?? 0, 0, 3)];
   return entre(crecida, CACHORRO, TOPE_CRECIMIENTO);
 }
 
-/** Cómo se llama lo grande que está. */
-export type Talla = 'Cachorro' | 'Joven' | 'Adulta' | 'Grandota';
+/**
+ * Entre qué tamaños se pinta cada edad, sobre su propio dibujo.
+ *
+ * El dibujo de la cachorra ya es pequeño: sin esto, además encogería por no
+ * haber comido aún y no se la vería. Y una adulta recién resucitada, que
+ * vuelve a crecer desde cero, sigue siendo una adulta.
+ */
+const TAMANO_EDAD: Record<Edad, [number, number]> = {
+  cachorra: [0.85, 1.05],
+  joven: [0.85, 1.1],
+  adulta: [0.85, TOPE_CRECIMIENTO],
+  vieja: [0.9, 1.2],
+};
+
+/** Lo grande que está, lista para pintar: lo que ha comido, dentro de su edad. */
+export function tamanoDe(mascota: Mascota, ahora: number): number {
+  const edad = edadDe(mascota, ahora);
+  const crecida = crecimientoDe(mascota);
+  const [min, max] = TAMANO_EDAD[edad];
+  if (edad === 'adulta') return Math.max(min, crecida);
+  return min + ((crecida - CACHORRO) / (TOPE_CRECIMIENTO - CACHORRO)) * (max - min);
+}
+
+/** Cómo se llama lo que ha crecido. */
+export type Talla = 'Pequeña' | 'Mediana' | 'Grande' | 'Grandota';
 
 export function tallaDe(crecimiento: number): Talla {
-  if (crecimiento < 0.75) return 'Cachorro';
-  if (crecimiento < 1) return 'Joven';
-  if (crecimiento < 1.2) return 'Adulta';
+  if (crecimiento < 0.75) return 'Pequeña';
+  if (crecimiento < 1) return 'Mediana';
+  if (crecimiento < 1.2) return 'Grande';
   return 'Grandota';
 }
 
@@ -1912,18 +1959,18 @@ export function cambiosLibresDe(mascota: Pick<Mascota, 'cambioLibre'>): number {
 }
 
 /**
- * Días que le faltan para ser adulta, redondeando hacia arriba.
+ * Días que le faltan para poder jubilarse, redondeando hacia arriba.
  *
  * Cero quiere decir que ya lo es. Se redondea hacia arriba porque "le queda
  * 1 día" y que no la deje es peor que decir 1 cuando quedan dos horas.
  */
 export function diasParaJubilar(mascota: Pick<Mascota, 'adoptada'>, ahora: number): number {
-  const falta = mascota.adoptada + EDAD_ADULTA - ahora;
+  const falta = mascota.adoptada + EDAD_JUBILACION - ahora;
   return falta <= 0 ? 0 : Math.ceil(falta / 86_400_000);
 }
 
 /** Si ya lleva el mes vivo que hace falta para jubilarla. */
-export function esAdulta(mascota: Pick<Mascota, 'adoptada'>, ahora: number): boolean {
+export function puedeJubilarse(mascota: Pick<Mascota, 'adoptada'>, ahora: number): boolean {
   return diasParaJubilar(mascota, ahora) === 0;
 }
 
@@ -1943,8 +1990,8 @@ export function impedimentoParaJubilar(
   const faltan = diasParaJubilar(mascota, ahora);
   if (faltan === 0) return null;
   return faltan === 1
-    ? 'Le falta 1 día para ser adulta.'
-    : `Le faltan ${faltan} días para ser adulta.`;
+    ? 'Le falta 1 día para poder jubilarse.'
+    : `Le faltan ${faltan} días para poder jubilarse.`;
 }
 
 /**

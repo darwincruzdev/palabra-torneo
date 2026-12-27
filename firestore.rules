@@ -1174,8 +1174,8 @@ service cloud.firestore {
 
         // Las barras bajan solas, en línea recta: de `medida` a `medida`, lo
         // que pierde cada una es una resta, igual que en `estadoAhora`. Las
-        // horas de vaciado (48, 72, 48) son las de `VACIA_EN`; si cambian
-        // allí, hay que cambiarlas aquí.
+        // horas de vaciado salen de `VACIA_EN`; si cambian allí, hay que
+        // cambiarlas aquí.
         function horasDeVisita() {
           return (request.resource.data.medida - resource.data.medida) / 3600000.0;
         }
@@ -1190,22 +1190,23 @@ service cloud.firestore {
         // Las cuatro barras son "más es mejor". La milésima es por el
         // redondeo de los decimales.
         //
-        // Los tres ritmos son los de `VACIA_EN` en `game/mascotas.ts`: 24, 36
-        // y 30 horas. **Si cambian allí hay que cambiarlos aquí**, o una
-        // visita honrada empezará a rebotar.
+        // Los tres ritmos son los de `VACIA_EN` en `game/mascotas.ts` —24, 36
+        // y 30 horas— con el peor caso de la edad: a una vieja le va todo un
+        // 30 % más deprisa (`RITMO_EDAD` en `game/edad.ts`). **Si cambian allí
+        // hay que cambiarlos aquí**, o una visita honrada empezará a rebotar.
         //
         // La limpieza, con el reloj del último de la tabla, que se ensucia el
-        // doble (`ENSUCIA` en `puesto.ts`): 36 entre 2 son 18. El puesto sale
-        // de la clasificación del mes, que una regla no puede calcular, así
-        // que se le da el margen del peor caso. Lo más que puede hacer una
+        // doble (`ENSUCIA` en `puesto.ts`): 36 entre 2 y entre 1,3 son 13,8. El
+        // puesto sale de la clasificación del mes, que una regla no puede
+        // calcular, así que se le da el margen del peor caso. Lo más que puede hacer una
         // visita tramposa es ensuciarla como si su dueño fuera último.
         //
         // Y la salud baja con el descuido, no con el reloj: como mucho 7,5
         // por hora, que es `SALUD_CAIDA_MAXIMA` —las tres barras en rojo a dos
         // cada una, más uno y medio por estar en los huesos o como un tonel—.
-        // El hambre va con el reloj de una flaca: doce horas y no veinticuatro
-        // (`RITMO_FLACA`). Saber si lo está es mirar `pelotazos`, pero eso es
-        // una rama más en una regla que se evalúa en cada visita, y el peor
+        // El hambre va con el reloj de una flaca vieja: 24 entre 2 y entre 1,3,
+        // que son 9,2 (`RITMO_FLACA`). Saber si lo está es mirar `pelotazos`,
+        // pero eso es una rama más en una regla que se evalúa en cada visita, y el peor
         // caso es el mismo que ya se le da a la limpieza: lo más que puede
         // hacer una visita tramposa es vaciarle el hambre como si la tuvieran
         // molida a pelotazos.
@@ -1215,9 +1216,9 @@ service cloud.firestore {
         // llevado el veneno, que no baja con el reloj sino a golpes.
         function barrasNoEmpeoran() {
           let d = request.resource.data;
-          return d.hambre >= reloj('hambre', 12) - 0.001
-            && d.limpieza >= reloj('limpieza', 18) - 0.001
-            && d.felicidad >= reloj('felicidad', 30) - 0.001
+          return d.hambre >= reloj('hambre', 9.2) - 0.001
+            && d.limpieza >= reloj('limpieza', 13.8) - 0.001
+            && d.felicidad >= reloj('felicidad', 23) - 0.001
             && d.salud >= resource.data.salud - horasDeVisita() * 15.0
                           - margenDelVeneno() - 0.001;
         }

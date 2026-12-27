@@ -1,7 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+import type { Edad } from '../game/edad';
 import { hechuraDe, type Estado } from '../game/mascotas';
 import { gestoDe, reposoDe, reposoMs, type AnimoDelPuesto, type PoseRutina } from '../game/rutina';
 import { DURACION, type Ritmo } from './SpriteMascota';
+
+/** Las vueltas que da un gesto: tropezarse, una; una vieja sentada, un rato. */
+function vueltasDe(pose: PoseRutina, edad: Edad): number {
+  if (pose === 'trip') return 1;
+  return pose === 'sit' && edad === 'vieja' ? 6 : 2;
+}
 
 /**
  * La rutina de `rutina.ts`, en marcha: de pie un rato, un gesto, de pie otra
@@ -16,7 +23,8 @@ import { DURACION, type Ritmo } from './SpriteMascota';
 export function useRutina(
   estado: Estado,
   activa = true,
-  puesto: AnimoDelPuesto = null
+  puesto: AnimoDelPuesto = null,
+  edad: Edad = 'adulta'
 ): { pose: PoseRutina; ritmo: Ritmo } {
   const [gesto, setGesto] = useState<PoseRutina | null>(null);
   // La rutina no se reinicia cada vez que se repintan las barras: lee el
@@ -25,6 +33,8 @@ export function useRutina(
   ultimo.current = estado;
   const suPuesto = useRef(puesto);
   suPuesto.current = puesto;
+  const suEdad = useRef(edad);
+  suEdad.current = edad;
 
   const enSuPeso = hechuraDe(estado.peso) === 'normal';
   const ritmoGesto: Ritmo = enSuPeso ? 'normal' : 'pausado';
@@ -37,16 +47,16 @@ export function useRutina(
     let reloj: ReturnType<typeof setTimeout>;
     const descansar = () => {
       setGesto(null);
-      reloj = setTimeout(hacerAlgo, reposoMs(ultimo.current, Math.random, suPuesto.current));
+      reloj = setTimeout(hacerAlgo, reposoMs(ultimo.current, Math.random, suPuesto.current, suEdad.current));
     };
     const hacerAlgo = () => {
-      const cual = gestoDe(ultimo.current, Math.random, suPuesto.current);
+      const cual = gestoDe(ultimo.current, Math.random, suPuesto.current, suEdad.current);
       if (!cual) return descansar();
       setGesto(cual);
       const ritmo: Ritmo = hechuraDe(ultimo.current.peso) === 'normal' ? 'normal' : 'pausado';
-      reloj = setTimeout(descansar, DURACION[ritmo] * 2);
+      reloj = setTimeout(descansar, DURACION[ritmo] * vueltasDe(cual, suEdad.current));
     };
-    reloj = setTimeout(hacerAlgo, reposoMs(ultimo.current, Math.random, suPuesto.current));
+    reloj = setTimeout(hacerAlgo, reposoMs(ultimo.current, Math.random, suPuesto.current, suEdad.current));
     return () => clearTimeout(reloj);
   }, [activa]);
 

@@ -8,8 +8,11 @@ import {
   type ColoresMascota,
 } from '../game/colores';
 import type { Especie } from '../game/mascotas';
+import type { Edad } from '../game/edad';
+import { abrirPaquete } from '../game/paquete';
 import { aBase64, repintarPaleta } from '../game/png';
-import { hojasDeViva, type Variante } from './hojasMascota';
+import { PAQUETES } from './hojasEdades';
+import { hojaAdulta, hojasDeViva, type EstadoSprite, type Variante } from './hojasMascota';
 import { leerHoja } from './leerHoja';
 
 /**
@@ -23,8 +26,12 @@ import { leerHoja } from './leerHoja';
  * por combinación de colores. En el parque varias mascotas comparten especie
  * y pose, y cambiar de pose no vuelve a leer ni a pintar nada.
  *
+ * La cachorra, la joven y la vieja van en paquetes (`paquete.ts`): se leen una
+ * vez, con sus colores o sin ellos, y de ahí salen todas sus poses de golpe.
+ *
  * Si algo falla (una hoja que no es indexada, una lectura que no llega), se
- * queda con la hoja de siempre: mejor con sus colores clásicos que sin bicho.
+ * queda con la hoja de siempre: mejor con sus colores clásicos, o de adulta,
+ * que sin bicho.
  */
 type Fuente = ImageSourcePropType;
 type Pintada = { uri: string } | 'fallo';
@@ -57,12 +64,8 @@ function yaPintada(fuente: Fuente, colores: ColoresMascota): Pintada | undefined
   return pintadas.get(claveDe(fuente, colores));
 }
 
-/** Pintarla, si no está ya hecha ni en camino. */
-export function pintarHoja(fuente: Fuente, especie: Especie, colores: ColoresMascota): Promise<void> {
-  const clave = claveDe(fuente, colores);
-  if (pintadas.has(clave)) return Promise.resolve();
-  const enMarcha = enCamino.get(clave);
-  if (enMarcha) return enMarcha;
+/** Los bytes de un fichero, una vez. */
+function leer(fuente: Fuente): Promise<Uint8Array> {
   let leida = bytes.get(fuente);
   if (!leida) {
     leida = leerHoja(fuente);
@@ -70,10 +73,21 @@ export function pintarHoja(fuente: Fuente, especie: Especie, colores: ColoresMas
     // Si falla, que lo intente otra que la pida, no que se quede fallada.
     leida.catch(() => bytes.delete(fuente));
   }
-  const promesa = leida
+  return leida;
+}
+
+const aUri = (png: Uint8Array) => ({ uri: `data:image/png;base64,${aBase64(png)}` });
+
+/** Pintarla, si no está ya hecha ni en camino. */
+export function pintarHoja(fuente: Fuente, especie: Especie, colores: ColoresMascota): Promise<void> {
+  const clave = claveDe(fuente, colores);
+  if (pintadas.has(clave)) return Promise.resolve();
+  const enMarcha = enCamino.get(clave);
+  if (enMarcha) return enMarcha;
+  const promesa = leer(fuente)
     .then((png) => {
       const nueva = repintarPaleta(png, cambiosDePaleta(especie, colores));
-      pintadas.set(clave, nueva ? { uri: `data:image/png;base64,${aBase64(nueva)}` } : 'fallo');
+      pintadas.set(clave, nueva ? aUri(nueva) : 'fallo');
     })
     .catch(() => {
       pintadas.set(clave, 'fallo');
@@ -120,4 +134,102 @@ export function useHojaPintada(
   if (!pinta) return fuente;
   if (!hecha) return null;
   return hecha === 'fallo' ? fuente : hecha;
+}
+
+/* ---------------------------------------------------------------- por edades */
+
+/** Las poses de cada paquete ya abierto, por edad y colores. */
+const abiertos = new Map<string, Map<string, { uri: string }> | 'fallo'>();
+
+type Dibujada = Exclude<Edad, 'adulta'>;
+
+function claveDePaquete(
+  especie: Especie,
+  variante: Variante,
+  edad: Dibujada,
+  colores: ColoresMascota | null
+) {
+  return `${especie}/${edad}/${variante}|${colores ? claveColores(colores) : ''}`;
+}
+
+/** Abre un paquete y deja listas sus poses, si no lo están ya o de camino. */
+function abrir(
+  especie: Especie,
+  variante: Variante,
+  edad: Dibujada,
+  colores: ColoresMascota | null
+): Promise<void> {
+  const clave = claveDePaquete(especie, variante, edad, colores);
+  if (abiertos.has(clave)) return Promise.resolve();
+  const enMarcha = enCamino.get(clave);
+  if (enMarcha) return enMarcha;
+  const promesa = leer(PAQUETES[especie][edad][variante])
+    .then((paquete) => {
+      const suyo = colores
+        ? repintarPaleta(paquete, cambiosDePaleta(especie, colores, edad))
+        : paquete;
+      const poses = suyo && abrirPaquete(suyo);
+      abiertos.set(
+        clave,
+        poses ? new Map([...poses].map(([pose, png]) => [pose, aUri(png)])) : 'fallo'
+      );
+    })
+    .catch(() => {
+      abiertos.set(clave, 'fallo');
+    })
+    .finally(() => enCamino.delete(clave));
+  enCamino.set(clave, promesa);
+  return promesa;
+}
+
+/** Las poses de una mascota, de antemano, sea de la edad que sea. */
+export function precargarPoses(
+  especie: Especie,
+  variante: Variante,
+  edad: Edad,
+  colores: ColoresMascota | null | undefined
+) {
+  const suyos = pideColores(especie, colores) ? colores! : null;
+  if (edad !== 'adulta') void abrir(especie, variante, edad, suyos);
+  else if (suyos) precargarPintadas(especie, variante, suyos);
+}
+
+/**
+ * La hoja de una pose, de la edad que sea y con sus colores, o null mientras
+ * llega. Si el paquete de su edad no se puede abrir, la de la adulta.
+ */
+export function useHoja(
+  especie: Especie,
+  variante: Variante,
+  estado: EstadoSprite,
+  edad: Edad,
+  colores: ColoresMascota | null | undefined
+): Fuente | null {
+  const suyos = pideColores(especie, colores) ? colores! : null;
+  const clave = edad === 'adulta' ? null : claveDePaquete(especie, variante, edad, suyos);
+  const poses = clave === null ? undefined : abiertos.get(clave);
+  const [, repintar] = useState(0);
+
+  useEffect(() => {
+    if (edad === 'adulta' || poses) return;
+    let vivo = true;
+    void abrir(especie, variante, edad, suyos).then(() => {
+      if (vivo) repintar((n) => n + 1);
+    });
+    return () => {
+      vivo = false;
+    };
+    // `clave` resume la mascota y los colores.
+  }, [clave, poses]);
+
+  const suya = poses && poses !== 'fallo' ? poses.get(estado) : undefined;
+  const deAdulta = edad === 'adulta' || (poses !== undefined && !suya);
+  // Mientras se espera el paquete no se pinta la adulta: sería enseñarla un
+  // instante con otra edad, y encima descargarla.
+  const adulta = useHojaPintada(
+    hojaAdulta(especie, variante, estado),
+    especie,
+    deAdulta ? colores : null
+  );
+  return deAdulta ? adulta : (suya ?? null);
 }

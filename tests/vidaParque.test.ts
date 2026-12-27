@@ -21,6 +21,7 @@ import {
   type Contexto,
   type Paso,
 } from '../src/game/guionesParque';
+import type { Edad } from '../src/game/edad';
 import type { Especie, Estado } from '../src/game/mascotas';
 import {
   DURA_ICONO,
@@ -86,12 +87,12 @@ const NADA: Efectos<Ser> = {
 };
 
 function mundoCon(
-  quienes: { uid?: string; especie: Especie; donde: Punto; humor?: Humor; mas?: Partial<Ser> }[],
+  quienes: { uid?: string; especie: Especie; donde: Punto; humor?: Humor; edad?: Edad; mas?: Partial<Ser> }[],
   semilla = 'pruebas',
   suelo = SUELO
 ): Mundo<Ser> {
   const m = mundoNuevo<Ser>(semilla, suelo, NADA);
-  for (const { uid, especie, donde, humor = 'normal', mas } of quienes) {
+  for (const { uid, especie, donde, humor = 'normal', edad = 'adulta', mas } of quienes) {
     const suUid = uid ?? especie;
     m.seres.set(suUid, {
       ...serNuevo(
@@ -99,6 +100,7 @@ function mundoCon(
           uid: suUid,
           especie,
           hechura: 'normal',
+          edad,
           humor,
           estado: estado(humor === 'muerta' ? { muerta: true } : {}),
           destacada: false,
@@ -155,6 +157,7 @@ function contexto(cambios: Partial<Contexto> = {}): Contexto {
     punto: { x: 180, y: 320 },
     especie: 'perro',
     hechura: 'normal',
+    edad: 'adulta',
     humor: 'normal',
     fase: 'activa',
     dado: dadoDe('contexto'),

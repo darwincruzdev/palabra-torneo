@@ -6,10 +6,13 @@ import {
   huecoEnZona,
   type Entorno,
 } from './entornoParque';
+import type { Edad } from './edad';
 import type { Especie, Hechura } from './mascotas';
 import {
+  ARRANQUE_VIEJA_MS,
   CARACTER,
   cercania,
+  CURIOSIDAD_POR_EDAD,
   descansoTrasAndar,
   destinoLibre,
   distancia,
@@ -19,6 +22,8 @@ import {
   jadeaTrasCorrer,
   QUIETA_MS,
   SIESTA_MS,
+  SIESTA_POR_EDAD,
+  TROPIEZA,
   type Accion,
   type FaseVida,
   type Humor,
@@ -90,6 +95,7 @@ export type Contexto = {
   punto: Punto;
   especie: Especie;
   hechura: Hechura;
+  edad: Edad;
   humor: Humor;
   fase: FaseVida;
   dado: () => number;
@@ -108,7 +114,7 @@ function gesto(
   veces: number,
   mas: Omit<Extract<Paso, { haz: 'pose' }>, 'haz' | 'pose' | 'ms'> = {}
 ): Paso {
-  return { haz: 'pose', pose, ms: vueltas(pose, c.hechura, veces), ...mas };
+  return { haz: 'pose', pose, ms: vueltas(pose, c.hechura, veces, c.edad), ...mas };
 }
 
 function parada(ms: number, mas: { mira?: Lado | Punto | string; icono?: Icono } = {}): Paso {
@@ -174,9 +180,11 @@ function floja(c: Contexto): boolean {
 
 /** Tumbarse, dormir y despertar, con su desperezo. */
 export function dormir(c: Contexto, ms: number): Paso[] {
+  const vuelta = vueltas('sleeping', c.hechura, 1, c.edad);
+  const suyo = ms * SIESTA_POR_EDAD[c.edad];
   const pasos: Paso[] = [
     gesto(c, 'sleep', 1, { duerme: true }),
-    gesto(c, 'sleeping', Math.max(1, Math.round(ms / vueltas('sleeping', c.hechura))), {
+    gesto(c, 'sleeping', Math.max(1, Math.round(suyo / vuelta)), {
       duerme: true,
       icono: 'zzz',
     }),
@@ -228,7 +236,9 @@ function olisquear(c: Contexto): Paso[] {
 function sentarse(c: Contexto): Paso[] {
   const pasos = aSuRincon(c, 0.5);
   const mirando: Lado = suerte(c, 0.5) ? 'izq' : 'der';
-  pasos.push(gesto(c, 'sit', varias(c, 2, 4), { mira: mirando }));
+  // La vieja, cuando se sienta, se sienta.
+  const rato = c.edad === 'vieja' ? varias(c, 5, 8) : varias(c, 2, 4);
+  pasos.push(gesto(c, 'sit', rato, { mira: mirando }));
   if (c.humor === 'triste') pasos.push(gesto(c, 'sad', 2));
   else if (suerte(c, 0.45)) {
     // Se cansa de mirar hacia allí y mira hacia el otro lado.
@@ -384,6 +394,50 @@ function saltitos(c: Contexto): Paso[] {
   return pasos;
 }
 
+/** Al suelo de morros, y arriba como si nada. */
+function tropezon(c: Contexto): Paso[] {
+  return [gesto(c, 'trip', 1), parada(entre(c.dado, 250, 600))];
+}
+
+/** Si tiene el cuerpo para corretear. */
+function conCuerda(c: Contexto): boolean {
+  const animada = c.humor !== 'triste' && c.humor !== 'hambrienta' && !floja(c);
+  return animada && (c.hechura === 'normal' || c.hechura === 'flaca');
+}
+
+/**
+ * La cachorra no pasea: arranca, se para, da un saltito, cambia de idea y de
+ * vez en cuando se va al suelo.
+ */
+function corretear(c: Contexto, marcha: Marcha): Paso[] {
+  const pasos: Paso[] = [];
+  let rumbo = rumboLibre(c);
+  let aqui = c.punto;
+  const tramos = varias(c, 2, 4);
+  for (let i = 0; i < tramos; i += 1) {
+    if (suerte(c, 0.35)) {
+      aqui = haciaAlla(c, aqui, rumbo, entre(c.dado, 20, 32));
+      pasos.push({ haz: 'brinco', a: aqui });
+    } else {
+      aqui = haciaAlla(c, aqui, rumbo, entre(c.dado, 30, 62));
+      pasos.push({ haz: 'ir', a: aqui, marcha });
+      pasos.push(...(suerte(c, TROPIEZA) ? tropezon(c) : [parada(entre(c.dado, 200, 800))]));
+    }
+    rumbo += entre(c.dado, -1.1, 1.1);
+  }
+  pasos.push(gesto(c, suerte(c, 0.6) ? 'sniff' : 'sit', 1));
+  return pasos;
+}
+
+/** La vieja se lo piensa antes de echar a andar, y al llegar se sienta. */
+function conCalma(c: Contexto, pasos: Paso[]): Paso[] {
+  if (pasos[0]?.haz !== 'ir' && pasos[0]?.haz !== 'junto') return pasos;
+  const lentos = pasos.map((p) =>
+    (p.haz === 'ir' || p.haz === 'junto') && p.marcha === 'carrera' ? { ...p, marcha: 'trote' as const } : p
+  );
+  return [parada(entre(c.dado, ...ARRANQUE_VIEJA_MS)), ...lentos];
+}
+
 /** Lo que sólo hace cada una. */
 export const MANIA: Record<Especie, (c: Contexto) => Paso[]> = {
   perro: rastro,
@@ -400,8 +454,19 @@ export const MANIA: Record<Especie, (c: Contexto) => Paso[]> = {
   rana: saltitos,
 };
 
-/** Los pasos de lo que le ha apetecido. */
+/** Los pasos de lo que le ha apetecido, a la manera de su edad. */
 export function guionDe(accion: Accion, c: Contexto): Paso[] {
+  const seMueve = accion === 'deambular' || accion === 'correr';
+  if (c.edad === 'cachorra' && seMueve && conCuerda(c)) {
+    return corretear(c, accion === 'correr' ? 'carrera' : 'trote');
+  }
+  const pasos = guionPropio(accion, c);
+  if (c.edad !== 'vieja') return pasos;
+  if (seMueve && suerte(c, 0.6)) pasos.push(gesto(c, 'sit', varias(c, 1, 3)));
+  return conCalma(c, pasos);
+}
+
+function guionPropio(accion: Accion, c: Contexto): Paso[] {
   switch (accion) {
     case 'deambular':
     case 'correr': {
@@ -430,7 +495,7 @@ export function guionDe(accion: Accion, c: Contexto): Paso[] {
     case 'jugar':
       return [gesto(c, 'play', varias(c, 2, 3), { suceso: 'juego' })];
     case 'siesta':
-      return [...aSuRincon(c, 0.75), ...dormir(c, entre(c.dado, SIESTA_MS.min, SIESTA_MS.max))];
+      return [...aSuRincon(c, c.edad === 'cachorra' ? 0.3 : 0.75), ...dormir(c, entre(c.dado, SIESTA_MS.min, SIESTA_MS.max))];
     case 'rascarse':
       return [gesto(c, 'groom', varias(c, 2, 3))];
     case 'acicalarse':
@@ -459,6 +524,7 @@ export type Escena = {
 
 /** Cómo acaba una carrera: cansada si le pesa, contenta si no. */
 function finDeCarrera(c: Contexto): Paso[] {
+  if (c.edad === 'cachorra' && suerte(c, 0.4)) return tropezon(c);
   const cansada = c.hechura !== 'normal' || suerte(c, 0.4);
   return cansada
     ? [gesto(c, 'sit', 2, { icono: 'gota' })]
@@ -574,7 +640,8 @@ export const ALCANCE: Record<Suceso, number> = {
  * vuelta al parque para siempre.
  */
 export function reaccionDe(suceso: Suceso, c: Contexto, foco: Punto): Paso[] | null {
-  const { curiosa, asustadiza } = CARACTER[c.especie];
+  const { asustadiza } = CARACTER[c.especie];
+  const curiosa = Math.min(1, CARACTER[c.especie].curiosa * CURIOSIDAD_POR_EDAD[c.edad]);
   const mirar = (veces = 1) => gesto(c, 'sit', veces, { mira: foco });
 
   if (suceso === 'susto' || (suceso === 'rugido' && asustadiza)) {
@@ -583,7 +650,7 @@ export function reaccionDe(suceso: Suceso, c: Contexto, foco: Punto): Paso[] | n
     // Del brinco sale corriendo unos pasos, y desde allí mira.
     const angulo = Math.atan2((c.punto.y - foco.y) / 0.55, c.punto.x - foco.x);
     const lejos = haciaAlla(c, c.punto, angulo + entre(c.dado, -0.5, 0.5), 75);
-    const corre = c.hechura === 'enclenque' || c.especie === 'tortuga' ? 'paseo' : 'carrera';
+    const corre = c.hechura === 'enclenque' || c.especie === 'tortuga' || c.edad === 'vieja' ? 'paseo' : 'carrera';
     return [susto, { haz: 'ir', a: lejos, marcha: corre }, mirar()];
   }
   if (suceso === 'rugido') return suerte(c, 0.6) ? [gesto(c, 'surprised', 1, { icono: 'sorpresa' })] : [mirar()];
@@ -611,7 +678,7 @@ export function reaccionDe(suceso: Suceso, c: Contexto, foco: Punto): Paso[] | n
 /** Ha visto la mariposa: la mira, y si tiene ganas echa a correr detrás. */
 export function anteElVolador(c: Contexto, donde: Punto, libre: boolean): Paso[] {
   const conGanas =
-    c.fase === 'activa' && c.hechura !== 'enclenque' && c.humor !== 'triste' && c.humor !== 'enferma' && c.especie !== 'tortuga';
+    c.fase === 'activa' && c.hechura !== 'enclenque' && c.humor !== 'triste' && c.humor !== 'enferma' && c.especie !== 'tortuga' && c.edad !== 'vieja';
   if (!libre || !conGanas) return [gesto(c, 'sit', 2, { mira: donde })];
   return [
     gesto(c, 'sit', 1, { mira: donde, icono: 'sorpresa' }),

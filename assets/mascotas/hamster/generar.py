@@ -125,7 +125,7 @@ def cara(cv, Mh, p):
 def render(p, with_fx=True):
     cv = np.zeros((G, G, 4), np.uint8)
     Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(p['sx'], p['sy'], PIV) @ S(BASE * g.CHAR_SCALE, BASE * g.CHAR_SCALE, PIV)
-    Mh = Mg @ T(p['hdx'], p['hdy']) @ R(p['hrot'], NECK)
+    Mh = g.cabeza_M(Mg @ T(p['hdx'], p['hdy']) @ R(p['hrot'], NECK))
     Qg = coords(g.body_M(Mg))
     if with_fx:
         for fx in p['fx']:
@@ -188,7 +188,7 @@ def cara_de_lado(cv, Mh, p):
 def render_side(p):
     cv = np.zeros((G, G, 4), np.uint8)
     Mg = T(p['ox'], p['oy']) @ R(p['rot'], PIV) @ S(BASE * g.CHAR_SCALE, BASE * g.CHAR_SCALE, PIV)
-    Mh = Mg @ T(0, p['hdy']) @ R(p['hrot'], NECK)
+    Mh = g.cabeza_M(Mg @ T(0, p['hdy']) @ R(p['hrot'], NECK), 'lado')
     Qg = coords(g.body_M(Mg))
     (nfx, nfl), (ffx, ffl) = p['nf'], p['ff']
 

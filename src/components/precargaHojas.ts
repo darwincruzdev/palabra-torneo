@@ -1,4 +1,5 @@
 import { Image } from 'react-native';
+import type { Edad } from '../game/edad';
 import type { Especie, Hechura } from '../game/mascotas';
 import { hojasDeViva, VARIANTE } from './hojasMascota';
 import { IMAGENES_ACCESORIOS } from './imagenesAccesorios';
@@ -17,14 +18,15 @@ import { IMAGENES_CASA } from './imagenesCasa';
  */
 const hechas = new Set<string>();
 
-export function precargarHojas(especie: Especie, hechura: Hechura) {
+export function precargarHojas(especie: Especie, hechura: Hechura, edad: Edad = 'adulta') {
   const variante = VARIANTE[hechura];
-  const clave = `${especie}/${variante}`;
+  // Las otras edades van en un paquete, y eso lo pide `precargarPoses`.
+  const clave = edad === 'adulta' ? `${especie}/${variante}` : 'accesorios';
   if (hechas.has(clave)) return;
   hechas.add(clave);
   // Con los dibujos de los accesorios: son pocos y los comparten todas.
   const accesorios = Object.values(IMAGENES_ACCESORIOS).flatMap((a) => Object.values(a));
-  traer([...hojasDeViva(especie, variante), ...accesorios]);
+  traer([...(edad === 'adulta' ? hojasDeViva(especie, variante) : []), ...accesorios]);
 }
 
 /** Los muebles, al abrir la tienda: que al probarlos no parpadee la habitación. */

@@ -130,7 +130,7 @@ def montar(g, ns):
         L.A = None
 
         def colocar(dx, dy, rot, escala):
-            L.Mh = Mg @ T(dx, dy) @ R(rot, (32, 24)) @ S(escala, escala, (32, 40))
+            L.Mh = g.cabeza_M(Mg @ T(dx, dy) @ R(rot, (32, 24)) @ S(escala, escala, (32, 40)), 'postura')
             L.Qh = g.coords(L.Mh)
             p['hrot'] = rot
 
