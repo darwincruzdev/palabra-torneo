@@ -40,6 +40,24 @@ export function sumarDias(fecha: string, dias: number): string {
   return new Date(t).toISOString().slice(0, 10);
 }
 
+const inicios = new Map<string, number>();
+
+/** El instante en que empieza ese día en la hora del torneo, en ms. */
+export function inicioDelDia(fecha: string): number {
+  const visto = inicios.get(fecha);
+  if (visto !== undefined) return visto;
+  const utc = Date.parse(`${fecha}T00:00:00Z`);
+  let antes = utc - 15 * 3600_000;
+  let dentro = utc + 15 * 3600_000;
+  while (dentro - antes > 1) {
+    const medio = Math.floor((antes + dentro) / 2);
+    if (fechaJuego(new Date(medio)) >= fecha) dentro = medio;
+    else antes = medio;
+  }
+  inicios.set(fecha, dentro);
+  return dentro;
+}
+
 /** Milisegundos que faltan para que cambie la palabra. */
 export function msHastaProximaJornada(momento: Date = new Date()): number {
   const hoy = fechaJuego(momento);

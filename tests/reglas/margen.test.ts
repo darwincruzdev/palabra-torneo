@@ -14,6 +14,7 @@ import {
   donar,
   hacer,
   hacerAjena,
+  mudar,
   readoptar,
   resucitar,
   type Mascota,
@@ -224,7 +225,11 @@ const DE_BEA: Mascota = { ...CARGADA, donado: { ...CARGADA.donado, [HOY]: 0 } };
 const ESCRITURAS: Escritura[] = [
   suya('darle de comer', CARGADA, hacer(alDia(CARGADA, HOY), 'alimentar', AHORA, HOY, { alimento: 'galleta' })),
   suya('comprar el último accesorio', casiRopa, ropa.mascota),
-  suya('comprar el último mueble', casiCasa, mueble.mascota),
+  suya(
+    'comprar el último mueble',
+    casiCasa,
+    mudar(alDia(casiCasa, HOY), mueble.mascota, AHORA, HOY)
+  ),
   suya('cambiar las nueve ranuras', CARGADA, { ...CARGADA, ...OTRO_CONJUNTO }),
   suya('resucitarla', CARGADA, resucitar(alDia(CARGADA, HOY), AHORA, HOY)),
   suya('readoptar', CARGADA, readoptar(alDia(CARGADA, HOY), 'gatito', 'Mishi', AHORA, HOY)),

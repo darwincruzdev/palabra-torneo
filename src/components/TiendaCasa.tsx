@@ -10,6 +10,7 @@ import {
   type IdMueble,
   type RanuraCasa,
 } from '../game/casa';
+import { beneficioDe } from '../game/beneficios';
 import type { AccesoriosMascota } from '../game/accesorios';
 import type { ColoresMascota } from '../game/colores';
 import type { Especie, Hechura } from '../game/mascotas';
@@ -141,7 +142,7 @@ export function TiendaCasa({
         <View style={[estilos.ficha, apaisada && estilos.fichaApaisada]}>
           {probando ? (
             <Prueba
-              sobre={`${NOMBRES_DE_RANURA_CASA[MUEBLES[probando].ranura]} · ${NOMBRES_DE_GAMA[MUEBLES[probando].gama]}`}
+              sobre={`${NOMBRES_DE_RANURA_CASA[MUEBLES[probando].ranura]} · ${beneficioDe(probando)}`}
               nombre={MUEBLES[probando].nombre}
               precio={MUEBLES[probando].precio}
               puntos={puntos}
@@ -271,6 +272,7 @@ function Puestos({ puestos }: { puestos: CasaMascota }) {
             <Texto numberOfLines={1} style={[estilos.puestosNombre, !id && estilos.puestosNada]}>
               {id ? MUEBLES[id].nombre : '—'}
             </Texto>
+            {id && <Texto style={estilos.beneficio}>{beneficioDe(id)}</Texto>}
           </View>
         );
       })}
@@ -306,7 +308,7 @@ const TarjetaMueble = memo(function TarjetaMueble({
       onPress={() => tocar(id)}
       accessibilityRole="button"
       accessibilityState={{ selected: elegido || estado === 'puesto' }}
-      accessibilityLabel={`${etiqueta}, ${NOMBRES_DE_GAMA[gama]}`}
+      accessibilityLabel={`${etiqueta}, ${NOMBRES_DE_GAMA[gama]}, ${beneficioDe(id)}`}
       style={({ pressed }) => [
         estilosTienda.articulo,
         { width: ancho },
@@ -321,6 +323,9 @@ const TarjetaMueble = memo(function TarjetaMueble({
         style={[estilosTienda.articuloNombre, estado === 'caro' && estilosTienda.textoAtenuado]}
       >
         {nombre}
+      </Texto>
+      <Texto style={estilos.beneficio}>
+        {beneficioDe(id)}
       </Texto>
       <View style={estilosTienda.articuloPie}>
         {estado === 'puesto' ? (
@@ -399,6 +404,7 @@ const estilos = StyleSheet.create({
   },
   puestosNombre: { flex: 1, color: colores.texto, fontSize: 12, lineHeight: 18 },
   puestosNada: { color: colores.textoTenue },
+  beneficio: { color: colores.escudo, fontSize: escala.micro },
 
   catalogo: {
     gap: espaciado.md,

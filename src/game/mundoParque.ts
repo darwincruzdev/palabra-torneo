@@ -4,10 +4,14 @@ import { entornoDe, fueraDeMuertos, pisaAlguno, rodear, type Entorno } from './e
 import {
   ALCANCE,
   anteElVolador,
+  cabenEnElCorro,
+  CORRO,
   duelo,
+  envidiarla,
   escenaDe,
   guionDe,
   huecoEntreDos,
+  pavonearse,
   reaccionDe,
   VOLADOR,
   type Contexto,
@@ -67,7 +71,7 @@ import {
  * Nada de lo que pasa aquí se guarda.
  */
 
-export type Fase = Accion | Interaccion | 'saludada' | 'cuidada' | 'reaccion' | 'duelo';
+export type Fase = Accion | Interaccion | 'saludada' | 'cuidada' | 'reaccion' | 'duelo' | 'envidia' | 'pavoneo';
 
 export type Ser = {
   uid: string;
@@ -77,6 +81,8 @@ export type Ser = {
   humor: Humor;
   estado: Estado;
   destacada: boolean;
+  /** Cuánto destaca su ropa: de -1 (envidia a las demás) a 1 (la envidian). */
+  realce: number;
   dado: () => number;
 
   /** El tramo recto que está recorriendo ahora mismo. */
@@ -119,6 +125,10 @@ export type Ser = {
   proxVolador: number;
   proxDuelo: number;
   proxIcono: number;
+  /** Cuándo vuelve a ir a mirar a otra, o a lucirse. */
+  proxEnvidia: number;
+  /** A quién anda mirando, y qué sitio ha cogido a su alrededor. */
+  admira: { uid: string; sitio: number } | null;
 
   durmiendo: boolean;
   /**
@@ -217,13 +227,15 @@ export function cambiarSuelo<S extends Ser>(m: Mundo<S>, suelo: Suelo, ahora: nu
 
 /** Una recién llegada, plantada en un sitio donde no pise a nadie. */
 export function serNuevo(
-  datos: Pick<Ser, 'uid' | 'especie' | 'hechura' | 'edad' | 'humor' | 'estado' | 'destacada' | 'dado'>,
+  datos: Pick<Ser, 'uid' | 'especie' | 'hechura' | 'edad' | 'humor' | 'estado' | 'destacada' | 'dado'> &
+    Partial<Pick<Ser, 'realce'>>,
   donde: Punto,
   ahora: number
 ): Ser {
   const { dado, especie, humor, hechura, edad } = datos;
   const fase: FaseVida = dado() < 0.5 ? 'activa' : 'calma';
   return {
+    realce: 0,
     ...datos,
     x0: donde.x,
     y0: donde.y,
@@ -256,6 +268,8 @@ export function serNuevo(
     proxVolador: ahora,
     proxDuelo: ahora + entre(dado, 8000, 110_000),
     proxIcono: ahora + entre(dado, 0, 5000),
+    proxEnvidia: ahora + (datos.realce ? entre(dado, 2500, 14_000) : 3000),
+    admira: null,
     durmiendo: false,
     poseFija: null,
     poseFijaHasta: 0,
@@ -416,6 +430,17 @@ function empezar<S extends Ser>(m: Mundo<S>, v: S, paso: Paso, ahora: number, mu
         return;
       }
       const hueco = huecoEntreDos(otra, m.suelo) * (paso.hueco ?? 1);
+      if (paso.angulo !== undefined) {
+        // Si por ese lado se sale del parque, por el de enfrente.
+        const x = Math.cos(paso.angulo) * hueco;
+        const cabe = otra.x + x >= m.suelo.x0 && otra.x + x <= m.suelo.x1;
+        const a = {
+          x: otra.x + (cabe ? x : -x),
+          y: otra.y + 2 + Math.sin(paso.angulo) * hueco * 0.7,
+        };
+        empezar(m, v, { haz: 'ir', a, marcha: paso.marcha }, ahora, muertos, ecos);
+        return;
+      }
       // Por el lado por el que viene, y si ahí no cabe, por el otro.
       const lado = aqui.x <= otra.x ? -1 : 1;
       const cabe = (s: number) => otra.x + s * hueco >= m.suelo.x0 && otra.x + s * hueco <= m.suelo.x1;
@@ -509,6 +534,7 @@ export function interrumpir<S extends Ser>(m: Mundo<S>, v: S, que: Fase, pasos: 
   v.finPausa = ahora + 200;
   v.pendiente = null;
   v.durmiendo = false;
+  v.admira = null;
 }
 
 /** La tocan: saluda, y si dormía, primero se despierta. */
@@ -555,6 +581,7 @@ export function disponible(v: Ser, ahora = Infinity): boolean {
   if (v.humor === 'muerta' || v.humor === 'agonia') return false;
   if (v.pareja || v.durmiendo || v.pendiente) return false;
   if (v.que === 'cuidada' || v.que === 'saludada' || v.que === 'reaccion' || v.que === 'duelo') return false;
+  if ((v.que === 'envidia' || v.que === 'pavoneo') && v.paso) return false;
   if (!v.paso) return true;
   if (v.paso.haz === 'ir') return (v.paso.marcha ?? 'paseo') === 'paseo' && v.que !== 'siesta';
   if (v.paso.haz !== 'pose') return false;
@@ -927,6 +954,7 @@ export function latir<S extends Ser>(m: Mundo<S>, ahora: number): number {
         plantar(m, v, ahora);
         v.paso = null;
         v.pareja = null;
+        v.admira = null;
         v.durmiendo = false;
         v.que = 'quieta';
         const [corta, larga] = PAUSA[ESTILO[v.especie]];
@@ -949,9 +977,70 @@ export function latir<S extends Ser>(m: Mundo<S>, ahora: number): number {
 
   for (const eco of ecos) correrLaVoz(m, eco, ahora, muertos);
   fijarseEnElVolador(m, ahora, muertos);
+  envidiarse(m, ahora, muertos);
   encontrarse(m, ahora);
 
   return hastaLoSiguiente(m, ahora);
+}
+
+/** Con el cuerpo para andar pendiente de la ropa de nadie. */
+function presumida(v: Ser): boolean {
+  return v.humor !== 'muerta' && v.humor !== 'agonia' && v.humor !== 'enferma' && v.que !== 'cuidada';
+}
+
+/**
+ * Las que van peor vestidas se acercan a mirar a las que destacan, y éstas,
+ * en cuanto se ven rodeadas, se lucen.
+ */
+function envidiarse<S extends Ser>(m: Mundo<S>, ahora: number, muertos: Punto[]) {
+  const admiradas = [...m.seres.values()].filter((v) => v.realce > 0 && presumida(v) && !v.durmiendo);
+  const corro = new Map<string, S[]>();
+  for (const v of m.seres.values()) {
+    if (!v.admira) continue;
+    // Se ha muerto, la están cuidando o ya no destaca: se acabó el espectáculo.
+    if (v.realce >= 0 || !admiradas.some((a) => a.uid === v.admira?.uid)) {
+      interrumpir(m, v, 'quieta', [], ahora);
+      continue;
+    }
+    corro.set(v.admira.uid, [...(corro.get(v.admira.uid) ?? []), v]);
+  }
+
+  for (const v of m.seres.values()) {
+    if (v.realce >= 0 || ahora < v.proxEnvidia || !presumida(v) || !disponible(v, ahora)) continue;
+    const aqui = posicionDe(v, ahora);
+    // La que más llama la atención, y a igualdad, la que pille más cerca.
+    const [mejor] = admiradas
+      .filter((a) => (corro.get(a.uid)?.length ?? 0) < cabenEnElCorro(a.realce))
+      .map((a) => ({ a, tira: a.realce - distancia(aqui, posicionDe(a, ahora)) / 900 }))
+      .sort((x, y) => y.tira - x.tira);
+    if (!mejor) {
+      v.proxEnvidia = ahora + entre(v.dado, 4000, 9000);
+      continue;
+    }
+    const { a } = mejor;
+    const cogidos = corro.get(a.uid) ?? [];
+    const libres = CORRO.map((_, i) => i).filter((i) => !cogidos.some((o) => o.admira?.sitio === i));
+    // De los dos lados, por el que viene.
+    const izquierda = aqui.x <= posicionDe(a, ahora).x;
+    const sitio = libres.find((i) => Math.cos(CORRO[i]) < 0 === izquierda) ?? libres[0];
+    const pasos = envidiarla(contextoDe(m, v, ahora, muertos), a.uid, CORRO[sitio], -v.realce);
+    interrumpir(m, v, 'envidia', pasos, ahora);
+    v.admira = { uid: a.uid, sitio };
+    v.proxIcono = ahora;
+    // Cuanta más envidia, antes vuelve.
+    v.proxEnvidia = ahora + entre(v.dado, 38_000, 70_000) * (1.5 + v.realce);
+    corro.set(a.uid, [...cogidos, v]);
+  }
+
+  for (const a of admiradas) {
+    if (ahora < a.proxEnvidia || !disponible(a, ahora)) continue;
+    const aqui = posicionDe(a, ahora);
+    const lados = corro.get(a.uid)?.filter((v) => distancia(posicionDe(v, ahora), aqui) < 105) ?? [];
+    if (lados.length === 0) continue;
+    interrumpir(m, a, 'pavoneo', pavonearse(contextoDe(m, a, ahora, muertos)), ahora);
+    a.proxIcono = ahora;
+    a.proxEnvidia = ahora + entre(a.dado, 14_000, 26_000);
+  }
 }
 
 /** Las que están libres y cerca, se encuentran. */

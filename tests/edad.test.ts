@@ -58,7 +58,7 @@ const HOY = '2027-03-15';
 const T0 = Date.UTC(2027, 2, 15, 9);
 const EDADES: Edad[] = ['cachorra', 'joven', 'adulta', 'vieja'];
 /** Un día cualquiera, bien metido en cada edad. */
-const DIAS: Record<Edad, number> = { cachorra: 0, joven: 6, adulta: 20, vieja: 60 };
+const DIAS: Record<Edad, number> = { cachorra: 0, joven: 12, adulta: 20, vieja: 60 };
 
 const llena = { hambre: 100, limpieza: 100, felicidad: 100, salud: 100 };
 
@@ -78,24 +78,24 @@ function casi(a: number, b: number, que = '') {
 describe('las cuatro edades', () => {
   it('cambia justo el día que toca', () => {
     const cuando: [number, Edad][] = [
-      [0, 'cachorra'], [3, 'cachorra'], [4, 'joven'], [13, 'joven'],
-      [14, 'adulta'], [44, 'adulta'], [45, 'vieja'], [400, 'vieja'],
+      [0, 'cachorra'], [9, 'cachorra'], [10, 'joven'], [17, 'joven'],
+      [18, 'adulta'], [44, 'adulta'], [45, 'vieja'], [400, 'vieja'],
     ];
     for (const [dias, edad] of cuando) {
       assert.equal(edadDe(conDias(dias), T0), edad, `${dias} días`);
       assert.equal(diasDeVida(conDias(dias), T0), dias);
     }
     // Un milisegundo antes de cumplir, aún no.
-    assert.equal(edadDe(conDias(4), T0 - 1), 'cachorra');
-    assert.equal(edadDe(conDias(14), T0 - 1), 'joven');
+    assert.equal(edadDe(conDias(10), T0 - 1), 'cachorra');
+    assert.equal(edadDe(conDias(18), T0 - 1), 'joven');
     assert.equal(edadDe(conDias(45), T0 - 1), 'adulta');
   });
 
   it('la próxima, o ninguna si ya es vieja', () => {
-    assert.deepEqual(proximaEdad(conDias(2), T0), { edad: 'joven', cuando: T0 + 2 * DIA });
-    assert.deepEqual(proximaEdad(conDias(14), T0), { edad: 'vieja', cuando: T0 + 31 * DIA });
+    assert.deepEqual(proximaEdad(conDias(2), T0), { edad: 'joven', cuando: T0 + 8 * DIA });
+    assert.deepEqual(proximaEdad(conDias(18), T0), { edad: 'vieja', cuando: T0 + 27 * DIA });
     assert.equal(proximaEdad(conDias(45), T0), null);
-    assert.equal(cuandoCumple(conDias(0), 'adulta'), T0 + 14 * DIA);
+    assert.equal(cuandoCumple(conDias(0), 'adulta'), T0 + 18 * DIA);
   });
 
   it('sin fecha, o con el reloj atrasado, no se rompe nada', () => {
@@ -109,7 +109,7 @@ describe('las cuatro edades', () => {
   it('se lee así', () => {
     assert.equal(edadEnTexto(conDias(0), T0), 'Cachorra · 0 días');
     assert.equal(edadEnTexto(conDias(1), T0), 'Cachorra · 1 día');
-    assert.equal(edadEnTexto(conDias(6), T0), 'Joven · 6 días');
+    assert.equal(edadEnTexto(conDias(12), T0), 'Joven · 12 días');
   });
 
   it('la nueva entra de cachorra y la resucitada conserva su edad', () => {
@@ -152,14 +152,14 @@ describe('los cuidados según la edad', () => {
 
   it('si cumple a medias, cada rato va a su ritmo', () => {
     // Le quedan cinco horas de cachorra y pasan diez.
-    const m = conDias(4, { adoptada: T0 - 4 * DIA + 5 * HORA });
+    const m = conDias(10, { adoptada: T0 - 10 * DIA + 5 * HORA });
     const e = estadoAhora(m, T0 + 10 * HORA);
     casi(e.hambre, 100 - (100 / 24) * (5 * 1.25 + 5));
     casi(e.felicidad, 100 - (100 / 30) * (5 * 1.15 + 5 * 1.2));
   });
 
   it('da igual mirarla de una vez que a ratos', () => {
-    for (const dias of [3.8, 13.8, 44.8]) {
+    for (const dias of [9.8, 17.8, 44.8]) {
       const m = conDias(dias, { hambre: 60, salud: 70 });
       const deUna = estadoAhora(m, T0 + 14 * HORA);
       const mitad = estadoAhora(m, T0 + 7 * HORA);
@@ -256,11 +256,11 @@ describe('lo que avisa', () => {
   const cumple = (dias: number) => avisosDe(entrada(conDias(dias)), 'La familia').filter((a) => a.tipo === 'edad');
 
   it('al pasar de etapa, unos días, y siempre con el mismo id', () => {
-    assert.deepEqual(cumple(4).map((a) => a.titulo), ['Tomate ya es joven']);
-    assert.deepEqual(cumple(15).map((a) => a.titulo), ['Tomate ya es adulta']);
+    assert.deepEqual(cumple(10).map((a) => a.titulo), ['Tomate ya es joven']);
+    assert.deepEqual(cumple(19).map((a) => a.titulo), ['Tomate ya es adulta']);
     assert.deepEqual(cumple(46).map((a) => a.titulo), ['Tomate ya es vieja']);
-    assert.equal(cumple(4)[0].cuando, T0);
-    for (const dias of [0, 3, 9, 30, 80]) assert.deepEqual(cumple(dias), [], `${dias} días`);
+    assert.equal(cumple(10)[0].cuando, T0);
+    for (const dias of [0, 9, 15, 30, 80]) assert.deepEqual(cumple(dias), [], `${dias} días`);
   });
 
   it('y el aparato, a la hora en que cambia', () => {
@@ -273,10 +273,10 @@ describe('lo que avisa', () => {
         ahora: T0,
         preferencias: { ...PREFERENCIAS_POR_DEFECTO, edad },
       }).filter((a) => a.id === 'edad');
-    const [aviso] = agenda(3.5);
+    const [aviso] = agenda(9.5);
     assert.equal(aviso.titulo, 'Tomate ya es joven');
     assert.equal(aviso.cuando, T0 + DIA / 2);
-    assert.deepEqual(agenda(3.5, false), []);
+    assert.deepEqual(agenda(9.5, false), []);
     assert.deepEqual(agenda(20), []);
   });
 });

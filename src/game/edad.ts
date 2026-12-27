@@ -18,8 +18,8 @@ const HORA = 3_600_000;
 /** Desde qué día de vida es cada una, en orden. */
 export const ETAPAS: readonly { edad: Edad; desde: number }[] = [
   { edad: 'cachorra', desde: 0 },
-  { edad: 'joven', desde: 4 },
-  { edad: 'adulta', desde: 14 },
+  { edad: 'joven', desde: 10 },
+  { edad: 'adulta', desde: 18 },
   { edad: 'vieja', desde: 45 },
 ];
 
@@ -122,6 +122,43 @@ export function trechosDesde(mascota: ConFecha, desde: number): Trecho[] {
   return [{ desde: 0, hasta: estreno, ritmos: RITMO_EDAD.adulta }, ...trechos].filter(
     (t) => t.hasta > t.desde
   );
+}
+
+/** Otra cosa que aprieta o afloja las barras durante un rato, en las mismas horas. */
+export type Ajuste = { desde: number; hasta: number; factores: Partial<Ritmos> };
+
+/**
+ * Los mismos trechos con unos ajustes encima, que multiplican.
+ *
+ * Los ajustes van en orden y sin pisarse; donde no llega ninguno, todo sigue
+ * como estaba.
+ */
+export function conAjustes(trechos: Trecho[], ajustes: Ajuste[]): Trecho[] {
+  if (ajustes.length === 0) return trechos;
+  const salida: Trecho[] = [];
+  for (const t of trechos) {
+    let x = t.desde;
+    for (const a of ajustes) {
+      if (a.hasta <= x) continue;
+      if (a.desde >= t.hasta) break;
+      if (a.desde > x) salida.push({ desde: x, hasta: a.desde, ritmos: t.ritmos });
+      const { hambre = 1, limpieza = 1, felicidad = 1, recupera = 1 } = a.factores;
+      const hasta = Math.min(t.hasta, a.hasta);
+      salida.push({
+        desde: Math.max(x, a.desde),
+        hasta,
+        ritmos: {
+          hambre: t.ritmos.hambre * hambre,
+          limpieza: t.ritmos.limpieza * limpieza,
+          felicidad: t.ritmos.felicidad * felicidad,
+          recupera: t.ritmos.recupera * recupera,
+        },
+      });
+      x = hasta;
+    }
+    if (x < t.hasta) salida.push({ desde: x, hasta: t.hasta, ritmos: t.ritmos });
+  }
+  return salida;
 }
 
 type Barra = 'hambre' | 'limpieza' | 'felicidad';

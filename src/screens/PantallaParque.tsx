@@ -25,6 +25,7 @@ import { useApp } from '../estado/AppContext';
 import { clasificacion } from '../game/clasificacion';
 import { animoDelPuesto, nivelDeBrillo } from '../game/puesto';
 import { colorDeTorneo } from '../game/emblema';
+import { estiloDe, NOMBRE_SITUACION, situacionDe, type Situacion } from '../game/estilo';
 import { edadDe, edadEnTexto, type Edad } from '../game/edad';
 import { fechaJuego } from '../game/fecha';
 import {
@@ -401,7 +402,7 @@ export function PantallaParque({
   irAMiMascota,
   irAMascotaDe,
 }: Props) {
-  const { torneos, mascotasDe, uid, jornadas, cuidarAjena, comidaDe, puestoDe, suerteDe } =
+  const { torneos, mascotasDe, uid, jornadas, cuidarAjena, comidaDe, puestoDe, suerteDe, realceDe } =
     useApp();
   const insets = useSafeAreaInsets();
   const ventana = useWindowDimensions();
@@ -503,6 +504,7 @@ export function PantallaParque({
       if (existente && existente.especie === mascota.especie) {
         existente.mascota = mascota;
         existente.destacada = destacados.has(suUid);
+        existente.realce = realceDe(torneoId, suUid);
         existente.estado = estado;
         existente.humor = humor;
         existente.brillo = brillo;
@@ -522,6 +524,7 @@ export function PantallaParque({
             humor,
             estado,
             destacada: destacados.has(suUid),
+            realce: realceDe(torneoId, suUid),
             dado,
           },
           { x: 0, y: 0 },
@@ -557,7 +560,7 @@ export function PantallaParque({
         mundo.delete(suUid);
       }
     }
-  }, [bichos, parque, mundo, suelo, medidas.ancho, torneoId, puestoDe, suerteDe, destacados]);
+  }, [bichos, parque, mundo, suelo, medidas.ancho, torneoId, puestoDe, suerteDe, realceDe, destacados]);
 
   /* ------------------------------------------------------------- el latido */
 
@@ -686,7 +689,7 @@ export function PantallaParque({
       apaga. La pelota incluida, que es lo primero que la gente intenta.
     */
     bloqueo:
-      cuidandoA && bichos[cuidandoA] && estaMuerta(bichos[cuidandoA], Date.now(), hoy)
+      cuidandoA && bichos[cuidandoA] && estaMuerta(bichos[cuidandoA], Date.now(), hoy, suerteDe(torneoId, cuidandoA))
         ? `${bichos[cuidandoA].nombre} ha muerto. Resucítala o empieza con otra.`
         : null,
   };
@@ -878,6 +881,14 @@ export function PantallaParque({
                   .filter(Boolean)
                   .join(' · ')}
               </Texto>
+              {!estadoAhora(elegida, Date.now(), suerteDe(torneoId, mirando)).muerta && (
+                <Texto
+                  style={{ color: TINTA_DE_SITUACION[situacionDe(realceDe(torneoId, mirando))] }}
+                >
+                  {NOMBRE_SITUACION[situacionDe(realceDe(torneoId, mirando))]} · Estilo{' '}
+                  {estiloDe(elegida.accesorios)}
+                </Texto>
+              )}
             </View>
           </View>
         )}
@@ -955,6 +966,13 @@ export function PantallaParque({
     </View>
   );
 }
+
+/** Dorada la admirada, verde la envidiosa, como su bocadillo. */
+const TINTA_DE_SITUACION: Record<Situacion, string> = {
+  admirada: colores.oro,
+  media: colores.textoSuave,
+  envidia: '#7CCB86',
+};
 
 const estilos = StyleSheet.create({
   ligas: { gap: espaciado.sm, paddingBottom: espaciado.sm },
