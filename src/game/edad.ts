@@ -18,8 +18,8 @@ const HORA = 3_600_000;
 /** Desde qué día de vida es cada una, en orden. */
 export const ETAPAS: readonly { edad: Edad; desde: number }[] = [
   { edad: 'cachorra', desde: 0 },
-  { edad: 'joven', desde: 4 },
-  { edad: 'adulta', desde: 14 },
+  { edad: 'joven', desde: 10 },
+  { edad: 'adulta', desde: 18 },
   { edad: 'vieja', desde: 45 },
 ];
 

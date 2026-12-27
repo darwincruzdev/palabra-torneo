@@ -402,7 +402,7 @@ export function construirMaqueta(hoy: string): {
    * tener despensa.
    */
   const mascotasCurro: Record<string, Mascota> = {
-    darwin: bicho('gatito', 'Michi', { raciones: 3, dias: 5, felicidad: 70 }),
+    darwin: bicho('gatito', 'Michi', { raciones: 3, dias: 12, felicidad: 70 }),
     lucia: bicho('ninfa', 'Kiwi', { raciones: 2, dias: 10, felicidad: 85 }),
   };
 
