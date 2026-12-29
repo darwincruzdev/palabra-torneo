@@ -20,6 +20,7 @@ import * as datos from '../firebase/datos';
 import { tipoDeFallo } from '../firebase/fallos';
 import { continua, hayQueSubirLaPartida, partidaQueManda, type Jugada } from '../game/partida';
 import type { Obligacion, PartidaLocal } from '../tipos';
+import { comidaDePractica } from '../game/practica';
 import { TORNEO_LIBRE, useApp } from './AppContext';
 import { useSinRed } from './useSinRed';
 
@@ -81,6 +82,8 @@ export function useJuego() {
     ultimoEn,
     ultiDelDia,
     uid,
+    cobrarPractica,
+    cobroPracticaDe,
   } = useApp();
 
   const torneoId = activo.id;
@@ -126,8 +129,8 @@ export function useJuego() {
   /**
    * ¿Esta partida se guarda también en el servidor?
    *
-   * La del torneo libre no: no puntúa y no hay nada que defender. Y sin cuenta
-   * o sin Firebase tampoco hay dónde ponerla.
+   * Con cuenta, también La diaria: si no, se podría jugar en dos aparatos y
+   * cobrar la comida dos veces. Sin cuenta o sin Firebase no hay dónde ponerla.
    */
   const subirLaPartida =
     datos.hayFirebase &&
@@ -233,7 +236,11 @@ export function useJuego() {
       .catch(() => null)
       .then((deAyer) => {
         if (!vigente) return;
-        const aMedias = !!deAyer && !yaPublicada.current(torneoId, ayer);
+        const aMedias =
+          !!deAyer &&
+          (torneoId === TORNEO_LIBRE.id
+            ? deAyer.estado === 'jugando'
+            : !yaPublicada.current(torneoId, ayer));
         setFecha(aMedias ? ayer : hoy);
       });
     const reloj = setTimeout(() => setFecha(hoy), queda);
@@ -361,6 +368,20 @@ export function useJuego() {
         : previa
     );
   }, [protegido, partida?.obligaciones]);
+
+  // Cobrar la comida de La diaria. Una vez por día: si ya consta, no se toca.
+  useEffect(() => {
+    if (!partida || partida.estado === 'jugando') return;
+    if (partida.torneoId !== 'libre') return;
+    if (cobroPracticaDe(partida.fecha)) return;
+    cobrarPractica(
+      partida.fecha,
+      partida.intentos.length,
+      partida.estado === 'ganada'
+    ).catch((fallo) => {
+      if (tipoDeFallo(fallo) === 'sin-red') setSinRed(true);
+    });
+  }, [partida, cobrarPractica, cobroPracticaDe, setSinRed]);
 
   // Publicar el resultado en el torneo. Se reintenta al volver la conexión.
   useEffect(() => {
@@ -566,7 +587,13 @@ export function useJuego() {
       setTimeout(
         () =>
           mostrarAviso(
-            acertada ? `¡${puntos} puntos!` : `La palabra era ${solucion.toUpperCase()}`
+            partida.torneoId === 'libre'
+              ? acertada
+                ? `+${comidaDePractica(intentos.length, true)} de comida`
+                : `La palabra era ${solucion.toUpperCase()}`
+              : acertada
+                ? `¡${puntos} puntos!`
+                : `La palabra era ${solucion.toUpperCase()}`
           ),
         LONGITUD * 240
       );
@@ -645,6 +672,11 @@ export function useJuego() {
     /** En torneo no se puede poner nada hasta que vuelva la conexión. */
     sinRed: sinRed && subirLaPartida,
     puntos: partida ? puntosDe(partida.intentos.length, partida.estado === 'ganada') : 0,
+    comidaPractica: partida
+      ? (cobroPracticaDe(partida.fecha)?.comida ??
+        comidaDePractica(partida.intentos.length, partida.estado === 'ganada'))
+      : 0,
+    practicaCobrada: partida ? cobroPracticaDe(partida.fecha) !== null : false,
     escribir,
     borrar,
     rellenar,

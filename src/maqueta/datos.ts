@@ -463,7 +463,9 @@ export function construirMaqueta(hoy: string): {
     jornadas: { [familia]: diasFamilia, [curro]: diasCurro, [padel]: diasPadel },
     resumenes: { [familia]: [resumen], [curro]: [], [padel]: [] },
     record: {
-      puntos: 210,
+      puntos: 168,
+      total: 168,
+      baremo: 2,
       segundos: 134,
       acertadas: 5,
       intentos: 18,

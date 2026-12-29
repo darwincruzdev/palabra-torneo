@@ -294,7 +294,7 @@ export function PantallaTorneos({
       <Texto style={estilos.rotulo}>Otras formas de jugar</Texto>
       <View style={estilos.acciones}>
         <Modo titulo="Duelo" detalle={`${PALABRAS_POR_DUELO} en directo`} color={colores.peligro} onPress={irADuelos} />
-        <Modo titulo="La diaria" detalle="Sin puntos" color={colores.acento} onPress={jugarDiaria} />
+        <Modo titulo="La diaria" detalle="Comida para las mascotas" color={colores.acento} onPress={jugarDiaria} />
         <Modo
           titulo="Arcade"
           detalle={

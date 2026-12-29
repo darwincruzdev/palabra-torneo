@@ -8,11 +8,10 @@ import { Tablero } from '../components/Tablero';
 import { TECLA_BORRAR, TECLA_ENTER, Teclado } from '../components/Teclado';
 import { Boton } from '../components/ui';
 import {
-  ESCALA,
   TOTAL_MAXIMO,
-  bonusDeTiempo,
   comentarioDeRonda,
   reloj,
+  textoMultiplicador,
   totalDe,
 } from '../game/arcade';
 import { useArcade } from '../estado/useArcade';
@@ -166,20 +165,28 @@ export function PantallaArcade({ volver }: Props) {
             />
           </View>
 
-          {/* De dónde sale el número: las palabras por un lado y el reloj por
-              otro. Sin esto, el premio por tiempo sería magia. */}
-          <Texto style={estilos.desglose}>
-            {arcade.marca.puntos * ESCALA} por las palabras ·{' '}
-            <Texto style={estilos.bonus}>
-              +{bonusDeTiempo(arcade.marca.segundos)} por el tiempo
-            </Texto>
-          </Texto>
+          {/* El desglose de cada palabra: intento, tiempo y multiplicador. */}
+          <View style={estilos.desgloseLista}>
+            {(arcade.marca.palabras ?? arcade.resultados).map((palabra, i) => (
+              <View key={i} style={estilos.filaDesglose}>
+                <Texto style={estilos.desgloseNum}>{i + 1}</Texto>
+                <Texto style={estilos.desgloseTexto}>
+                  {palabra.acertada ? `${palabra.intentos}º` : '—'}
+                  {' · '}
+                  {reloj(palabra.segundos ?? 0)}
+                  {' · '}
+                  {textoMultiplicador(palabra.multiplicador ?? 1)}
+                </Texto>
+                <Texto style={estilos.desglosePts}>{palabra.puntos ?? 0}</Texto>
+              </View>
+            ))}
+          </View>
 
           <Texto style={estilos.comentario}>
             {comentarioDeRonda(arcade.marca, arcade.aBatir)}
           </Texto>
 
-          {arcade.aBatir && (
+          {arcade.aBatir && arcade.aBatir.baremo === 2 && (
             <View style={estilos.previa}>
               <Texto style={estilos.etiquetaPrevia}>Tu mejor ronda</Texto>
               <Texto style={estilos.textoPrevia}>
@@ -371,16 +378,36 @@ const estilos = StyleSheet.create({
     marginTop: 2,
     textAlign: 'center',
   },
-  desglose: {
+  desgloseLista: {
+    backgroundColor: colores.superficie,
+    borderWidth: 1,
+    borderColor: colores.borde,
+    borderRadius: radio.md,
+    paddingVertical: espaciado.sm,
+    paddingHorizontal: espaciado.md,
+    gap: 6,
+  },
+  filaDesglose: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espaciado.sm,
+  },
+  desgloseNum: {
+    color: colores.textoTenue,
+    fontFamily: fuentes.titularNegro,
+    fontSize: escala.pequeno,
+    width: 18,
+  },
+  desgloseTexto: {
+    flex: 1,
     color: colores.textoSuave,
     fontFamily: fuentes.cuerpo,
     fontSize: escala.pequeno,
-    textAlign: 'center',
-    marginTop: -espaciado.xs,
   },
-  bonus: {
-    color: colores.acento,
-    fontFamily: fuentes.cuerpoFuerte,
+  desglosePts: {
+    color: colores.oro,
+    fontFamily: fuentes.titularNegro,
+    fontSize: escala.normal,
   },
   comentario: {
     color: colores.textoSuave,

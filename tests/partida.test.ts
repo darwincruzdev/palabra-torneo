@@ -117,8 +117,8 @@ describe('qué partidas suben al servidor', () => {
     assert.equal(hayQueSubirLaPartida({ uid: 'ana', torneoId: 't1', idLibre }), true);
   });
 
-  it('la diaria suelta no: no puntúa y no hay nada que defender', () => {
-    assert.equal(hayQueSubirLaPartida({ uid: 'ana', torneoId: idLibre, idLibre }), false);
+  it('la diaria también, con cuenta: la comida se cobra una sola vez', () => {
+    assert.equal(hayQueSubirLaPartida({ uid: 'ana', torneoId: idLibre, idLibre }), true);
   });
 
   it('sin cuenta no hay dónde guardarla', () => {

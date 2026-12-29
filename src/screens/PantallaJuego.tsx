@@ -155,7 +155,7 @@ export function PantallaJuego({ irATorneos, irATabla }: Props) {
         torneoId={activo.tipo === 'torneo' ? activo.id : null}
         detalle={
           esLibre
-            ? 'La diaria · esta partida no puntúa'
+            ? 'La diaria · da comida, no puntos de torneo'
             : `Jornada ${jornada} · ${fechaCorta(juego.fecha)}`
         }
         volver={irATorneos}
@@ -340,6 +340,7 @@ export function PantallaJuego({ irATorneos, irATabla }: Props) {
           nombreTorneo={activo.nombre}
           esLibre={esLibre}
           resultado={resultadoLocal}
+          comidaPractica={juego.comidaPractica}
           ultiPropia={juego.ulti?.autor === uid}
           filas={
             activo.tipo === 'torneo' ? clasificacion(activo.torneo, jornadas[activo.id] ?? []) : []
@@ -406,6 +407,7 @@ function Resultado({
   torneoId,
   fecha,
   mascota,
+  comidaPractica,
 }: {
   nombreTorneo: string;
   esLibre: boolean;
@@ -425,6 +427,8 @@ function Resultado({
   fecha: string;
   /** La mascota de esta liga, si tengo. */
   mascota: { nombre: string } | null;
+  /** Comida de La diaria, si esta partida es la de práctica. */
+  comidaPractica: number;
 }) {
   const top = filas.slice(0, 3);
   const liderAhora = filas[0]?.uid ?? null;
@@ -462,6 +466,15 @@ function Resultado({
         <Texto style={estilos.comida}>
           +{resultado.puntos} 🍎 para {mascota.nombre}
         </Texto>
+      )}
+
+      {esLibre && resultado.acertada && comidaPractica > 0 && (
+        <Texto style={estilos.comida}>
+          +{comidaPractica} 🍎 para todas tus mascotas
+        </Texto>
+      )}
+      {esLibre && resultado.acertada && comidaPractica === 0 && (
+        <Texto style={estilos.comida}>Al sexto intento no hay comida.</Texto>
       )}
 
       {ultiPropia && (
@@ -521,7 +534,7 @@ function Resultado({
       )}
 
       <Texto style={estilos.cuenta}>
-        {esLibre ? `En ${nombreTorneo} no hay puntos. ` : ''}Palabra nueva {cuentaAtras}
+        {esLibre ? `En ${nombreTorneo} no hay puntos de torneo. ` : ''}Palabra nueva {cuentaAtras}
       </Texto>
     </View>
   );

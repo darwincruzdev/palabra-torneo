@@ -1,19 +1,21 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { LONGITUD, MAX_INTENTOS } from '../game/constantes';
 import {
-  ESCALA,
   PALABRAS_POR_RONDA,
   marcaDeRonda,
   puntosDeRonda,
+  resultadoDePalabra,
   semillaDeRonda,
   totalDe,
 } from '../game/arcade';
-import { estadoTeclado, puntosDe } from '../game/evaluar';
+import { estadoTeclado } from '../game/evaluar';
 import { fechaJuego } from '../game/fecha';
 import { borrarEn, escribirEn, filaVacia, texto } from '../game/fila';
 import { normalizar } from '../game/normalizar';
 import { esAceptada, palabrasDeRonda } from '../game/palabras';
+import { ahora } from '../game/reloj';
 import type { RecordArcade, ResultadoPalabra } from '../tipos';
 import { useApp } from './AppContext';
 
@@ -31,18 +33,22 @@ type Ronda = {
   /** Los intentos escritos en la palabra en curso. */
   intentos: string[];
   empezada: number;
+  /** Cuándo apareció la palabra en curso. El reloj de esa palabra arranca aquí. */
+  palabraEmpezada: number;
   terminada: number | null;
 };
 
 function rondaNueva(): Ronda {
   const semilla = semillaDeRonda();
+  const t = ahora();
   return {
     semilla,
     palabras: palabrasDeRonda(semilla, PALABRAS_POR_RONDA),
     indice: 0,
     resultados: [],
     intentos: [],
-    empezada: Date.now(),
+    empezada: t,
+    palabraEmpezada: t,
     terminada: null,
   };
 }
@@ -53,6 +59,10 @@ function rondaNueva(): Ronda {
  * No se guarda a medias a propósito. Es una carrera: si se deja a la mitad se
  * pierde, y esa es justamente la tensión que la diferencia de la palabra del
  * día, que espera ahí todo el día a que vuelvas.
+ *
+ * El tiempo de cada palabra corre desde que aparece hasta que se resuelve.
+ * Irse a segundo plano no lo para: `ahora()` sigue, y al volver se lee lo
+ * que de verdad ha pasado.
  */
 export function useArcade() {
   const { recordArcade, guardarRecordArcade } = useApp();
@@ -67,7 +77,7 @@ export function useArcade() {
   const [filaAnimada, setFilaAnimada] = useState<number | null>(null);
   /** Entre palabra y palabra: se ve la que era y no se puede escribir. */
   const [revelando, setRevelando] = useState(false);
-  /** Segundos transcurridos, para el reloj de la cabecera. */
+  /** Segundos de la palabra en curso, para el reloj de la cabecera. */
   const [segundos, setSegundos] = useState(0);
   /**
    * La marca a batir, congelada al empezar la ronda.
@@ -81,6 +91,8 @@ export function useArcade() {
   const relojPaso = useRef<ReturnType<typeof setTimeout> | null>(null);
   /** Para no guardar dos veces la misma ronda si la pantalla se redibuja. */
   const guardada = useRef(false);
+  const rondaRef = useRef(ronda);
+  rondaRef.current = ronda;
 
   const palabra = ronda.palabras[ronda.indice];
   const terminada = ronda.terminada !== null;
@@ -91,16 +103,26 @@ export function useArcade() {
     relojAviso.current = setTimeout(() => setAviso(null), AVISO_MS);
   }, []);
 
-  // El reloj de pantalla. Va a segundo por segundo porque es lo que se enseña;
-  // el tiempo bueno se mide con las marcas de inicio y fin, no contando ticks.
+  const leerSegundos = useCallback(() => {
+    const actual = rondaRef.current;
+    if (actual.terminada !== null) return;
+    setSegundos(Math.max(0, Math.floor((ahora() - actual.palabraEmpezada) / 1000)));
+  }, []);
+
+  // El reloj de pantalla. El tiempo bueno se mide con las marcas de inicio y
+  // fin, no contando ticks: si el intervalo se atrasa, el número se pone al día.
   useEffect(() => {
     if (terminada) return;
-    const id = setInterval(
-      () => setSegundos(Math.floor((Date.now() - ronda.empezada) / 1000)),
-      500
-    );
+    leerSegundos();
+    const id = setInterval(leerSegundos, 250);
     return () => clearInterval(id);
-  }, [ronda.empezada, terminada]);
+  }, [ronda.palabraEmpezada, terminada, leerSegundos]);
+
+  // Al volver de segundo plano el intervalo puede haber dormido: se relee.
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', () => leerSegundos());
+    return () => sub.remove();
+  }, [leerSegundos]);
 
   useEffect(
     () => () => {
@@ -177,11 +199,18 @@ export function useArcade() {
 
     if (!acertada && !agotados) return;
 
-    // Palabra cerrada: se enseña un momento y se pasa a la siguiente.
+    // El tiempo se cierra al resolver, no al acabar la pausa de después.
+    const resuelta = ahora();
+    const resultado = resultadoDePalabra(
+      intentos.length,
+      acertada,
+      resuelta - ronda.palabraEmpezada
+    );
+
     setRevelando(true);
     mostrarAviso(
       acertada
-        ? `+${puntosDe(intentos.length, true)} puntos`
+        ? `+${resultado.puntos} puntos`
         : `Era ${palabra.toUpperCase()}`
     );
 
@@ -189,18 +218,21 @@ export function useArcade() {
       setRevelando(false);
       setFilaAnimada(null);
       setRonda((previa) => {
-        const resultados = [...previa.resultados, { intentos: intentos.length, acertada }];
+        const resultados = [...previa.resultados, resultado];
         const ultima = previa.indice + 1 >= PALABRAS_POR_RONDA;
+        const t = ahora();
         return {
           ...previa,
           resultados,
           intentos: [],
           indice: ultima ? previa.indice : previa.indice + 1,
-          terminada: ultima ? Date.now() : null,
+          palabraEmpezada: ultima ? previa.palabraEmpezada : t,
+          terminada: ultima ? t : null,
         };
       });
+      setSegundos(0);
     }, PAUSA_MS);
-  }, [jugando, fila.letras, ronda.intentos, palabra, mostrarAviso]);
+  }, [jugando, fila.letras, ronda.intentos, ronda.palabraEmpezada, palabra, mostrarAviso]);
 
   /** Otra ronda, de cero y con palabras nuevas. */
   const otraVez = useCallback(() => {
@@ -223,13 +255,13 @@ export function useArcade() {
     intentos: ronda.intentos,
     resultados: ronda.resultados,
     /**
-     * Lo llevado hasta ahora, ya en puntos de arcade.
+     * Lo llevado hasta ahora, ya con el reloj de cada palabra cerrada.
      *
-     * Durante la ronda son sólo las palabras: lo que suma el reloj no se sabe
-     * hasta que se para, y enseñarlo bajando en directo sería mentir a medias.
+     * La que está en curso no suma todavía: su multiplicador no se sabe hasta
+     * que se resuelve.
      */
-    puntos: puntosDeRonda(ronda.resultados) * ESCALA,
-    /** El total de verdad, con el tiempo dentro. Sólo al terminar. */
+    puntos: puntosDeRonda(ronda.resultados),
+    /** El total de verdad. Sólo al terminar. */
     total: marca ? totalDe(marca) : null,
     segundos: terminada && marca ? marca.segundos : segundos,
     terminada,

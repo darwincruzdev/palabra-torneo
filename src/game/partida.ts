@@ -44,13 +44,14 @@ export function partidaQueManda(
 /**
  * ¿Hay que subir esta partida al servidor?
  *
- * No se sube la del torneo libre —no puntúa, no hay nada que defender— ni la
- * de quien juega sin cuenta, que no tiene dónde guardarla.
+ * Con cuenta, también La diaria: la comida se cobra una vez, y para eso el
+ * tablero tiene que ser el mismo en todos los aparatos. Sin cuenta no hay
+ * dónde guardarla.
  */
 export function hayQueSubirLaPartida(datos: {
   uid: string | null;
   torneoId: string;
   idLibre: string;
 }): boolean {
-  return !!datos.uid && datos.torneoId !== datos.idLibre;
+  return !!datos.uid;
 }

@@ -197,6 +197,38 @@ service cloud.firestore {
           && request.resource.data.keys().hasOnly(['hora'])
           && request.resource.data.hora == request.time;
       }
+
+      // La comida de La diaria: un documento por día, escrito una sola vez.
+      //
+      // La fecha la pone el servidor —el id tiene que ser hoy, o ayer en el
+      // cuarto de hora de gracia— y `cobrado` tiene que valer `request.time`.
+      // No se puede reescribir ni borrar: recargar o entrar desde otro aparato
+      // no vuelve a llenar la despensa. La comida sale de los intentos que
+      // constan en la partida `libre_{fecha}`, igual que los puntos de un
+      // torneo salen de la suya.
+      match /practica/{fecha} {
+        allow read: if conSesion() && request.auth.uid == uid;
+
+        function cobroCreible() {
+          let d = request.resource.data;
+          let partida = get(/databases/$(database)/documents/usuarios/$(uid)/partidas/$('libre_' + fecha)).data;
+          return d.keys().hasOnly(['intentos', 'acertada', 'comida', 'cobrado'])
+            && d.cobrado == request.time
+            && d.intentos is int && d.intentos >= 1 && d.intentos <= 6
+            && d.acertada is bool
+            && partida.estado in ['ganada', 'perdida']
+            && d.intentos == partida.intentos.size()
+            && d.acertada == (partida.estado == 'ganada')
+            && d.comida == (d.acertada ? [5, 4, 3, 2, 1, 0][d.intentos - 1] : 0);
+        }
+
+        allow create: if conSesion() && request.auth.uid == uid
+          && fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+          && seJuega(fecha, calendario())
+          && cobroCreible();
+
+        allow update, delete: if false;
+      }
     }
 
     // Invitaciones. Cualquiera con sesión puede resolver un código, que es lo

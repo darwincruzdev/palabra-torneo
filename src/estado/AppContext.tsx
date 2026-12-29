@@ -40,7 +40,14 @@ import {
   ultisQueLeQuedan,
   type UltiLanzada,
 } from '../game/ulti';
-import { esMejor } from '../game/arcade';
+import { esBaremoActual, esMejor } from '../game/arcade';
+import {
+  cobroQueManda,
+  comidaDePractica,
+  conPractica,
+  practicaPorDia,
+  type CobroPractica,
+} from '../game/practica';
 import { fechaJuego, sumarDias } from '../game/fecha';
 import { esAceptada } from '../game/palabras';
 import { normalizar } from '../game/normalizar';
@@ -89,7 +96,11 @@ import {
 import {
   borrarTodoLoLocal,
   cargarPerfilLocal,
+  cargarCobrosPractica,
   cargarRecordArcade,
+  cargarRecordArcadeAnterior,
+  guardarCobrosPractica,
+  guardarRecordArcadeAnterior,
   guardarRecordArcadeLocal,
   guardarPerfilLocal,
   guardarTorneoActivo,
@@ -271,6 +282,17 @@ type Estado = {
   /** La comida que me queda por gastar en esa liga. */
   comidaDe: (torneoId: string) => number;
   /**
+   * Cobra la comida de La diaria. Devuelve lo cobrado, o el cobro que ya
+   * había si ese día ya se había cobrado.
+   */
+  cobrarPractica: (
+    fecha: string,
+    intentos: number,
+    acertada: boolean
+  ) => Promise<CobroPractica>;
+  /** Lo ya cobrado de La diaria ese día, si hay algo. */
+  cobroPracticaDe: (fecha: string) => CobroPractica | null;
+  /**
    * El puesto de alguien en la tabla del mes de esa liga, la misma que se ve
    * en la Tabla. Es lo que hace brillar o ensuciarse a su mascota.
    */
@@ -371,6 +393,8 @@ type Estado = {
   borrarCuenta: () => Promise<string | null>;
   /** Mi mejor ronda de arcade, o null si todavía no he hecho ninguna. */
   recordArcade: RecordArcade | null;
+  /** La marca del baremo anterior, si la había. No se compara con la nueva. */
+  recordArcadeAnterior: RecordArcade | null;
   /** Anota una ronda terminada. Sólo se queda si mejora lo que había. */
   guardarRecordArcade: (marca: RecordArcade) => void;
   /** La marca de otra persona del torneo, para poder mirarla. */
@@ -458,6 +482,8 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const sesion = useSesionGoogle();
   const uid = sesion.usuario?.uid ?? (MAQUETA_ACTIVA ? UID_MAQUETA : null);
   const [recordArcade, setRecordArcade] = useState<RecordArcade | null>(null);
+  const [recordArcadeAnterior, setRecordArcadeAnterior] = useState<RecordArcade | null>(null);
+  const [cobrosPractica, setCobrosPractica] = useState<Record<string, CobroPractica>>({});
   const [nombre, setNombre] = useState('');
   const [avatar, setAvatar] = useState<Avatar>(() => normalizarAvatar(null));
   const [titulo, setTitulo] = useState<string | null>(null);
@@ -537,7 +563,18 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     // No se recupera el último torneo al abrir: la entrada es la lista, y se
     // entra en uno solo cuando la persona lo elige.
     cargarRecordArcade().then((guardado) => {
-      if (guardado) setRecordArcade((previa) => (esMejor(guardado, previa) ? guardado : previa));
+      if (!guardado) return;
+      if (esBaremoActual(guardado)) {
+        setRecordArcade((previa) => (esMejor(guardado, previa) ? guardado : previa));
+      } else {
+        setRecordArcadeAnterior((previa) => previa ?? guardado);
+      }
+    });
+    cargarRecordArcadeAnterior().then((guardado) => {
+      if (guardado) setRecordArcadeAnterior((previa) => previa ?? guardado);
+    });
+    cargarCobrosPractica().then((guardados) => {
+      setCobrosPractica((previo) => ({ ...guardados, ...previo }));
     });
   }, []);
   useEffect(() => {
@@ -549,7 +586,14 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         // cuenta, o desde dos aparatos. Manda la mejor, no la última en llegar.
         if (perfil?.arcade) {
           const delServidor = perfil.arcade;
-          setRecordArcade((previa) => (esMejor(delServidor, previa) ? delServidor : previa));
+          if (esBaremoActual(delServidor)) {
+            setRecordArcade((previa) => (esMejor(delServidor, previa) ? delServidor : previa));
+          } else {
+            setRecordArcadeAnterior((previa) => previa ?? delServidor);
+          }
+        }
+        if (perfil?.arcadeAnterior) {
+          setRecordArcadeAnterior((previa) => previa ?? perfil.arcadeAnterior);
         }
         if (perfil?.configurado) {
           setNombre(perfil.nombre);
@@ -621,6 +665,18 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     );
     setRecordArcade(inventados.record);
   }, [sesion.usuario]);
+  // Los cobros de La diaria: en el servidor si hay cuenta, y si no en el móvil.
+  useEffect(() => {
+    if (MAQUETA_ACTIVA && !sesion.usuario) return;
+    if (!uid || !datos.hayFirebase) return;
+    return datos.observarPractica(uid, (delServidor) => {
+      setCobrosPractica((previo) => {
+        const junto = { ...previo, ...delServidor };
+        guardarCobrosPractica(junto);
+        return junto;
+      });
+    });
+  }, [uid, sesion.usuario]);
   const enHora = useHoraDelServidor(datos.hayFirebase ? (sesion.usuario?.uid ?? null) : null);
   // Mis torneos.
   useEffect(() => {
@@ -1220,7 +1276,12 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const guardarRecord = useCallback(
     (marca: RecordArcade) => {
       setRecordArcade((previa) => {
-        if (!esMejor(marca, previa)) return previa;
+        if (previa && !esBaremoActual(previa) && esBaremoActual(marca)) {
+          setRecordArcadeAnterior(previa);
+          guardarRecordArcadeAnterior(previa);
+        }
+        const aBatir = previa && esBaremoActual(previa) ? previa : null;
+        if (!esMejor(marca, aBatir)) return previa && esBaremoActual(previa) ? previa : marca;
         guardarRecordArcadeLocal(marca);
         if (uid && datos.hayFirebase) datos.guardarRecordArcade(uid, marca).catch(() => {});
         return marca;
@@ -1396,13 +1457,44 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       if (!uid) return 0;
       const bicho = mascotas[torneoId]?.[uid];
       if (!bicho) return 0;
-      const ganado = {
-        ...(ganadoViejo[torneoId] ?? {}),
-        ...ganadoPorDia(jornadas[torneoId] ?? [], uid),
-      };
+      const ganado = conPractica(
+        {
+          ...(ganadoViejo[torneoId] ?? {}),
+          ...ganadoPorDia(jornadas[torneoId] ?? [], uid),
+        },
+        practicaPorDia(Object.values(cobrosPractica))
+      );
       return despensaDe(ganado, alDia(bicho, hoy), hoy);
     },
-    [uid, mascotas, jornadas, ganadoViejo, hoy]
+    [uid, mascotas, jornadas, ganadoViejo, hoy, cobrosPractica]
+  );
+  const cobroPracticaDe = useCallback(
+    (fecha: string) => cobrosPractica[fecha] ?? null,
+    [cobrosPractica]
+  );
+  const cobrarPractica = useCallback(
+    async (fecha: string, intentos: number, acertada: boolean) => {
+      const intento: CobroPractica = {
+        fecha,
+        intentos,
+        acertada,
+        comida: comidaDePractica(intentos, acertada),
+      };
+      const previo = cobrosPractica[fecha] ?? null;
+      if (previo) return previo;
+      let cobrado = intento;
+      if (uid && datos.hayFirebase && !(MAQUETA_ACTIVA && !sesion.usuario)) {
+        cobrado = await datos.cobrarPractica(uid, fecha, intentos, acertada);
+      }
+      const queda = cobroQueManda(previo, cobrado);
+      setCobrosPractica((actual) => {
+        const junto = { ...actual, [fecha]: cobroQueManda(actual[fecha] ?? null, queda) };
+        guardarCobrosPractica(junto);
+        return junto;
+      });
+      return queda;
+    },
+    [cobrosPractica, uid, sesion.usuario]
   );
   /**
    * La tabla del mes de cada liga, con la jornada de hoy incluida: la misma
@@ -2052,6 +2144,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     cambiarLetraGrande,
     borrarCuenta,
     recordArcade,
+    recordArcadeAnterior,
     guardarRecordArcade: guardarRecord,
     recordArcadeDe,
     crearTorneo,
@@ -2066,6 +2159,8 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     mascotasDe,
     miMascota,
     comidaDe,
+    cobrarPractica,
+    cobroPracticaDe,
     puestoDe,
     suerteDe,
     realceDe,

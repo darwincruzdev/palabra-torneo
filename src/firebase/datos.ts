@@ -32,9 +32,12 @@ import type {
   RecordArcade,
   ReglasTorneo,
   ResultadoDia,
+  ResultadoPalabra,
   Torneo,
   Ulti,
 } from '../tipos';
+import { comidaDePractica, type CobroPractica } from '../game/practica';
+import { esBaremoActual } from '../game/arcade';
 import { fechaJuego } from '../game/fecha';
 import { jornadaSana } from '../game/jornadas';
 import { continua, type Jugada } from '../game/partida';
@@ -138,6 +141,7 @@ export async function leerPerfil(
       configurado: boolean;
       letraGrande: boolean;
       arcade: RecordArcade | null;
+      arcadeAnterior: RecordArcade | null;
       /** Hasta cuántas copas se le avisó. Null si nunca. */
       rangosAvisados: number | null;
       /** Las copas que se le contaron la última vez. Caché, no verdad. */
@@ -161,6 +165,7 @@ export async function leerPerfil(
     configurado: datos.configurado === true,
     letraGrande: datos.letraGrande === true,
     arcade: comoRecordArcade(datos.arcade),
+    arcadeAnterior: comoRecordArcade(datos.arcadeAnterior),
     rangosAvisados: Number.isFinite(avisadas) && avisadas >= 0 ? avisadas : null,
     copas: Number.isFinite(copas) && copas >= 0 ? copas : null,
     logrosAvisados: comoAvisos(datos.logrosAvisados),
@@ -316,6 +321,21 @@ export async function guardarIntentos(
  * cualquier cosa: sin esto, una marca a medio escribir dejaría la ficha con
  * `undefined` por todas partes.
  */
+function comoPalabraArcade(bruto: unknown): ResultadoPalabra | null {
+  if (!bruto || typeof bruto !== 'object') return null;
+  const d = bruto as Record<string, unknown>;
+  const numero = (v: unknown) => (typeof v === 'number' && isFinite(v) ? v : null);
+  const intentos = numero(d.intentos);
+  if (intentos === null) return null;
+  return {
+    intentos,
+    acertada: d.acertada === true,
+    ...(numero(d.segundos) !== null ? { segundos: numero(d.segundos)! } : {}),
+    ...(numero(d.multiplicador) !== null ? { multiplicador: numero(d.multiplicador)! } : {}),
+    ...(numero(d.puntos) !== null ? { puntos: numero(d.puntos)! } : {}),
+  };
+}
+
 function comoRecordArcade(bruto: unknown): RecordArcade | null {
   if (!bruto || typeof bruto !== 'object') return null;
   const d = bruto as Record<string, unknown>;
@@ -323,21 +343,40 @@ function comoRecordArcade(bruto: unknown): RecordArcade | null {
   const puntos = numero(d.puntos);
   const segundos = numero(d.segundos);
   if (puntos === null || segundos === null) return null;
+  const palabras = Array.isArray(d.palabras)
+    ? d.palabras.map(comoPalabraArcade).filter((p): p is ResultadoPalabra => p !== null)
+    : undefined;
   return {
     puntos,
     segundos,
     acertadas: numero(d.acertadas) ?? 0,
     intentos: numero(d.intentos) ?? 0,
     fecha: typeof d.fecha === 'string' ? d.fecha : '',
+    ...(numero(d.baremo) !== null ? { baremo: numero(d.baremo)! } : {}),
+    ...(numero(d.total) !== null ? { total: numero(d.total)! } : {}),
+    ...(palabras && palabras.length ? { palabras } : {}),
   };
 }
 
-/** Guarda mi mejor ronda en mi propio documento de usuario. */
+/**
+ * Guarda mi mejor ronda en mi propio documento de usuario.
+ *
+ * Si la que había era del baremo viejo, se copia a `arcadeAnterior` antes de
+ * pisarla: no se borra, pero deja de ser la marca a batir.
+ */
 export async function guardarRecordArcade(
   uid: string,
   record: RecordArcade
 ): Promise<void> {
-  await setDoc(doc(baseDatos(), 'usuarios', uid), { arcade: record }, { merge: true });
+  const ref = doc(baseDatos(), 'usuarios', uid);
+  const actual = await getDoc(ref);
+  const previa = actual.exists() ? comoRecordArcade(actual.data().arcade) : null;
+  const yaGuardada = actual.exists() ? comoRecordArcade(actual.data().arcadeAnterior) : null;
+  const cuerpo: Record<string, unknown> = { arcade: record };
+  if (previa && !esBaremoActual(previa) && esBaremoActual(record) && !yaGuardada) {
+    cuerpo.arcadeAnterior = previa;
+  }
+  await setDoc(ref, cuerpo, { merge: true });
 }
 
 /**
@@ -351,6 +390,84 @@ export async function leerRecordArcade(uid: string): Promise<RecordArcade | null
   const documento = await getDoc(doc(baseDatos(), 'usuarios', uid));
   if (!documento.exists()) return null;
   return comoRecordArcade(documento.data().arcade);
+}
+
+export async function leerRecordArcadeAnterior(uid: string): Promise<RecordArcade | null> {
+  const documento = await getDoc(doc(baseDatos(), 'usuarios', uid));
+  if (!documento.exists()) return null;
+  return comoRecordArcade(documento.data().arcadeAnterior);
+}
+
+/* ---------------------------------------------------------------- práctica */
+
+function comoCobro(fecha: string, bruto: unknown): CobroPractica | null {
+  if (!bruto || typeof bruto !== 'object') return null;
+  const d = bruto as Record<string, unknown>;
+  const intentos = typeof d.intentos === 'number' ? d.intentos : null;
+  if (intentos === null) return null;
+  const acertada = d.acertada === true;
+  const comida =
+    typeof d.comida === 'number' && isFinite(d.comida)
+      ? d.comida
+      : comidaDePractica(intentos, acertada);
+  return { fecha, intentos, acertada, comida };
+}
+
+function refPractica(uid: string, fecha: string) {
+  return doc(baseDatos(), 'usuarios', uid, 'practica', fecha);
+}
+
+/** Los cobros de La diaria, en vivo: lo cobrado en otro aparato aparece aquí. */
+export function observarPractica(
+  uid: string,
+  callback: (cobros: Record<string, CobroPractica>) => void
+): Unsubscribe {
+  return onSnapshot(
+    collection(baseDatos(), 'usuarios', uid, 'practica'),
+    (instantanea) => {
+      const cobros: Record<string, CobroPractica> = {};
+      for (const docu of instantanea.docs) {
+        const cobro = comoCobro(docu.id, docu.data());
+        if (cobro) cobros[docu.id] = cobro;
+      }
+      callback(cobros);
+    },
+    () => callback({})
+  );
+}
+
+/**
+ * Cobra la comida de La diaria. Si ese día ya estaba cobrado, devuelve el
+ * cobro que había: la escritura es única y el segundo intento rebota.
+ */
+export async function cobrarPractica(
+  uid: string,
+  fecha: string,
+  intentos: number,
+  acertada: boolean
+): Promise<CobroPractica> {
+  const comida = comidaDePractica(intentos, acertada);
+  const ref = refPractica(uid, fecha);
+  try {
+    await setDoc(ref, {
+      intentos,
+      acertada,
+      comida,
+      cobrado: serverTimestamp(),
+    });
+  } catch (fallo) {
+    const ya = comoCobro(fecha, (await getDoc(ref)).data());
+    if (ya) return ya;
+    throw fallo;
+  }
+  return { fecha, intentos, acertada, comida };
+}
+
+export async function leerCobroPractica(
+  uid: string,
+  fecha: string
+): Promise<CobroPractica | null> {
+  return comoCobro(fecha, (await getDoc(refPractica(uid, fecha))).data());
 }
 
 /**

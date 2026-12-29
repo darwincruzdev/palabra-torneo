@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import type { Avatar, PartidaHecha, PartidaLocal, RecordArcade } from '../tipos';
+import type { CobroPractica } from '../game/practica';
 import { PALABRAS_PENALIZACION } from '../game/constantes';
 
 const CLAVE_PARTIDA = 'pt:partida'; // se le añade :{torneoId}
@@ -196,6 +197,32 @@ export function cargarRecordArcade(): Promise<RecordArcade | null> {
 
 export function guardarRecordArcadeLocal(record: RecordArcade): Promise<void> {
   return escribirJson(CLAVE_ARCADE, record);
+}
+
+const CLAVE_ARCADE_ANTERIOR = 'pt:arcade-anterior';
+
+/** La marca del baremo viejo, guardada aparte para no perderla. */
+export function cargarRecordArcadeAnterior(): Promise<RecordArcade | null> {
+  return leerJson<RecordArcade>(CLAVE_ARCADE_ANTERIOR);
+}
+
+export function guardarRecordArcadeAnterior(record: RecordArcade): Promise<void> {
+  return escribirJson(CLAVE_ARCADE_ANTERIOR, record);
+}
+
+/* -------------------------------------------------------------- práctica */
+
+const CLAVE_PRACTICA = 'pt:practica';
+
+/** Los cobros de La diaria guardados en este aparato, fecha → cobro. */
+export function cargarCobrosPractica(): Promise<Record<string, CobroPractica>> {
+  return leerJson<Record<string, CobroPractica>>(CLAVE_PRACTICA).then((g) => g ?? {});
+}
+
+export function guardarCobrosPractica(
+  cobros: Record<string, CobroPractica>
+): Promise<void> {
+  return escribirJson(CLAVE_PRACTICA, cobros);
 }
 
 /* ------------------------------------------------- código antes de entrar */

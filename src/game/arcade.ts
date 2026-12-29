@@ -1,69 +1,94 @@
 import { MAX_INTENTOS } from './constantes';
-import { puntosDe } from './evaluar';
 import { generarSemilla } from './semilla';
 import type { RecordArcade, ResultadoPalabra } from '../tipos';
 
 /** Cuántas palabras seguidas se juegan de una tirada. */
 export const PALABRAS_POR_RONDA = 5;
 
-/** Puntos de palabra de una ronda perfecta: las cinco al primer intento. */
-export const PUNTOS_MAXIMOS = PALABRAS_POR_RONDA * puntosDe(1, true);
+/**
+ * Puntos de arcade según el intento en que se acierta.
+ *
+ * Distintos de los del torneo a propósito: aquí no hay tabla que defender, y
+ * el reloj multiplica, así que hace falta una escala propia.
+ */
+export const PUNTOS_POR_INTENTO_ARCADE = [10, 8, 6, 4, 3, 2] as const;
+
+/** El baremo nuevo. Las marcas sin este número son del anterior y no se comparan. */
+export const BAREMO_ACTUAL = 2;
+
+/** Instantes, en segundos, donde cambia la pendiente del multiplicador. */
+export const HITOS_TIEMPO = [
+  { segundos: 0, multiplicador: 5 },
+  { segundos: 60, multiplicador: 2 },
+  { segundos: 180, multiplicador: 1.5 },
+  { segundos: 300, multiplicador: 1 },
+] as const;
+
+/** A partir de aquí el reloj ya no recorta: queda en ×1. */
+export const SEGUNDOS_SUELO = 300;
 
 /**
- * Cada punto de palabra vale diez en el arcade.
+ * El multiplicador de una palabra, según lo que se tardó en resolverla.
  *
- * Sólo es un cambio de escala, y existe para hacerle sitio al tiempo. Con la
- * escala de siempre, la palabra más barata —acertar al sexto intento— vale 1
- * punto, y cualquier premio por tiempo que se notara pasaría por encima de ella.
- * Multiplicando por diez, esa palabra pasa a valer 10 y quedan nueve puntos
- * libres por debajo para repartir por rapidez.
+ * Baja en línea recta entre los hitos: 0 s ×5, 60 s ×2, 180 s ×1,5, 300 s ×1.
+ * Pasados 300 s se queda en ×1. El tiempo es el de esa palabra, no el de la
+ * ronda: cada una arranca cuando aparece.
  */
-export const ESCALA = 10;
+export function multiplicadorDeTiempo(segundos: number): number {
+  const t = Math.max(0, segundos);
+  if (t >= SEGUNDOS_SUELO) return 1;
+  for (let i = 0; i < HITOS_TIEMPO.length - 1; i += 1) {
+    const a = HITOS_TIEMPO[i];
+    const b = HITOS_TIEMPO[i + 1];
+    if (t <= b.segundos) {
+      const avance = (t - a.segundos) / (b.segundos - a.segundos);
+      return a.multiplicador + (b.multiplicador - a.multiplicador) * avance;
+    }
+  }
+  return 1;
+}
 
-/**
- * Lo que puede llegar a valer el tiempo. Ni un punto más.
- *
- * Nueve es el techo matemático de esta norma: la palabra más barata vale 10, y
- * en cuanto el tiempo llegara a 10 una ronda rápida y floja podría ganarle a
- * una lenta con una palabra más. Con 9 eso es imposible por construcción, no
- * por suerte — y a la vez es todo lo que el tiempo puede pesar sin romper la
- * regla. No se puede ser más generoso con el reloj.
- */
-export const BONUS_MAXIMO = ESCALA - 1;
-
-/** Hasta aquí, el premio entero. Dos minutos son cinco palabras muy seguidas. */
-export const SEGUNDOS_PLENO = 120;
-
-/** Y a partir de aquí, nada. */
-export const SEGUNDOS_NULO = 600;
-
-/**
- * Lo que suma la rapidez de una ronda.
- *
- * Baja en línea recta entre los dos extremos, así que cada minuto que se
- * recorta se nota: no es un desempate escondido, es puntuación. Lo que no
- * puede hacer nunca es pagar una palabra, y de eso se encarga el tope.
- */
-export function bonusDeTiempo(segundos: number): number {
-  if (segundos <= SEGUNDOS_PLENO) return BONUS_MAXIMO;
-  if (segundos >= SEGUNDOS_NULO) return 0;
-  const queda = (SEGUNDOS_NULO - segundos) / (SEGUNDOS_NULO - SEGUNDOS_PLENO);
-  return Math.round(BONUS_MAXIMO * queda);
+/** Puntos base de una palabra, sin el reloj. */
+export function puntosBaseDe(intentos: number, acertada: boolean): number {
+  if (!acertada) return 0;
+  if (intentos < 1 || intentos > MAX_INTENTOS) return 0;
+  return PUNTOS_POR_INTENTO_ARCADE[intentos - 1];
 }
 
 /**
- * La puntuación de arcade de una marca: las palabras y, debajo, el reloj.
+ * Lo que vale una palabra: base × multiplicador, redondeado a entero.
  *
- * Se calcula al vuelo en vez de guardarse, para que cambiar la curva del tiempo
- * vuelva a puntuar también las marcas viejas en lugar de dejar dos baremos
- * conviviendo en la misma tabla.
+ * El redondeo es por palabra y no al final, para que el desglose sume
+ * exactamente lo que se enseña.
  */
-export function totalDe(marca: RecordArcade): number {
-  return marca.puntos * ESCALA + bonusDeTiempo(marca.segundos);
+export function puntosDePalabra(
+  intentos: number,
+  acertada: boolean,
+  segundos: number
+): number {
+  return Math.round(puntosBaseDe(intentos, acertada) * multiplicadorDeTiempo(segundos));
 }
 
-/** El techo: cinco a la primera y por debajo de dos minutos. */
-export const TOTAL_MAXIMO = PUNTOS_MAXIMOS * ESCALA + BONUS_MAXIMO;
+/** Cierra una palabra con su tiempo y deja el resultado listo para sumar. */
+export function resultadoDePalabra(
+  intentos: number,
+  acertada: boolean,
+  milisegundos: number
+): ResultadoPalabra {
+  const segundos = Math.max(0, milisegundos / 1000);
+  const multiplicador = multiplicadorDeTiempo(segundos);
+  return {
+    intentos,
+    acertada,
+    segundos,
+    multiplicador,
+    puntos: puntosDePalabra(intentos, acertada, segundos),
+  };
+}
+
+/** El techo: cinco a la primera, cada una en el acto. */
+export const TOTAL_MAXIMO =
+  PALABRAS_POR_RONDA * Math.round(PUNTOS_POR_INTENTO_ARCADE[0] * HITOS_TIEMPO[0].multiplicador);
 
 /**
  * Una semilla nueva para cada ronda.
@@ -75,9 +100,9 @@ export function semillaDeRonda(): string {
   return generarSemilla();
 }
 
-/** Los puntos de la ronda son los de siempre, palabra a palabra. */
+/** Los puntos de la ronda, ya con el reloj de cada palabra dentro. */
 export function puntosDeRonda(resultados: ResultadoPalabra[]): number {
-  return resultados.reduce((suma, r) => suma + puntosDe(r.intentos, r.acertada), 0);
+  return resultados.reduce((suma, r) => suma + (r.puntos ?? puntosDePalabra(r.intentos, r.acertada, r.segundos ?? 0)), 0);
 }
 
 /** Intentos gastados en total, fallos incluidos. */
@@ -90,35 +115,60 @@ export function acertadasDeRonda(resultados: ResultadoPalabra[]): number {
   return resultados.filter((r) => r.acertada).length;
 }
 
+/** Si esta marca se midió con el baremo nuevo. */
+export function esBaremoActual(marca: RecordArcade | null | undefined): boolean {
+  return marca?.baremo === BAREMO_ACTUAL;
+}
+
+/**
+ * La puntuación comparable de una marca.
+ *
+ * Las del baremo viejo se siguen pudiendo leer —no se borra nada—, pero su
+ * número no entra en la misma carrera: se calculaba con otra fórmula.
+ */
+export function totalDe(marca: RecordArcade): number {
+  if (esBaremoActual(marca)) {
+    if (typeof marca.total === 'number' && isFinite(marca.total)) return marca.total;
+    if (marca.palabras?.length) return puntosDeRonda(marca.palabras);
+    return marca.puntos;
+  }
+  return marca.puntos;
+}
+
 /**
  * La marca que deja una ronda terminada.
  *
- * El tiempo se guarda en segundos enteros: es lo que se enseña, y así dos
- * marcas idénticas no se desempatan por milésimas que nadie ve.
+ * El tiempo total se guarda en segundos enteros: es lo que se enseña. El de
+ * cada palabra va con decimales, que es lo que usa el multiplicador.
  */
 export function marcaDeRonda(
   resultados: ResultadoPalabra[],
   milisegundos: number,
   fecha: string
 ): RecordArcade {
+  const total = puntosDeRonda(resultados);
   return {
-    puntos: puntosDeRonda(resultados),
+    puntos: total,
+    total,
     segundos: Math.max(1, Math.round(milisegundos / 1000)),
     acertadas: acertadasDeRonda(resultados),
     intentos: intentosDeRonda(resultados),
     fecha,
+    baremo: BAREMO_ACTUAL,
+    palabras: resultados,
   };
 }
 
 /**
  * ¿La marca nueva vale más que la que había?
  *
- * Manda la puntuación de arcade, que ya lleva el tiempo dentro. Cuando dos
- * rondas empatan a total gana la que acertó más palabras, y si también empatan
- * ahí, la más rápida.
+ * Una marca del baremo viejo no compite: la primera ronda nueva abre otra
+ * carrera, y la anterior se conserva aparte.
  */
 export function esMejor(nueva: RecordArcade, previa: RecordArcade | null): boolean {
   if (!previa) return true;
+  if (esBaremoActual(nueva) && !esBaremoActual(previa)) return true;
+  if (!esBaremoActual(nueva) && esBaremoActual(previa)) return false;
   const a = totalDe(nueva);
   const b = totalDe(previa);
   if (a !== b) return a > b;
@@ -140,6 +190,13 @@ export function reloj(segundos: number): string {
   return `${minutos}:${String(resto).padStart(2, '0')}`;
 }
 
+/** El multiplicador, con coma decimal: ×3,5. */
+export function textoMultiplicador(multiplicador: number): string {
+  const redondo = Math.round(multiplicador * 100) / 100;
+  const texto = Number.isInteger(redondo) ? String(redondo) : String(redondo).replace('.', ',');
+  return `×${texto}`;
+}
+
 /**
  * Lo que se le dice a alguien al terminar, según lo que haya hecho.
  *
@@ -147,19 +204,14 @@ export function reloj(segundos: number): string {
  * el único contrario es la marca propia y hay que nombrarla.
  */
 export function comentarioDeRonda(marca: RecordArcade, previa: RecordArcade | null): string {
-  if (!previa) return 'Primera marca. A partir de aquí, a superarla.';
+  if (!previa || !esBaremoActual(previa)) return 'Primera marca. A partir de aquí, a superarla.';
 
   const ahora = totalDe(marca);
   const antes = totalDe(previa);
   if (ahora > antes) {
-    const soloTiempo = marca.puntos === previa.puntos;
-    return soloTiempo
-      ? `Récord, y sin acertar más: ${previa.segundos - marca.segundos} segundos menos.`
-      : `Récord: ${ahora - antes} puntos más que tu mejor ronda.`;
+    return `Récord: ${ahora - antes} puntos más que tu mejor ronda.`;
   }
   if (ahora === antes) return 'Clavas tu récord, pero no lo superas.';
-  // No hace falta el caso de "acertó mejor pero tardó demasiado": no existe.
-  // Un punto de palabra son diez y el reloj mueve nueve como mucho.
   return `Te faltan ${antes - ahora} puntos para tu récord.`;
 }
 

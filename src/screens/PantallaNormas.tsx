@@ -4,11 +4,8 @@ import { Texto } from '../components/Texto';
 import { Desplegable } from '../components/Desplegable';
 import { Sutil, Tarjeta } from '../components/ui';
 import { BLUESHELLS_POR_MES, MAX_VOCALES_AL_ABRIR } from '../game/reglas';
-import {
-  PALABRAS_POR_RONDA,
-  SEGUNDOS_NULO,
-  SEGUNDOS_PLENO,
-} from '../game/arcade';
+import { PALABRAS_POR_RONDA } from '../game/arcade';
+import { COMIDA_POR_INTENTO } from '../game/practica';
 import {
   MAX_INTENTOS,
   PALABRAS_PENALIZACION,
@@ -47,14 +44,15 @@ export function PantallaNormas() {
         </Sutil>
         <Sutil>
           <Texto style={estilos.fuerte}>La diaria.</Texto> La misma palabra para quien juega sin
-          torneo. No puntúa.
+          torneo. No puntúa en ningún torneo. Al acertarla da comida a todas tus mascotas:{' '}
+          {COMIDA_POR_INTENTO.slice(0, 5).join(', ')} según el intento, y nada al sexto o si fallas.
+          Se cobra una vez al día.
         </Sutil>
         <Sutil>
           <Texto style={estilos.fuerte}>El arcade.</Texto> {PALABRAS_POR_RONDA} palabras contra el
-          reloj. De cada ronda queda la mejor marca. Cada palabra vale sus puntos de siempre por
-          diez, y el tiempo suma de {SEGUNDOS_PLENO / 60} minutos para abajo hasta{' '}
-          {SEGUNDOS_NULO / 60}, donde ya no da nada. Correr no puede pagar una palabra: la más
-          barata vale 10 y el reloj llega como mucho a 9.
+          reloj. De cada ronda queda la mejor marca. Cada palabra vale 10, 8, 6, 4, 3 o 2 según el
+          intento, y ese número se multiplica por el tiempo: ×5 al instante, ×2 al minuto, ×1,5 a
+          los tres, ×1 a los cinco. Cada palabra se redondea y se suman.
         </Sutil>
         <Sutil>
           <Texto style={estilos.fuerte}>El duelo.</Texto> Diez palabras, uno contra uno, en directo.

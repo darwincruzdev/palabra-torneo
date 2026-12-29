@@ -409,6 +409,12 @@ export type ResultadoPalabra = {
   /** Intentos gastados en ella, acertara o no. */
   intentos: number;
   acertada: boolean;
+  /** Segundos desde que apareció hasta que se resolvió. */
+  segundos?: number;
+  /** El multiplicador de tiempo que se aplicó. */
+  multiplicador?: number;
+  /** Puntos ya redondeados de esta palabra. */
+  puntos?: number;
 };
 
 /**
@@ -417,6 +423,9 @@ export type ResultadoPalabra = {
  * Vive en su documento de usuario, que cualquiera con sesión puede leer: es lo
  * que permite mirar la marca de otro desde la clasificación sin abrir nada
  * nuevo ni dar permiso de más.
+ *
+ * `baremo` distingue las marcas nuevas de las viejas: las de antes no lo
+ * traen, y su `puntos` no se puede comparar con el total de ahora.
  */
 export type RecordArcade = {
   puntos: number;
@@ -427,6 +436,12 @@ export type RecordArcade = {
   intentos: number;
   /** Día en que la hizo. */
   fecha: string;
+  /** 2 = baremo con multiplicador por palabra. Ausente = el anterior. */
+  baremo?: number;
+  /** Total ya sumado, en el baremo nuevo. */
+  total?: number;
+  /** El desglose de cada palabra, para el resumen. */
+  palabras?: ResultadoPalabra[];
 };
 
 /**

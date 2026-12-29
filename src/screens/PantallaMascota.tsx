@@ -509,7 +509,7 @@ export function PantallaMascota({
         {!deVisita && !jugadaHoy && (
           <Tarjeta>
             <Texto style={estilos.llamada}>
-              Juega la palabra de hoy para conseguir comida.
+              Juega la palabra de hoy o La diaria para conseguir comida.
             </Texto>
           </Tarjeta>
         )}
@@ -548,9 +548,10 @@ export function PantallaMascota({
 
         {!deVisita && (
           <Sutil>
-            Cada punto de la jornada es una comida, y necesita {NECESIDAD_DIARIA} al día para
-            estar sana y seguir creciendo. Se guardan hasta {TOPE_DESPENSA} de un día para
-            otro. Bañarla, jugar con ella y mimarla no cuestan nada.
+            Cada punto de la jornada es una comida, y La diaria da hasta 5 más para todas tus
+            mascotas. Necesita {NECESIDAD_DIARIA} al día para estar sana y seguir creciendo. Se
+            guardan hasta {TOPE_DESPENSA} de un día para otro. Bañarla, jugar con ella y mimarla
+            no cuestan nada.
           </Sutil>
         )}
       </ScrollView>
