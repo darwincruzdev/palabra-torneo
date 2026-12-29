@@ -1,4 +1,5 @@
 import { MAX_INTENTOS } from './constantes';
+import { continua, type Jugada } from './partida';
 
 /**
  * Comida que da La diaria, la palabra de práctica que no entra en ningún torneo.
@@ -59,4 +60,26 @@ export function cobroQueManda(
   intento: CobroPractica
 ): CobroPractica {
   return previo ?? intento;
+}
+
+/**
+ * La partida terminada con la que se puede cobrar.
+ *
+ * Manda el servidor si ya está cerrada. Si no hay partida en el servidor —La
+ * diaria de antes del despliegue sólo vivía en el móvil— vale la local, para
+ * poder subirla y cobrar. Una partida a medias no cobra.
+ */
+export function jugadaParaCobro(
+  local: Jugada | null,
+  servidor: Jugada | null
+): Jugada | null {
+  if (servidor && servidor.estado !== 'jugando') return servidor;
+  if (
+    local &&
+    local.estado !== 'jugando' &&
+    (!servidor || continua(servidor, local))
+  ) {
+    return local;
+  }
+  return null;
 }

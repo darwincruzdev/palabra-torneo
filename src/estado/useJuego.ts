@@ -82,7 +82,7 @@ export function useJuego() {
     ultimoEn,
     ultiDelDia,
     uid,
-    cobrarPractica,
+    saldarPractica,
     cobroPracticaDe,
   } = useApp();
 
@@ -374,14 +374,10 @@ export function useJuego() {
     if (!partida || partida.estado === 'jugando') return;
     if (partida.torneoId !== 'libre') return;
     if (cobroPracticaDe(partida.fecha)) return;
-    cobrarPractica(
-      partida.fecha,
-      partida.intentos.length,
-      partida.estado === 'ganada'
-    ).catch((fallo) => {
+    saldarPractica(partida.fecha).catch((fallo) => {
       if (tipoDeFallo(fallo) === 'sin-red') setSinRed(true);
     });
-  }, [partida, cobrarPractica, cobroPracticaDe, setSinRed]);
+  }, [partida, saldarPractica, cobroPracticaDe, setSinRed]);
 
   // Publicar el resultado en el torneo. Se reintenta al volver la conexión.
   useEffect(() => {

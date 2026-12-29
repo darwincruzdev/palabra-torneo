@@ -113,6 +113,15 @@ describe('el cobro de La diaria', () => {
     );
   });
 
+  it('una diaria jugada antes, subida de golpe al reabrir, sí se cobra', async () => {
+    // El caso de producción: la partida sólo estaba en el móvil. Al abrir,
+    // se escribe terminada y entonces el cobro pasa. El segundo rebota.
+    await pasa(guardar('ana', 3));
+    await pasa(cobro('ana', 3, true));
+    await rebota(cobro('ana', 3, true));
+    await rebota(cobro('ana', 1, true, { comida: 5, intentos: 1 }));
+  });
+
   it('sin partida terminada no hay cobro', async () => {
     await rebota(cobro('ana', 1, true));
     await pasa(guardar('ana', 1, { gana: true }).then(() => {}));

@@ -45,6 +45,7 @@ import {
   cobroQueManda,
   comidaDePractica,
   conPractica,
+  jugadaParaCobro,
   practicaPorDia,
   type CobroPractica,
 } from '../game/practica';
@@ -97,6 +98,7 @@ import {
   borrarTodoLoLocal,
   cargarPerfilLocal,
   cargarCobrosPractica,
+  cargarPartida,
   cargarRecordArcade,
   cargarRecordArcadeAnterior,
   guardarCobrosPractica,
@@ -290,6 +292,11 @@ type Estado = {
     intentos: number,
     acertada: boolean
   ) => Promise<CobroPractica>;
+  /**
+   * Cobra La diaria de ese día si ya está terminada, aunque se jugara antes
+   * de que existiera el cobro. Sube la partida local si el servidor no la tiene.
+   */
+  saldarPractica: (fecha: string) => Promise<CobroPractica | null>;
   /** Lo ya cobrado de La diaria ese día, si hay algo. */
   cobroPracticaDe: (fecha: string) => CobroPractica | null;
   /**
@@ -1496,6 +1503,29 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     },
     [cobrosPractica, uid, sesion.usuario]
   );
+  const saldarPractica = useCallback(
+    async (fecha: string) => {
+      const previo = cobrosPractica[fecha] ?? null;
+      if (previo) return previo;
+      const guardada = await cargarPartida('libre', fecha);
+      const local = guardada
+        ? { intentos: guardada.intentos, estado: guardada.estado }
+        : null;
+      let fuente = jugadaParaCobro(local, null);
+      if (uid && datos.hayFirebase && !(MAQUETA_ACTIVA && !sesion.usuario)) {
+        fuente = await datos.asegurarPartidaLibre(uid, fecha, local);
+      }
+      if (!fuente || fuente.estado === 'jugando') return null;
+      return cobrarPractica(fecha, fuente.intentos.length, fuente.estado === 'ganada');
+    },
+    [cobrosPractica, uid, sesion.usuario, cobrarPractica]
+  );
+  // Al abrir, si La diaria de hoy ya está hecha, se cobra aunque se jugara
+  // antes del despliegue o el cobro de entonces fallara. Una sola vez.
+  useEffect(() => {
+    if (!hoy) return;
+    saldarPractica(hoy).catch(() => {});
+  }, [hoy, uid, saldarPractica]);
   /**
    * La tabla del mes de cada liga, con la jornada de hoy incluida: la misma
    * cuenta que PantallaTabla. Se calcula una vez por cambio de jornadas, no
@@ -2160,6 +2190,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     miMascota,
     comidaDe,
     cobrarPractica,
+    saldarPractica,
     cobroPracticaDe,
     puestoDe,
     suerteDe,

@@ -36,7 +36,7 @@ import type {
   Torneo,
   Ulti,
 } from '../tipos';
-import { comidaDePractica, type CobroPractica } from '../game/practica';
+import { comidaDePractica, jugadaParaCobro, type CobroPractica } from '../game/practica';
 import { esBaremoActual } from '../game/arcade';
 import { fechaJuego } from '../game/fecha';
 import { jornadaSana } from '../game/jornadas';
@@ -468,6 +468,27 @@ export async function leerCobroPractica(
   fecha: string
 ): Promise<CobroPractica | null> {
   return comoCobro(fecha, (await getDoc(refPractica(uid, fecha))).data());
+}
+
+/**
+ * Deja en el servidor la partida terminada de La diaria, si aún no está.
+ *
+ * Antes del cobro La diaria no se subía: quien la jugó entonces sólo la tiene
+ * en el móvil. Sin este paso las reglas rechazan el cobro, porque no encuentran
+ * `partidas/libre_{fecha}`.
+ */
+export async function asegurarPartidaLibre(
+  uid: string,
+  fecha: string,
+  local: Jugada | null
+): Promise<Jugada | null> {
+  const servidor = await leerPartidaEnCurso(uid, 'libre', fecha);
+  const fuente = jugadaParaCobro(local, servidor);
+  if (!fuente) return servidor;
+  if (!servidor || continua(servidor, fuente)) {
+    return guardarIntentos(uid, 'libre', fecha, fuente);
+  }
+  return servidor;
 }
 
 /**

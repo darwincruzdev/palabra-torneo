@@ -5,6 +5,7 @@ import {
   cobroQueManda,
   comidaDePractica,
   conPractica,
+  jugadaParaCobro,
   practicaPorDia,
 } from '../src/game/practica';
 import { despensaDe, TOPE_DESPENSA, type Mascota } from '../src/game/mascotas';
@@ -70,6 +71,27 @@ describe('el cobro diario único', () => {
     const otra = practicaPorDia([cobroQueManda(primero, segundo)]);
     assert.deepEqual(una, { [HOY]: 4 });
     assert.deepEqual(otra, { [HOY]: 4 });
+  });
+});
+
+describe('la partida con la que se cobra', () => {
+  const ganada = { intentos: ['junto'], estado: 'ganada' as const };
+  const aMedias = { intentos: ['coral'], estado: 'jugando' as const };
+
+  it('si el servidor ya la tiene cerrada, manda esa', () => {
+    assert.deepEqual(jugadaParaCobro(ganada, { intentos: ['junto', 'coral'], estado: 'ganada' }), {
+      intentos: ['junto', 'coral'],
+      estado: 'ganada',
+    });
+  });
+
+  it('si sólo está en el móvil, se cobra con esa: es el caso de antes del despliegue', () => {
+    assert.deepEqual(jugadaParaCobro(ganada, null), ganada);
+  });
+
+  it('una partida a medias no cobra', () => {
+    assert.equal(jugadaParaCobro(aMedias, null), null);
+    assert.equal(jugadaParaCobro(null, aMedias), null);
   });
 });
 
