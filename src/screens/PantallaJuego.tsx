@@ -13,6 +13,7 @@ import { HojaSpray, TiraSpray } from '../components/SelectorSpray';
 import { IconoTrofeo } from '../components/Iconos';
 import { Boton } from '../components/ui';
 import { PALABRAS_PENALIZACION, PUNTOS_POR_INTENTO } from '../game/constantes';
+import { COMIDA_POR_INTENTO } from '../game/practica';
 import { clasificacion, liderDestacado } from '../game/clasificacion';
 import { fechaCorta, fechaJuego } from '../game/fecha';
 import { numeroJornada } from '../game/palabras';
@@ -114,6 +115,10 @@ export function PantallaJuego({ irATorneos, irATabla }: Props) {
   const vale =
     juego.intentos.length < PUNTOS_POR_INTENTO.length
       ? PUNTOS_POR_INTENTO[juego.intentos.length]
+      : 0;
+  const valeComida =
+    juego.intentos.length < COMIDA_POR_INTENTO.length
+      ? COMIDA_POR_INTENTO[juego.intentos.length]
       : 0;
   const abriendo =
     !mostrarFinal && juego.obligacion?.motivo === 'lider' && juego.intentos.length === 0;
@@ -274,18 +279,33 @@ export function PantallaJuego({ irATorneos, irATabla }: Props) {
                 }
               />
             )}
-            <Chip
-              etiqueta={`Vale ${vale} pts`}
-              color={colores.oro}
-              onPress={() =>
-                alternar(
-                  'puntos',
-                  `Si la aciertas en este intento sumas ${vale}. ${PUNTOS_POR_INTENTO.map(
-                    (p, i) => `${i + 1}.º ${p}`
-                  ).join(' · ')} · fallo 0.`
-                )
-              }
-            />
+            {esLibre ? (
+              <Chip
+                etiqueta={`Vale ${valeComida} de comida`}
+                color={colores.oro}
+                onPress={() =>
+                  alternar(
+                    'comida',
+                    `Si la aciertas en este intento, ${valeComida} de comida para todas tus mascotas. ${COMIDA_POR_INTENTO.map(
+                      (n, i) => `${i + 1}.º ${n}`
+                    ).join(' · ')} · fallo 0.`
+                  )
+                }
+              />
+            ) : (
+              <Chip
+                etiqueta={`Vale ${vale} pts`}
+                color={colores.oro}
+                onPress={() =>
+                  alternar(
+                    'puntos',
+                    `Si la aciertas en este intento sumas ${vale}. ${PUNTOS_POR_INTENTO.map(
+                      (p, i) => `${i + 1}.º ${p}`
+                    ).join(' · ')} · fallo 0.`
+                  )
+                }
+              />
+            )}
           </View>
 
           {detalle && <Texto style={estilos.detalle}>{detalle.texto}</Texto>}
