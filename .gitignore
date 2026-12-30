@@ -41,6 +41,10 @@ scripts/tmp/
 # typescript
 *.tsbuildinfo
 
+# caché de los generadores de sprites
+__pycache__/
+*.pyc
+
 # generated native folders
 /ios
 /android
