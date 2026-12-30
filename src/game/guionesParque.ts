@@ -96,6 +96,8 @@ export type Vecina = {
   durmiendo: boolean;
   /** Sin nada entre manos que no se pueda interrumpir. */
   libre: boolean;
+  /** Cuánto destaca su ropa: de -1 (envidia) a 1 (la envidian). */
+  realce: number;
 };
 
 export type Contexto = {
@@ -188,6 +190,32 @@ function floja(c: Contexto): boolean {
   return c.humor === 'enferma' || c.humor === 'agonia';
 }
 
+/**
+ * A quién mira si le sale la cara de envidia: la que más destaca, y a
+ * igualdad, la más cerca. Sin nadie a quien envidiar, se queda como está.
+ */
+export function aQuienEnvidia(c: Contexto): string | undefined {
+  let mejor: Vecina | null = null;
+  for (const v of c.vecinas) {
+    if (v.realce <= 0 || v.durmiendo || v.humor === 'enferma' || v.humor === 'agonia') continue;
+    if (
+      !mejor ||
+      v.realce > mejor.realce ||
+      (v.realce === mejor.realce && distancia(c.punto, v.punto) < distancia(c.punto, mejor.punto))
+    ) {
+      mejor = v;
+    }
+  }
+  return mejor?.uid;
+}
+
+/** Un gesto de humor; si es envidia y hay a quién, mira hacia ella. */
+function gestoDeHumorEnParque(c: Contexto, humor: 'sad' | 'envidia'): Paso {
+  if (humor !== 'envidia') return gesto(c, humor, 2);
+  const a = aQuienEnvidia(c);
+  return a ? gesto(c, 'envidia', 2, { mira: a }) : gesto(c, 'envidia', 2);
+}
+
 /** Enferma o agonizando no llora por la barra: ya se le ve otra cosa. */
 function puedeLlorar(c: Contexto): boolean {
   return c.humor !== 'enferma' && c.humor !== 'agonia' && c.humor !== 'muerta';
@@ -263,7 +291,7 @@ function sentarse(c: Contexto): Paso[] {
   const rato = c.edad === 'vieja' ? varias(c, 5, 8) : varias(c, 2, 4);
   pasos.push(gesto(c, 'sit', rato, { mira: mirando }));
   const humor = puedeLlorar(c) ? gestoDeHumor(c.felicidad, c.dado) : null;
-  if (humor) pasos.push(gesto(c, humor, 2));
+  if (humor) pasos.push(gestoDeHumorEnParque(c, humor));
   else if (suerte(c, 0.45)) {
     // Se cansa de mirar hacia allí y mira hacia el otro lado.
     pasos.push(gesto(c, 'sit', varias(c, 1, 3), { mira: mirando === 'izq' ? 'der' : 'izq' }));
@@ -536,7 +564,7 @@ function guionPropio(accion: Accion, c: Contexto): Paso[] {
     default: {
       const pasos: Paso[] = [parada(entre(c.dado, QUIETA_MS[0], QUIETA_MS[1]))];
       const humor = puedeLlorar(c) ? gestoDeHumor(c.felicidad, c.dado) : null;
-      if (humor) pasos.push(gesto(c, humor, 2));
+      if (humor) pasos.push(gestoDeHumorEnParque(c, humor));
       return pasos;
     }
   }

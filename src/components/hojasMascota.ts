@@ -16,7 +16,7 @@ import type { Especie, Hechura } from '../game/mascotas';
  * Las veintisiete poses que sabe poner cada bicho: veintiséis vivo y una muerto.
  *
  * `run` es corriendo hacia nosotros y `run_up`, alejándose, de espaldas. `sit`,
- * `sniff` y `stretch` miran a la derecha: a la izquierda, con `espejo`. `call`
+ * `sniff`, `stretch` y `envidia` miran a la derecha: a la izquierda, con `espejo`. `call`
  * es la voz de cada uno: canta, ladra, ruge. `trip`, tropezarse, sólo lo saben
  * las cachorras: está en su paquete (`hojasEdades.ts`) y no aquí.
  */

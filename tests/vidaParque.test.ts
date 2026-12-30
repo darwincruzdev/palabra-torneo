@@ -14,6 +14,7 @@ import {
   dormir,
   duelo,
   escenaDe,
+  aQuienEnvidia,
   guionDe,
   MANIA,
   reaccionDe,
@@ -244,6 +245,7 @@ describe('cada especie, a su manera', () => {
     humor: 'normal' as const,
     durmiendo: false,
     libre: true,
+    realce: 0,
   };
   const mania = (especie: Especie, semilla = 'x') =>
     MANIA[especie](contexto({ especie, vecinas: [vecina], dado: dadoDe(semilla) }));
@@ -749,9 +751,10 @@ describe('hacia dónde mira', () => {
   it('sentada, oliendo y estirándose se da la vuelta; de frente, no', () => {
     const m = mundoCon([{ especie: 'perro', donde: { x: 120, y: 320 }, mas: { mira: 'izq' } }]);
     const perro = m.seres.get('perro')!;
-    for (const pose of ['sit', 'sniff', 'stretch'] as const) assert.equal(espejoDe(perro, pose), true);
+    for (const pose of ['sit', 'sniff', 'stretch', 'envidia'] as const) assert.equal(espejoDe(perro, pose), true);
     for (const pose of ['idle', 'groom', 'call', 'walk_left'] as const) assert.equal(espejoDe(perro, pose), false);
     assert.equal(espejoDe({ ...perro, mira: 'der' }, 'sit'), false);
+    assert.equal(espejoDe({ ...perro, mira: 'der' }, 'envidia'), false);
   });
 
   it('en una escena se miran: la que huele y la que espera, cada una a la otra', () => {
@@ -860,6 +863,89 @@ describe('la envidia en el parque', () => {
       if (seMurio) assert.equal(m.seres.get('u1')!.admira, null);
     });
     assert.ok(seMurio);
+  });
+
+  it('con la cara de envidia mira hacia donde está la otra', () => {
+    const casos = [
+      { ella: { x: 80, y: 320 }, otra: { x: 220, y: 320 }, mira: 'der' as const },
+      { ella: { x: 240, y: 320 }, otra: { x: 90, y: 320 }, mira: 'izq' as const },
+    ];
+    for (const caso of casos) {
+      const m = mundoCon([
+        { uid: 'u0', especie: 'gatito', donde: caso.otra, mas: { realce: 1, proxEnvidia: INICIO + 60_000 } },
+        {
+          uid: 'u1',
+          especie: 'perro',
+          donde: caso.ella,
+          mas: { realce: -1, proxEnvidia: INICIO, mira: caso.mira === 'der' ? 'izq' : 'der' },
+        },
+      ]);
+      let visto = false;
+      correr(m, (ahora) => {
+        const v = m.seres.get('u1')!;
+        if (poseDe(v, ahora) !== 'envidia' || ahora !== v.inicio) return;
+        const [aqui, alli] = [posicionDe(v, ahora), posicionDe(m.seres.get('u0')!, ahora)];
+        if (Math.abs(alli.x - aqui.x) <= 4) return;
+        const lado = alli.x > aqui.x ? 'der' : 'izq';
+        assert.equal(v.mira, lado, `mira hacia ella (${caso.mira})`);
+        assert.equal(espejoDe(v, 'envidia'), lado === 'izq');
+        visto = true;
+      });
+      assert.ok(visto, `no llegó a poner cara de envidia mirando a la ${caso.mira}`);
+    }
+  });
+
+  it('si le sale la envidia y hay a quien mirar, se gira hacia ella', () => {
+    const izquierda = contexto({
+      punto: { x: 220, y: 320 },
+      felicidad: 70,
+      vecinas: [
+        {
+          uid: 'maja',
+          punto: { x: 80, y: 320 },
+          especie: 'gatito',
+          humor: 'normal',
+          durmiendo: false,
+          libre: true,
+          realce: 0.8,
+        },
+      ],
+    });
+    assert.equal(aQuienEnvidia(izquierda), 'maja');
+    const derecha = contexto({
+      punto: { x: 80, y: 320 },
+      felicidad: 70,
+      vecinas: [
+        {
+          uid: 'maja',
+          punto: { x: 220, y: 320 },
+          especie: 'gatito',
+          humor: 'normal',
+          durmiendo: false,
+          libre: true,
+          realce: 0.8,
+        },
+      ],
+    });
+    assert.equal(aQuienEnvidia(derecha), 'maja');
+    let vistaIzq = false;
+    let vistaDer = false;
+    for (let i = 0; i < 80; i += 1) {
+      for (const [c, marca] of [
+        [{ ...izquierda, dado: dadoDe(`izq${i}`) }, 'izq'],
+        [{ ...derecha, dado: dadoDe(`der${i}`) }, 'der'],
+      ] as const) {
+        for (const accion of ['quieta', 'sentarse'] as const) {
+          const cara = guionDe(accion, c).find((p) => p.haz === 'pose' && p.pose === 'envidia');
+          if (cara && cara.haz === 'pose') {
+            assert.equal(cara.mira, 'maja');
+            if (marca === 'izq') vistaIzq = true;
+            else vistaDer = true;
+          }
+        }
+      }
+    }
+    assert.ok(vistaIzq && vistaDer, 'alguna vez le sale la cara de envidia mirando a la otra');
   });
 
   it('la vieja no corre detrás de nadie', () => {

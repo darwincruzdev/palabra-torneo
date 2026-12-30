@@ -372,7 +372,7 @@ export function poseDe(v: Ser, ahora: number): EstadoSprite {
 }
 
 /** Las que están dibujadas mirando a la derecha y nada más. */
-const DE_PERFIL: readonly EstadoSprite[] = ['sit', 'sniff', 'stretch', 'trip'];
+const DE_PERFIL: readonly EstadoSprite[] = ['sit', 'sniff', 'stretch', 'trip', 'envidia'];
 
 /** Si esa pose hay que pintarla dada la vuelta. */
 export function espejoDe(v: Ser, pose: EstadoSprite): boolean {
@@ -604,6 +604,7 @@ function contextoDe<S extends Ser>(m: Mundo<S>, v: S, ahora: number, muertos: Pu
       humor: otra.humor,
       durmiendo: otra.durmiendo,
       libre: disponible(otra, ahora),
+      realce: otra.realce,
     });
   }
   return {
