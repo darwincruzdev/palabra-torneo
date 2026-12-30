@@ -1,43 +1,93 @@
 /**
- * Cuándo y cuánto llora una mascota.
+ * Llanto y envidia según la barra de felicidad.
  *
- * El llanto es la hoja `sad`. Antes, con la felicidad baja —o con el dueño
- * abajo en la tabla— se quedaba en esa cara de pie, y el llanto no paraba.
- * Ahora está de pie normal y llora de vez en cuando: más a menudo cuanto
- * menos feliz está, y nada cuando la barra está alta.
- *
- * El duelo y la envidia siguen usando `sad` por su cuenta: son un momento,
- * no el humor de la barra.
+ * Tres tramos, iguales en casa y en el parque:
+ * - 59 a 100: nunca llora. Puede poner cara de envidia, más a menudo cuanto
+ *   más baja la barra, y casi nunca al 100 si no tiene envidia de verdad.
+ * - 40 a 58: puede llorar o envidiar, y hacia 40 lo hace mucho más.
+ * - 39 o menos: sólo llora, y de pie no deja de hacerlo.
  */
 
-/** A partir de aquí la barra está bien y deja de llorar. Igual que `animo` contenta. */
-export const FELICIDAD_SIN_LLANTO = 75;
+export const FELICIDAD_SIN_LLANTO = 59;
+export const FELICIDAD_LLANTO_CONSTANTE = 39;
+
+export type TramoAnimo = 'bien' | 'mixto' | 'llanto';
+
+export function tramoDe(felicidad: number): TramoAnimo {
+  const f = Math.max(0, Math.min(100, felicidad));
+  if (f <= FELICIDAD_LLANTO_CONSTANTE) return 'llanto';
+  if (f < FELICIDAD_SIN_LLANTO) return 'mixto';
+  return 'bien';
+}
+
+/** Si la barra deja llorar. De 59 para arriba, no. */
+export function puedeLlorarPorFelicidad(felicidad: number): boolean {
+  return tramoDe(felicidad) !== 'bien';
+}
+
+/** Si de pie se queda llorando, sin volver a la pose neutra. */
+export function llantoConstante(felicidad: number): boolean {
+  return tramoDe(felicidad) === 'llanto';
+}
 
 /**
- * Ganas de llorar, de 0 (bien) a 1 (nada feliz).
- *
- * Baja de forma continua al subir la felicidad, para que media barra llore
- * menos que una vacía y más que una casi llena.
+ * Ganas de llorar, de 0 a 1.
+ * En el tramo mixto sube al acercarse a 40. Por debajo, todo.
  */
 export function ganasDeLlorar(felicidad: number): number {
   const f = Math.max(0, Math.min(100, felicidad));
   if (f >= FELICIDAD_SIN_LLANTO) return 0;
-  return (FELICIDAD_SIN_LLANTO - f) / FELICIDAD_SIN_LLANTO;
-}
-
-/** Peso del gesto `sad` en la rutina de casa. Cero si está bien. */
-export function pesoLlanto(felicidad: number): number {
-  return ganasDeLlorar(felicidad) * 6;
+  if (f <= FELICIDAD_LLANTO_CONSTANTE) return 1;
+  return (58 - f) / 18;
 }
 
 /**
- * Si en el parque, en un rato quieta o sentada, le toca llorar.
- *
- * No llega a 1 ni con la barra vacía: un llanto detrás de otro volvería a
- * parecer que no para.
+ * Ganas de envidia, de 0 a 1.
+ * De 59 a 100 crece al bajar; de 40 a 58 acompaña al llanto; por debajo, nada.
+ * `conEnvidia` es la del parque (ropa ajena): al 100, sin ella, casi no sale.
  */
+export function ganasDeEnvidia(felicidad: number, conEnvidia = false): number {
+  const f = Math.max(0, Math.min(100, felicidad));
+  if (f <= FELICIDAD_LLANTO_CONSTANTE) return 0;
+  if (f < FELICIDAD_SIN_LLANTO) return 0.35 + ((58 - f) / 18) * 0.65;
+  const base = (100 - f) / 41;
+  if (conEnvidia) return Math.min(1, 0.25 + base * 0.75);
+  return base * 0.35;
+}
+
+/** Peso del gesto `sad` en la rutina de casa. */
+export function pesoLlanto(felicidad: number): number {
+  if (llantoConstante(felicidad)) return 20;
+  return ganasDeLlorar(felicidad) * 8;
+}
+
+/** Peso del gesto `envidia` en la rutina de casa. */
+export function pesoEnvidia(felicidad: number, conEnvidia = false): number {
+  return ganasDeEnvidia(felicidad, conEnvidia) * 6;
+}
+
+/**
+ * Qué gesto de humor toca en un rato quieta o sentada del parque.
+ * Null si sigue a lo suyo.
+ */
+export function gestoDeHumor(
+  felicidad: number,
+  dado: () => number,
+  conEnvidia = false
+): 'sad' | 'envidia' | null {
+  const tramo = tramoDe(felicidad);
+  if (tramo === 'llanto') return 'sad';
+  if (tramo === 'mixto') {
+    const ganas = Math.max(ganasDeLlorar(felicidad), ganasDeEnvidia(felicidad, conEnvidia));
+    if (dado() >= 0.25 + ganas * 0.7) return null;
+    return dado() < 0.5 ? 'sad' : 'envidia';
+  }
+  const envidia = ganasDeEnvidia(felicidad, conEnvidia);
+  if (envidia <= 0) return null;
+  return dado() < envidia * 0.55 ? 'envidia' : null;
+}
+
+/** Compatibilidad con lo que ya preguntaba si tocaba llorar. */
 export function tocaLlorar(felicidad: number, dado: () => number): boolean {
-  const ganas = ganasDeLlorar(felicidad);
-  if (ganas <= 0) return false;
-  return dado() < ganas * 0.55;
+  return gestoDeHumor(felicidad, dado) === 'sad';
 }

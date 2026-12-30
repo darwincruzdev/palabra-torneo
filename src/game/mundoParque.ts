@@ -337,9 +337,10 @@ export function plantar<S extends Ser>(m: Mundo<S>, v: S, ahora: number) {
  * Triste tampoco se queda en `sad`: esa hoja es el llanto, y de pie no para.
  * Llora de vez en cuando, según la felicidad, en los guiones del parque.
  */
-export function poseParada(humor: Humor): EstadoSprite {
+export function poseParada(humor: Humor, felicidad = 100): EstadoSprite {
   if (humor === 'enferma') return 'sick';
   if (humor === 'hambrienta') return 'hungry';
+  if (felicidad <= 39) return 'sad';
   return 'idle';
 }
 
@@ -352,21 +353,21 @@ export function poseDe(v: Ser, ahora: number): EstadoSprite {
   // Lo que mande quien la esté cuidando va por delante de todo.
   if (v.poseFija && ahora < v.poseFijaHasta) return v.poseFija;
   const paso = v.paso;
-  if (!paso || v.que === 'cuidada') return poseParada(v.humor);
+  if (!paso || v.que === 'cuidada') return poseParada(v.humor, v.estado.felicidad);
   const deCamino = ahora < v.t1;
   switch (paso.haz) {
     case 'ir':
-      return deCamino ? andando(v, paso.marcha ?? 'paseo') : poseParada(v.humor);
+      return deCamino ? andando(v, paso.marcha ?? 'paseo') : poseParada(v.humor, v.estado.felicidad);
     case 'tras':
-      return deCamino ? andando(v, paso.marcha) : 'idle';
+      return deCamino ? andando(v, paso.marcha) : poseParada(v.humor, v.estado.felicidad);
     case 'huir':
-      return deCamino ? andando(v, 'carrera') : 'idle';
+      return deCamino ? andando(v, 'carrera') : poseParada(v.humor, v.estado.felicidad);
     case 'brinco':
       return 'jump';
     case 'pose':
-      return paso.pose ?? poseParada(v.humor);
+      return paso.pose ?? poseParada(v.humor, v.estado.felicidad);
     default:
-      return poseParada(v.humor);
+      return poseParada(v.humor, v.estado.felicidad);
   }
 }
 

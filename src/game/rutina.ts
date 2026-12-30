@@ -1,5 +1,5 @@
 import type { Edad } from './edad';
-import { pesoLlanto } from './llanto';
+import { llantoConstante, pesoEnvidia, pesoLlanto, tramoDe } from './llanto';
 import { animo, hechuraDe, type Estado, type Hechura } from './mascotas';
 
 /**
@@ -23,6 +23,7 @@ export type PoseRutina =
   | 'sick'
   | 'hungry'
   | 'sad'
+  | 'envidia'
   | 'happy'
   | 'jump'
   | 'play'
@@ -44,6 +45,7 @@ export type PoseRutina =
 export function reposoDe(estado: Estado): PoseRutina {
   const cara = animo(estado);
   if (cara === 'sick' || cara === 'hungry') return cara;
+  if (llantoConstante(estado.felicidad)) return 'sad';
   return 'idle';
 }
 
@@ -99,16 +101,18 @@ function gestosDe(estado: Estado, hechura: Hechura, puesto: AnimoDelPuesto = nul
       : puesto === 'arriba'
         ? { ...tabla, celebrate: (tabla.celebrate ?? 0) + 1.5 }
         : tabla;
-  return conLlanto(conPuesto, estado.felicidad, puesto);
+  return conHumor(conPuesto, estado.felicidad, puesto);
 }
 
-/** El llanto entra en la tabla según la barra, no según el peso ni el puesto. */
-function conLlanto(tabla: Tabla, felicidad: number, puesto: AnimoDelPuesto): Tabla {
+/** Llanto y envidia según la barra. De 59 para arriba no entra `sad`. */
+function conHumor(tabla: Tabla, felicidad: number, puesto: AnimoDelPuesto): Tabla {
+  if (tramoDe(felicidad) === 'llanto') return { sad: 20 };
   const llanto = pesoLlanto(felicidad);
-  if (llanto <= 0) return tabla;
-  // Abajo en la tabla se le nota un poco más, pero sólo si ya no está bien.
-  const extra = puesto === 'abajo' ? 1.5 : 0;
-  return { ...tabla, sad: (tabla.sad ?? 0) + llanto + extra };
+  const envidia = pesoEnvidia(felicidad, puesto === 'abajo');
+  const siguiente = { ...tabla };
+  if (llanto > 0) siguiente.sad = (siguiente.sad ?? 0) + llanto + (puesto === 'abajo' ? 1.5 : 0);
+  if (envidia > 0) siguiente.envidia = (siguiente.envidia ?? 0) + envidia;
+  return siguiente;
 }
 
 function gestosPorCarnes(estado: Estado, hechura: Hechura, puesto: AnimoDelPuesto): Tabla {

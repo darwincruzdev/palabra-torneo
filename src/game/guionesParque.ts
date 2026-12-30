@@ -7,7 +7,7 @@ import {
   type Entorno,
 } from './entornoParque';
 import type { Edad } from './edad';
-import { tocaLlorar } from './llanto';
+import { gestoDeHumor, llantoConstante, tramoDe } from './llanto';
 import type { Especie, Hechura } from './mascotas';
 import {
   ARRANQUE_VIEJA_MS,
@@ -193,6 +193,14 @@ function puedeLlorar(c: Contexto): boolean {
   return c.humor !== 'enferma' && c.humor !== 'agonia' && c.humor !== 'muerta';
 }
 
+/** El cierre de la escena de envidia: nunca `sad` si la barra está en 59 o más. */
+function poseDeEnvidia(c: Contexto, cuanta: number): 'angry' | 'sad' | 'envidia' | 'sit' {
+  if (llantoConstante(c.felicidad)) return 'sad';
+  if (cuanta > 0.6 && suerte(c, 0.5)) return 'angry';
+  if (tramoDe(c.felicidad) === 'bien') return 'envidia';
+  return suerte(c, 0.5) ? 'sad' : 'envidia';
+}
+
 /** Tumbarse, dormir y despertar, con su desperezo. */
 export function dormir(c: Contexto, ms: number): Paso[] {
   const vuelta = vueltas('sleeping', c.hechura, 1, c.edad);
@@ -254,7 +262,8 @@ function sentarse(c: Contexto): Paso[] {
   // La vieja, cuando se sienta, se sienta.
   const rato = c.edad === 'vieja' ? varias(c, 5, 8) : varias(c, 2, 4);
   pasos.push(gesto(c, 'sit', rato, { mira: mirando }));
-  if (puedeLlorar(c) && tocaLlorar(c.felicidad, c.dado)) pasos.push(gesto(c, 'sad', 2));
+  const humor = puedeLlorar(c) ? gestoDeHumor(c.felicidad, c.dado) : null;
+  if (humor) pasos.push(gesto(c, humor, 2));
   else if (suerte(c, 0.45)) {
     // Se cansa de mirar hacia allí y mira hacia el otro lado.
     pasos.push(gesto(c, 'sit', varias(c, 1, 3), { mira: mirando === 'izq' ? 'der' : 'izq' }));
@@ -526,7 +535,8 @@ function guionPropio(accion: Accion, c: Contexto): Paso[] {
     case 'quieta':
     default: {
       const pasos: Paso[] = [parada(entre(c.dado, QUIETA_MS[0], QUIETA_MS[1]))];
-      if (puedeLlorar(c) && tocaLlorar(c.felicidad, c.dado)) pasos.push(gesto(c, 'sad', 2));
+      const humor = puedeLlorar(c) ? gestoDeHumor(c.felicidad, c.dado) : null;
+      if (humor) pasos.push(gesto(c, humor, 2));
       return pasos;
     }
   }
@@ -662,7 +672,7 @@ export function envidiarla(c: Contexto, a: string, angulo: number, cuanta: numbe
     gesto(c, 'sit', 2, { mira: a, icono: 'envidia' }),
     { haz: 'tras', a, ms: entre(c.dado, 5000, 9000), marcha: 'paseo', cerca: 66 },
     gesto(c, 'sit', varias(c, 1, 2), { mira: a }),
-    gesto(c, cuanta > 0.6 && suerte(c, 0.5) ? 'angry' : 'sad', 2, { mira: a, icono: 'envidia' }),
+    gesto(c, poseDeEnvidia(c, cuanta), 2, { mira: a, icono: 'envidia' }),
   ];
   return c.edad === 'vieja' ? conCalma(c, pasos.slice(1)) : pasos;
 }
@@ -759,7 +769,7 @@ export function duelo(c: Contexto, muerto: Punto): Paso[] {
   const borde = fueraDeMuertos(bordeDe(muerto, angulo, 1.25), c.muertos, c.suelo);
   const pasos: Paso[] = [
     { haz: 'ir', a: borde },
-    gesto(c, 'sad', 2),
+    gesto(c, tramoDe(c.felicidad) === 'bien' ? 'sit' : 'sad', 2),
     { haz: 'ir', a: haciaAlla(c, borde, angulo, 90) },
   ];
   if (suerte(c, 0.5)) pasos.splice(1, 0, gesto(c, 'sniff', 1, { mira: muerto }));

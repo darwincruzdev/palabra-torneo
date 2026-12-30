@@ -469,9 +469,10 @@ export function VistaMascota({
     le va. Cada especie se muere a su manera.
   */
   const cara = animo(estado);
-  // Sin sprite propio, la ficha no se queda llorando: `sad` es el llanto, y
-  // en un retrato quieto no pararía. Enferma y hambrienta sí se ven.
-  const poseSuelta: EstadoSprite = cara === 'sad' ? 'idle' : cara;
+  // Sin sprite propio: enferma y hambrienta se ven; con la barra en rojo
+  // llora; si no, de pie. El llanto de vez en cuando lo pone la rutina.
+  const poseSuelta: EstadoSprite =
+    cara === 'sick' || cara === 'hungry' ? cara : estado.felicidad <= 39 ? 'sad' : cara === 'happy' ? 'happy' : 'idle';
   const pose: EstadoSprite = muerta ? 'dead' : sprite ?? poseSuelta;
   /*
     Cuántas manchas se ven, y cuánto queda de cada una. Sin baño en marcha son

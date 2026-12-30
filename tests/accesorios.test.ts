@@ -117,11 +117,11 @@ describe('los dibujos', () => {
 });
 
 describe('los anclajes medidos', () => {
-  it('hay seis fotogramas de las veintisiete poses de todas', () => {
+  it('hay seis fotogramas de las veintiocho poses de todas', () => {
     for (const e of ESPECIES) {
       for (const v of VARIANTES) {
         const poses = MEDIDAS[e][v].poses;
-        assert.equal(Object.keys(poses).length, 27, `${e} ${v}`);
+        assert.equal(Object.keys(poses).length, 28, `${e} ${v}`);
         for (const [pose, hoja] of Object.entries(poses)) assert.equal(hoja.f.length, 6, `${e} ${v} ${pose}`);
       }
     }

@@ -258,7 +258,8 @@ describe('la rutina, según el puesto', () => {
   it('arriba celebra y salta más; abajo se pone triste', () => {
     assert.ok(veces('arriba', 'celebrate') > veces(null, 'celebrate'));
     assert.ok(veces('arriba', 'jump') > veces(null, 'jump'));
-    assert.ok(veces('abajo', 'sad') > veces(null, 'sad'));
+    assert.equal(veces('abajo', 'sad'), 0);
+    assert.ok(veces('abajo', 'envidia') > veces(null, 'envidia'));
     assert.equal(veces('abajo', 'celebrate'), 0);
   });
 

@@ -349,7 +349,7 @@ describe('las poses empiezan y acaban', () => {
 
 describe('ninguna pose se queda a medias', () => {
   it('las que tienen principio y fin salen enteras, y ninguna es un parpadeo', () => {
-    const ENTERAS = ['sleep', 'wake', 'stretch', 'jump', 'call', 'surprised', 'groom', 'happy', 'play', 'sad'];
+    const ENTERAS = ['sleep', 'wake', 'stretch', 'jump', 'call', 'surprised', 'groom', 'happy', 'play', 'sad', 'envidia'];
     for (const semilla of ['e1', 'e2']) {
       const m = parqueLleno(semilla, 1);
       const desde = new Map<string, { pose: string; t: number }>();
@@ -653,10 +653,12 @@ describe('alrededor de un muerto', () => {
 
   it('de vez en cuando se acercan un momento, tristes, y siguen', () => {
     const muerto = { x: 180, y: 320 };
-    const pasos = duelo(contexto({ punto: { x: 90, y: 300 }, muertos: [muerto] }), muerto);
+    const pasos = duelo(contexto({ punto: { x: 90, y: 300 }, muertos: [muerto], felicidad: 20 }), muerto);
     const [va] = pasos;
     assert.ok(va.haz === 'ir' && lejaniaDe(va.a, muerto) >= 1 && lejaniaDe(va.a, muerto) < 1.6);
     assert.ok(poses(pasos).includes('sad'));
+    const contenta = duelo(contexto({ punto: { x: 90, y: 300 }, muertos: [muerto], felicidad: 100 }), muerto);
+    assert.equal(poses(contenta).includes('sad'), false);
     const sigue = pasos[pasos.length - 1];
     assert.ok(sigue.haz === 'ir' && lejaniaDe(sigue.a, muerto) > 1.6);
 
