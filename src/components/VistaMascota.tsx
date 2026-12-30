@@ -468,7 +468,11 @@ export function VistaMascota({
     Su propia hoja: patas arriba, con las equis en los ojos y el alma que se
     le va. Cada especie se muere a su manera.
   */
-  const pose: EstadoSprite = muerta ? 'dead' : sprite ?? (animo(estado) as EstadoSprite);
+  const cara = animo(estado);
+  // Sin sprite propio, la ficha no se queda llorando: `sad` es el llanto, y
+  // en un retrato quieto no pararía. Enferma y hambrienta sí se ven.
+  const poseSuelta: EstadoSprite = cara === 'sad' ? 'idle' : cara;
+  const pose: EstadoSprite = muerta ? 'dead' : sprite ?? poseSuelta;
   /*
     Cuántas manchas se ven, y cuánto queda de cada una. Sin baño en marcha son
     todas enteras y salen tantas como mugre lleve; durante el baño manda lo que

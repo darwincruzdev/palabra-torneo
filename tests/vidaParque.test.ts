@@ -159,6 +159,7 @@ function contexto(cambios: Partial<Contexto> = {}): Contexto {
     hechura: 'normal',
     edad: 'adulta',
     humor: 'normal',
+    felicidad: 85,
     fase: 'activa',
     dado: dadoDe('contexto'),
     suelo: SUELO,

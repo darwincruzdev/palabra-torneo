@@ -1,4 +1,5 @@
 import type { Edad } from './edad';
+import { pesoLlanto } from './llanto';
 import { animo, hechuraDe, type Estado, type Hechura } from './mascotas';
 
 /**
@@ -36,12 +37,14 @@ export type PoseRutina =
 /**
  * Lo que pone cuando está de pie sin hacer nada.
  *
- * Enferma, hambrienta o triste sigue con esa cara, que es el aviso de que hay
- * que hacer algo. Si no, de pie normal.
+ * Enferma o hambrienta sigue con esa cara, que es el aviso de que hay que
+ * hacer algo. Triste no se queda llorando: llora de vez en cuando, según la
+ * felicidad, y el resto del rato está de pie normal.
  */
 export function reposoDe(estado: Estado): PoseRutina {
   const cara = animo(estado);
-  return cara === 'happy' ? 'idle' : cara;
+  if (cara === 'sick' || cara === 'hungry') return cara;
+  return 'idle';
 }
 
 /** Cuánto se queda de pie entre gesto y gesto, según las fuerzas que tenga. */
@@ -83,14 +86,29 @@ export type AnimoDelPuesto = 'arriba' | 'abajo' | null;
  * Lo que le apetece hacer de vez en cuando, con cuánta frecuencia.
  *
  * El puesto no trae tablas propias: tira de las de siempre. En su peso, ir
- * arriba le pone la tabla de contenta con más celebraciones, e ir abajo la de
- * triste. Con otras carnes, que ya mandan, sólo se le suma el gesto.
+ * arriba le pone la tabla de contenta con más celebraciones. El llanto sale
+ * de la felicidad: abajo en la tabla sólo suma un poco si la barra no está
+ * alta. Con otras carnes, que ya mandan, el puesto de arriba suma celebrar.
  */
 function gestosDe(estado: Estado, hechura: Hechura, puesto: AnimoDelPuesto = null): Tabla {
   const tabla = gestosPorCarnes(estado, hechura, puesto);
-  if (!puesto || Object.keys(tabla).length === 0 || hechura === 'normal') return tabla;
-  if (puesto === 'arriba') return { ...tabla, celebrate: (tabla.celebrate ?? 0) + 1.5 };
-  return { ...tabla, sad: (tabla.sad ?? 0) + 2.5 };
+  if (Object.keys(tabla).length === 0) return tabla;
+  const conPuesto =
+    !puesto || hechura === 'normal'
+      ? tabla
+      : puesto === 'arriba'
+        ? { ...tabla, celebrate: (tabla.celebrate ?? 0) + 1.5 }
+        : tabla;
+  return conLlanto(conPuesto, estado.felicidad, puesto);
+}
+
+/** El llanto entra en la tabla según la barra, no según el peso ni el puesto. */
+function conLlanto(tabla: Tabla, felicidad: number, puesto: AnimoDelPuesto): Tabla {
+  const llanto = pesoLlanto(felicidad);
+  if (llanto <= 0) return tabla;
+  // Abajo en la tabla se le nota un poco más, pero sólo si ya no está bien.
+  const extra = puesto === 'abajo' ? 1.5 : 0;
+  return { ...tabla, sad: (tabla.sad ?? 0) + llanto + extra };
 }
 
 function gestosPorCarnes(estado: Estado, hechura: Hechura, puesto: AnimoDelPuesto): Tabla {
@@ -100,18 +118,17 @@ function gestosPorCarnes(estado: Estado, hechura: Hechura, puesto: AnimoDelPuest
 
   switch (hechura) {
     case 'enclenque':
-      // Sin fuerzas: pide comida, se entristece, se marea.
-      return { hungry: 5, sad: 3, sick: 1.5, surprised: 0.5 };
+      // Sin fuerzas: pide comida y se marea. El llanto lo pone la felicidad.
+      return { hungry: 5, sick: 1.5, surprised: 0.5 };
     case 'flaca':
       // Le falta energía y piensa en comer; alguna alegría todavía.
-      return { hungry: 4, sad: 1.5, surprised: 1.5, happy: 1.2, play: 0.5 };
+      return { hungry: 4, surprised: 1.5, happy: 1.2, play: 0.5 };
     case 'gordita':
       // Contenta y glotona, pero pesada: nada de saltos.
       return { happy: 3, pet: 2.5, hungry: 2, surprised: 1, play: 0.5 };
     case 'normal':
     default:
-      if (cara === 'hungry') return { hungry: 4, sad: 1, surprised: 1 };
-      if (cara === 'sad' || puesto === 'abajo') return { sad: 4, angry: 1, surprised: 0.5 };
+      if (cara === 'hungry') return { hungry: 4, surprised: 1 };
       if (cara === 'happy' || puesto === 'arriba') {
         return {
           happy: 3,

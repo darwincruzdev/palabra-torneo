@@ -333,11 +333,13 @@ export function plantar<S extends Ser>(m: Mundo<S>, v: S, ahora: number) {
  * Radiante también está de pie normal: antes ponía `happy`, que bota, y una
  * mascota bien cuidada se pasaba el parque entero dando saltitos. Lo contenta
  * que está ya se ve en el brillo y en que celebra más a menudo.
+ *
+ * Triste tampoco se queda en `sad`: esa hoja es el llanto, y de pie no para.
+ * Llora de vez en cuando, según la felicidad, en los guiones del parque.
  */
 export function poseParada(humor: Humor): EstadoSprite {
   if (humor === 'enferma') return 'sick';
   if (humor === 'hambrienta') return 'hungry';
-  if (humor === 'triste') return 'sad';
   return 'idle';
 }
 
@@ -610,6 +612,7 @@ function contextoDe<S extends Ser>(m: Mundo<S>, v: S, ahora: number, muertos: Pu
     hechura: v.hechura,
     edad: v.edad,
     humor: v.humor,
+    felicidad: v.estado.felicidad,
     fase: v.fase,
     dado: v.dado,
     suelo: m.suelo,

@@ -42,6 +42,10 @@ describe('la rutina en su pantalla', () => {
     assert.equal(reposoDe(estado({ hambre: 10 })), 'hungry');
   });
 
+  it('triste no se queda llorando de pie', () => {
+    assert.equal(reposoDe(estado({ felicidad: 10 })), 'idle');
+  });
+
   it('enferma no hace gestos', () => {
     assert.equal(gestoDe(estado({ enferma: true }), () => 0.5), null);
   });

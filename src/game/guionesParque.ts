@@ -7,6 +7,7 @@ import {
   type Entorno,
 } from './entornoParque';
 import type { Edad } from './edad';
+import { tocaLlorar } from './llanto';
 import type { Especie, Hechura } from './mascotas';
 import {
   ARRANQUE_VIEJA_MS,
@@ -104,6 +105,8 @@ export type Contexto = {
   hechura: Hechura;
   edad: Edad;
   humor: Humor;
+  /** La barra de felicidad: de ella sale cada cuánto llora. */
+  felicidad: number;
   fase: FaseVida;
   dado: () => number;
   suelo: Suelo;
@@ -185,6 +188,11 @@ function floja(c: Contexto): boolean {
   return c.humor === 'enferma' || c.humor === 'agonia';
 }
 
+/** Enferma o agonizando no llora por la barra: ya se le ve otra cosa. */
+function puedeLlorar(c: Contexto): boolean {
+  return c.humor !== 'enferma' && c.humor !== 'agonia' && c.humor !== 'muerta';
+}
+
 /** Tumbarse, dormir y despertar, con su desperezo. */
 export function dormir(c: Contexto, ms: number): Paso[] {
   const vuelta = vueltas('sleeping', c.hechura, 1, c.edad);
@@ -246,7 +254,7 @@ function sentarse(c: Contexto): Paso[] {
   // La vieja, cuando se sienta, se sienta.
   const rato = c.edad === 'vieja' ? varias(c, 5, 8) : varias(c, 2, 4);
   pasos.push(gesto(c, 'sit', rato, { mira: mirando }));
-  if (c.humor === 'triste') pasos.push(gesto(c, 'sad', 2));
+  if (puedeLlorar(c) && tocaLlorar(c.felicidad, c.dado)) pasos.push(gesto(c, 'sad', 2));
   else if (suerte(c, 0.45)) {
     // Se cansa de mirar hacia allí y mira hacia el otro lado.
     pasos.push(gesto(c, 'sit', varias(c, 1, 3), { mira: mirando === 'izq' ? 'der' : 'izq' }));
@@ -516,8 +524,11 @@ function guionPropio(accion: Accion, c: Contexto): Paso[] {
     case 'mania':
       return MANIA[c.especie](c);
     case 'quieta':
-    default:
-      return [parada(entre(c.dado, QUIETA_MS[0], QUIETA_MS[1]))];
+    default: {
+      const pasos: Paso[] = [parada(entre(c.dado, QUIETA_MS[0], QUIETA_MS[1]))];
+      if (puedeLlorar(c) && tocaLlorar(c.felicidad, c.dado)) pasos.push(gesto(c, 'sad', 2));
+      return pasos;
+    }
   }
 }
 
