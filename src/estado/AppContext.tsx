@@ -145,6 +145,7 @@ import { useHoraDelServidor } from './useHoraDelServidor';
 import { useHoy } from './useHoy';
 import * as datos from '../firebase/datos';
 import { tipoDeFallo } from '../firebase/fallos';
+import { hayVersionNueva, vigilarVersion } from '../web/versionViva';
 import { construirMaqueta, MAQUETA_ACTIVA, UID_MAQUETA } from '../maqueta/datos';
 import { asientoDe, type VisitaGuardada } from '../game/visitas';
 import { estaDesbloqueada } from '../game/tiers';
@@ -381,6 +382,12 @@ type Estado = {
    * Jubilar la mía, que tiene que estar viva y ser adulta, y quedarme con
    * otra de los niveles desbloqueados. Gratis, y sube un nivel.
    */
+  /**
+   * Hay una versión más nueva publicada y esta pestaña está vieja.
+   *
+   * Quien lo pinta avisa y recarga: desde aquí no se toca la ventana.
+   */
+  versionNueva: boolean;
   /** Las jubiladas de una liga, de la última en irse a la primera. */
   residenciaDe: (torneoId: string) => { duenyo: string; jubilada: Jubilada }[];
   /** Trae la residencia de una liga. Se llama al entrar en la pantalla. */
@@ -550,6 +557,19 @@ function avisarDelFallo(que: string) {
     console.warn(`[mascotas] no se ha podido guardar ${que}:`, error);
   };
 }
+
+/**
+ * ¿El servidor ha dicho que no porque este programa está viejo?
+ *
+ * Las reglas no dejan gastar comida sin la firma de una versión al día, y lo
+ * dicen con el mismo «no tienes permiso» que cualquier otro rechazo. Así que
+ * ante un rechazo se va a mirar la chapa de la versión: si hay una más nueva
+ * publicada, el problema no es lo que se intentaba hacer, es la pestaña.
+ */
+async function esPorLaVersion(error: unknown): Promise<boolean> {
+  if (tipoDeFallo(error) !== 'rechazado') return false;
+  return hayVersionNueva();
+}
 /** Por qué no se ha podido gastar algo, dicho para quien lo intenta. */
 function porQueNoSale(e: unknown, textos: { agotado: string; rechazado: string }): string {
   if (e instanceof datos.SinMunicion) return textos.agotado;
@@ -637,6 +657,14 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const [residencias, setResidencias] = useState<Record<string, Record<string, Jubilada[]>>>(
     {}
   );
+  /**
+   * Hay publicada una versión más nueva que ésta.
+   *
+   * Mientras sea cierto, la pantalla lo dice y se recarga sola. No se guarda
+   * nada: lo jugado está en el servidor, y lo que haya a medias en esta
+   * pestaña ya no vale, que para eso está vieja.
+   */
+  const [versionNueva, setVersionNueva] = useState(false);
   /**
    * La última palabra publicada, como "liga:fecha".
    *
@@ -751,6 +779,15 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         console.warn('No se ha podido leer el perfil', fallo);
       });
   }, [uid, sesion.usuario]);
+  /**
+   * Vigilar si se ha publicado una versión más nueva que ésta.
+   *
+   * Mira cada pocos minutos y, sobre todo, al volver a la pestaña: la que
+   * lleva horas de fondo es justo la que está vieja. Sólo hace algo en la web;
+   * en el móvil el programa se cambia instalando.
+   */
+  useEffect(() => vigilarVersion(() => setVersionNueva(true)), []);
+
   // Datos inventados para las capturas. No tocan Firebase ni salen en una build normal.
   useEffect(() => {
     if (!MAQUETA_ACTIVA || sesion.usuario) return;
@@ -2132,7 +2169,10 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: bicho },
       }));
       if (!datos.hayFirebase) return;
-      await datos.guardarMascota(torneoId, uid, bicho).catch(avisarDelFallo('la casa'));
+      await datos.guardarMascota(torneoId, uid, bicho).catch(async (error) => {
+        if (await esPorLaVersion(error)) setVersionNueva(true);
+        avisarDelFallo('la casa')(error);
+      });
     },
     [uid, mascotas, hoy, suerteDe]
   );
@@ -2260,6 +2300,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         await guardada;
         return null;
       } catch (error) {
+        if (await esPorLaVersion(error)) setVersionNueva(true);
         avisarDelFallo('la mascota nueva')(error);
         setMascotas((previo) => ({
           ...previo,
@@ -2491,9 +2532,12 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         [torneoId]: { ...(previo[torneoId] ?? {}), [uid]: despues },
       }));
       if (datos.hayFirebase) {
-        await datos
-          .guardarMascota(torneoId, uid, despues)
-          .catch(avisarDelFallo('el cuidado'));
+        await datos.guardarMascota(torneoId, uid, despues).catch(async (error) => {
+          // Si el rechazo es porque esta pestaña está vieja, lo que hay que
+          // decir no es «no se ha podido», es «recarga».
+          if (await esPorLaVersion(error)) setVersionNueva(true);
+          avisarDelFallo('el cuidado')(error);
+        });
       }
       return null;
     },
@@ -2553,7 +2597,10 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
             miaDespues,
             asientoDe(despues, detalle.alimento, despues.curadaEl !== suya.curadaEl)
           )
-          .catch(avisarDelFallo('el cuidado a la mascota de otro'));
+          .catch(async (error) => {
+            if (await esPorLaVersion(error)) setVersionNueva(true);
+            avisarDelFallo('el cuidado a la mascota de otro')(error);
+          });
       }
       return null;
     },
@@ -2676,6 +2723,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     ponerAccesorio,
     resucitarMascota,
     readoptarMascota,
+    versionNueva,
     jubilarMascota,
     residenciaDe,
     cargarResidencia,

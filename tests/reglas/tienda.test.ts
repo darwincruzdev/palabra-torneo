@@ -10,6 +10,7 @@ import { doc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { ACCESORIOS, comprarAccesorio, type IdAccesorio } from '../../src/game/accesorios';
 import { adoptar, alDia, donar, hacer, hacerAjena, type Mascota } from '../../src/game/mascotas';
 import { asientoDe } from '../../src/game/visitas';
+import { comoLaApp } from './cargada';
 
 /**
  * La tienda ampliada contra las reglas de verdad: dieciocho ids, cuatro
@@ -35,7 +36,7 @@ const TORNEO_BASE = {
   creado: 1767225600000,
 };
 
-const BASE = adoptar('gatito', 'Bigotes', AHORA - 86400000, '2026-12-18');
+const BASE = comoLaApp(adoptar('gatito', 'Bigotes', AHORA - 86400000, '2026-12-18'));
 
 let entorno: RulesTestEnvironment;
 
@@ -44,7 +45,7 @@ async function sembrar(mascota: object = BASE) {
   await entorno.withSecurityRulesDisabled(async (libre) => {
     const db = libre.firestore();
     await setDoc(doc(db, 'torneos', TORNEO), TORNEO_BASE);
-    await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), mascota);
+    await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), comoLaApp(mascota));
   });
 }
 
@@ -76,24 +77,24 @@ describe('comprar cada cosmético', () => {
   for (const id of IDS) {
     const { precio, ranura } = ACCESORIOS[id];
     it(`${id} (${ranura}) se compra pagando ${precio}`, async () => {
-      await assertSucceeds(setDoc(suMascota(), comprada(BASE, id)));
+      await assertSucceeds(setDoc(suMascota(), comoLaApp(comprada(BASE, id))));
     });
     it(`${id} con un punto menos, no`, async () => {
       const m = comprada(BASE, id);
-      await assertFails(setDoc(suMascota(), { ...m, gastado: m.gastado - 1 }));
+      await assertFails(setDoc(suMascota(), comoLaApp({ ...m, gastado: m.gastado - 1 })));
     });
   }
 
   it('de uno en uno: dos a la vez no pasan, ni pagando los dos', async () => {
     const dos = comprada(comprada(BASE, 'capa_roja'), 'cadena_oro');
-    await assertFails(setDoc(suMascota(), dos));
+    await assertFails(setDoc(suMascota(), comoLaApp(dos)));
   });
 
   it('ni uno repetido para cobrarlo otra vez', async () => {
     const m = comprada(BASE, 'pajarita');
     await sembrar(m);
     await assertFails(
-      setDoc(suMascota(), { ...m, desbloqueados: [...m.desbloqueados!, 'pajarita'], gastado: m.gastado + ACCESORIOS.pajarita.precio })
+      setDoc(suMascota(), comoLaApp({ ...m, desbloqueados: [...m.desbloqueados!, 'pajarita'], gastado: m.gastado + ACCESORIOS.pajarita.precio }))
     );
   });
 });
@@ -104,36 +105,36 @@ describe('lo que no existe o no va ahí', () => {
   it('un id inventado no se compra, aunque se pague', async () => {
     const m = comprada(BASE, 'corona');
     await assertFails(
-      setDoc(suMascota(), { ...m, desbloqueados: [...m.desbloqueados!, 'corona_diamantes'] })
+      setDoc(suMascota(), comoLaApp({ ...m, desbloqueados: [...m.desbloqueados!, 'corona_diamantes'] }))
     );
   });
 
   it('ni se lleva puesto', async () => {
     const m = comprada(BASE, 'corona');
     await assertFails(
-      setDoc(suMascota(), { ...m, accesorios: { ...m.accesorios, cabeza: 'corona_diamantes' } })
+      setDoc(suMascota(), comoLaApp({ ...m, accesorios: { ...m.accesorios, cabeza: 'corona_diamantes' } }))
     );
   });
 
   it('cada cosa en su ranura: la capa no va al cuello, ni la pajarita a la espalda', async () => {
     const m = comprada(comprada(BASE, 'capa_roja'), 'pajarita');
     await assertFails(
-      setDoc(suMascota(), { ...m, accesorios: { ...m.accesorios, cuello: 'capa_roja', espalda: null } })
+      setDoc(suMascota(), comoLaApp({ ...m, accesorios: { ...m.accesorios, cuello: 'capa_roja', espalda: null } }))
     );
     await assertFails(
-      setDoc(suMascota(), { ...m, accesorios: { ...m.accesorios, cuello: null, espalda: 'pajarita' } })
+      setDoc(suMascota(), comoLaApp({ ...m, accesorios: { ...m.accesorios, cuello: null, espalda: 'pajarita' } }))
     );
   });
 
   it('no hay más ranuras que las cuatro', async () => {
     const m = comprada(BASE, 'panuelo_rojo');
-    await assertFails(setDoc(suMascota(), { ...m, accesorios: { ...m.accesorios, cola: 'panuelo_rojo' } }));
+    await assertFails(setDoc(suMascota(), comoLaApp({ ...m, accesorios: { ...m.accesorios, cola: 'panuelo_rojo' } })));
   });
 
   it('no se pone lo que no se ha comprado', async () => {
     const m = comprada(BASE, 'gafas_sol');
-    await assertFails(setDoc(suMascota(), { ...m, accesorios: { ...m.accesorios, espalda: 'aura_dorada' } }));
-    await assertFails(setDoc(suMascota(), { ...m, accesorios: { ...m.accesorios, cuello: 'cadena_oro' } }));
+    await assertFails(setDoc(suMascota(), comoLaApp({ ...m, accesorios: { ...m.accesorios, espalda: 'aura_dorada' } })));
+    await assertFails(setDoc(suMascota(), comoLaApp({ ...m, accesorios: { ...m.accesorios, cuello: 'cadena_oro' } })));
   });
 });
 
@@ -145,23 +146,23 @@ describe('las cuatro ranuras, cada una a lo suyo', () => {
   beforeEach(() => sembrar(VESTIDA));
 
   it('con todo puesto se sigue cuidando', async () => {
-    await assertSucceeds(setDoc(suMascota(), hacer(alDia(VESTIDA, HOY), 'jugar', AHORA, HOY)));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(hacer(alDia(VESTIDA, HOY), 'jugar', AHORA, HOY))));
   });
 
   it('se quita lo de la espalda sin tocar lo demás', async () => {
     const sin = { ...alDia(VESTIDA, HOY), accesorios: { ...VESTIDA.accesorios, espalda: null } };
-    await assertSucceeds(setDoc(suMascota(), sin));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(sin)));
   });
 
   it('lo comprado no se devuelve', async () => {
     await assertFails(
-      setDoc(suMascota(), { ...alDia(VESTIDA, HOY), desbloqueados: ['gorra_atras'], accesorios: {} })
+      setDoc(suMascota(), comoLaApp({ ...alDia(VESTIDA, HOY), desbloqueados: ['gorra_atras'], accesorios: {} }))
     );
   });
 
   it('una visita no le cambia la ropa', async () => {
     const otra = { ...VESTIDA, accesorios: { ...VESTIDA.accesorios, espalda: null } };
-    await assertFails(setDoc(suMascota('bea'), otra));
+    await assertFails(setDoc(suMascota('bea'), comoLaApp(otra)));
   });
 });
 
@@ -173,11 +174,11 @@ describe('las de antes, con sólo cabeza y ojos', () => {
   beforeEach(() => sembrar(VIEJA));
 
   it('se siguen cuidando tal cual', async () => {
-    await assertSucceeds(setDoc(suMascota(), hacer(alDia(VIEJA as Mascota, HOY), 'jugar', AHORA, HOY)));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(hacer(alDia(VIEJA as Mascota, HOY), 'jugar', AHORA, HOY))));
   });
 
   it('y compran lo nuevo, que les completa las ranuras', async () => {
-    await assertSucceeds(setDoc(suMascota(), comprada(VIEJA as Mascota, 'capa_roja')));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(comprada(VIEJA as Mascota, 'capa_roja'))));
   });
 });
 
@@ -196,7 +197,7 @@ describe('las visitas, con las dos mascotas vestidas del todo', () => {
   beforeEach(async () => {
     await sembrar(SUYA);
     await entorno.withSecurityRulesDisabled(async (libre) => {
-      await setDoc(doc(libre.firestore(), 'torneos', TORNEO, 'mascotas', 'bea'), MIA);
+      await setDoc(doc(libre.firestore(), 'torneos', TORNEO, 'mascotas', 'bea'), comoLaApp(MIA));
     });
   });
 
@@ -207,8 +208,8 @@ describe('las visitas, con las dos mascotas vestidas del todo', () => {
     const despues = hacerAjena(SUYA as Mascota, accion, Date.now(), hoy, 'bea', alimento ? { alimento } : {});
     const { id, cuando: _, ...asiento } = asientoDe(despues, alimento, despues.curadaEl !== SUYA.curadaEl);
     const lote = writeBatch(db);
-    lote.set(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), cambio(despues));
-    if (alimento) lote.set(doc(db, 'torneos', TORNEO, 'mascotas', 'bea'), donar(MIA as Mascota, hoy, 1));
+    lote.set(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), comoLaApp(cambio(despues)));
+    if (alimento) lote.set(doc(db, 'torneos', TORNEO, 'mascotas', 'bea'), comoLaApp(donar(MIA as Mascota, hoy, 1)));
     lote.set(doc(db, 'torneos', TORNEO, 'mascotas', 'ana', 'visitas', id), { ...asiento, cuando: serverTimestamp() });
     return lote.commit();
   }

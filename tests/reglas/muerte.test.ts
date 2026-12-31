@@ -7,6 +7,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
+import { comoLaApp } from './cargada';
 import { doc, setDoc } from 'firebase/firestore';
 import {
   COSTE_READOPTAR,
@@ -85,7 +86,7 @@ async function sembrar(mascota: Mascota = MUERTA) {
   await entorno.withSecurityRulesDisabled(async (libre) => {
     const db = libre.firestore();
     await setDoc(doc(db, 'torneos', TORNEO), TORNEO_BASE);
-    await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), mascota as object);
+    await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), comoLaApp(mascota as object));
   });
 }
 
@@ -122,13 +123,13 @@ describe('resucitarla', () => {
     assert.equal(viva.especie, MUERTA.especie);
     assert.equal(viva.nombre, MUERTA.nombre);
 
-    await assertSucceeds(setDoc(suMascota(), viva));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(viva)));
   });
 
   it('sin pagar, no', async () => {
     await sembrar();
     const gratis = { ...resucitar(alDia(MUERTA, HOY), AHORA, HOY), gastado: MUERTA.gastado };
-    await assertFails(setDoc(suMascota(), gratis));
+    await assertFails(setDoc(suMascota(), comoLaApp(gratis)));
   });
 
   it('pagando de menos, tampoco', async () => {
@@ -137,7 +138,7 @@ describe('resucitarla', () => {
       ...resucitar(alDia(MUERTA, HOY), AHORA, HOY),
       gastado: MUERTA.gastado + COSTE_RESUCITAR - 1,
     };
-    await assertFails(setDoc(suMascota(), barata));
+    await assertFails(setDoc(suMascota(), comoLaApp(barata)));
   });
 
   it('cambiando de especie sin cambiar la fecha de adopción, no', async () => {
@@ -147,13 +148,13 @@ describe('resucitarla', () => {
        valdrían nada. Lo que las separa es `adoptada`: la que vuelve es la de
        siempre y conserva su fecha; la otra es nueva y la estrena. */
     const otra = { ...resucitar(alDia(MUERTA, HOY), AHORA, HOY), especie: 'rana' as const };
-    await assertFails(setDoc(suMascota(), otra));
+    await assertFails(setDoc(suMascota(), comoLaApp(otra)));
   });
 
   it('resucitarla sin perder la etapa, no', async () => {
     await sembrar();
     const tramposa = { ...resucitar(alDia(MUERTA, HOY), AHORA, HOY), etapa: 3 };
-    await assertFails(setDoc(suMascota(), tramposa));
+    await assertFails(setDoc(suMascota(), comoLaApp(tramposa)));
   });
 
   it('ni quedándose los accesorios', async () => {
@@ -163,13 +164,13 @@ describe('resucitarla', () => {
       desbloqueados: MUERTA.desbloqueados,
       accesorios: MUERTA.accesorios,
     };
-    await assertFails(setDoc(suMascota(), tramposa));
+    await assertFails(setDoc(suMascota(), comoLaApp(tramposa)));
   });
 
   it('ni moviendo el día desde el que cobra comida', async () => {
     await sembrar();
     const tramposa = { ...resucitar(alDia(MUERTA, HOY), AHORA, HOY), desde: '2026-01-01' };
-    await assertFails(setDoc(suMascota(), tramposa));
+    await assertFails(setDoc(suMascota(), comoLaApp(tramposa)));
   });
 
   it('resucitar conserva los colores y no deja cambiarlos ni bajar coloresV', async () => {
@@ -177,13 +178,13 @@ describe('resucitarla', () => {
     const viva = resucitar(alDia(MUERTA, HOY), AHORA, HOY);
     assert.deepEqual(viva.colores, COLORES_VIEJOS);
     assert.equal(viva.coloresV, 2);
-    await assertFails(setDoc(suMascota(), { ...viva, colores: COLORES_NUEVOS }));
-    await assertFails(setDoc(suMascota(), { ...viva, coloresV: 1 }));
+    await assertFails(setDoc(suMascota(), comoLaApp({ ...viva, colores: COLORES_NUEVOS })));
+    await assertFails(setDoc(suMascota(), comoLaApp({ ...viva, coloresV: 1 })));
   });
 
   it('y la de otro no se resucita sola', async () => {
     await sembrar();
-    await assertFails(setDoc(suMascota('bea'), resucitar(alDia(MUERTA, HOY), AHORA, HOY)));
+    await assertFails(setDoc(suMascota('bea'), comoLaApp(resucitar(alDia(MUERTA, HOY), AHORA, HOY))));
   });
 });
 
@@ -202,7 +203,7 @@ describe('empezar con otra', () => {
     /* Lo que no cambia: de ahí cuelga la despensa de la liga. */
     assert.equal(nueva.desde, MUERTA.desde);
 
-    await assertSucceeds(setDoc(suMascota(), nueva));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(nueva)));
   });
 
   it('re-adoptar con colores exige coloresV == 2 (fijados al adoptar)', async () => {
@@ -211,7 +212,7 @@ describe('empezar con otra', () => {
       ...readoptar(alDia(MUERTA, HOY), 'rana', 'Croqueta', AHORA, HOY, COLORES_NUEVOS),
       coloresV: 1,
     };
-    await assertFails(setDoc(suMascota(), tramposa));
+    await assertFails(setDoc(suMascota(), comoLaApp(tramposa)));
   });
 
   it('sin pagar, no', async () => {
@@ -220,7 +221,7 @@ describe('empezar con otra', () => {
       ...readoptar(alDia(MUERTA, HOY), 'rana', 'Croqueta', AHORA, HOY),
       gastado: MUERTA.gastado,
     };
-    await assertFails(setDoc(suMascota(), gratis));
+    await assertFails(setDoc(suMascota(), comoLaApp(gratis)));
   });
 
   it('y moviendo `desde` para cobrar comida vieja, tampoco', async () => {
@@ -229,13 +230,13 @@ describe('empezar con otra', () => {
       ...readoptar(alDia(MUERTA, HOY), 'rana', 'Croqueta', AHORA, HOY),
       desde: '2026-01-01',
     };
-    await assertFails(setDoc(suMascota(), tramposa));
+    await assertFails(setDoc(suMascota(), comoLaApp(tramposa)));
   });
 
   it('una visita no puede cambiarle la especie', async () => {
     await sembrar();
     await assertFails(
-      setDoc(suMascota('bea'), readoptar(alDia(MUERTA, HOY), 'rana', 'Croqueta', AHORA, HOY))
+      setDoc(suMascota('bea'), comoLaApp(readoptar(alDia(MUERTA, HOY), 'rana', 'Croqueta', AHORA, HOY)))
     );
   });
 });
@@ -245,12 +246,12 @@ describe('el campo de los ayunos totales', () => {
     await sembrar();
     const viva = resucitar(alDia(MUERTA, HOY), AHORA, HOY);
     assert.equal(viva.ayunosTotales, 0);
-    await assertSucceeds(setDoc(suMascota(), viva));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(viva)));
   });
 
   it('pero no vale cualquier cosa', async () => {
     await sembrar();
     const rota = { ...resucitar(alDia(MUERTA, HOY), AHORA, HOY), ayunosTotales: -1 };
-    await assertFails(setDoc(suMascota(), rota as Mascota));
+    await assertFails(setDoc(suMascota(), comoLaApp(rota as Mascota)));
   });
 });

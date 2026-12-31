@@ -1,6 +1,7 @@
 import { ACCESORIOS, type IdAccesorio } from '../../src/game/accesorios';
 import { MUEBLES, type IdMueble } from '../../src/game/casa';
 import { adoptar, type Mascota } from '../../src/game/mascotas';
+import { VERSION_CLIENTE } from '../../src/game/constantes';
 import { sumarDias } from '../../src/game/fecha';
 
 /**
@@ -35,6 +36,17 @@ const dias = (n: number, v: number) =>
   Object.fromEntries(
     Array.from({ length: n }, (_, i) => [sumarDias(HOY, -(i + 1)), v])
   );
+
+/**
+ * Firma una mascota como lo hace la app al guardarla.
+ *
+ * Las reglas piden la versión del programa en todo lo que mueva comida, así
+ * que una prueba que escriba sin esto no está probando lo que hace la app:
+ * está probando a un cliente viejo.
+ */
+export function comoLaApp<T extends object>(mascota: T): T {
+  return { ...mascota, cliente: VERSION_CLIENTE };
+}
 
 export const CARGADA: Mascota = {
   ...adoptar('panda', 'Osito', Date.parse('2026-05-01T10:00:00Z'), '2026-05-01', {
@@ -77,6 +89,8 @@ export const CARGADA: Mascota = {
   jubiladas: 3,
   codigosUsados: ['POLLA'],
   cambioLibre: 1,
+  // La app firma cada escritura con su versión; el fixture también.
+  ...{ cliente: VERSION_CLIENTE },
 };
 
 /** Otra cosa en cada una de las nueve ranuras. */

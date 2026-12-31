@@ -6,6 +6,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
+import { comoLaApp } from './cargada';
 import { doc, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
 import { ACCESORIOS, type IdAccesorio } from '../../src/game/accesorios';
 import { MUEBLES, type IdMueble } from '../../src/game/casa';
@@ -80,8 +81,8 @@ async function sembrar(deAna: Mascota = DE_ANA, deBea: Mascota | null = DE_BEA) 
   await entorno.withSecurityRulesDisabled(async (libre) => {
     const db = libre.firestore();
     await setDoc(doc(db, 'torneos', TORNEO), TORNEO_BASE);
-    await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), deAna);
-    if (deBea) await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'bea'), deBea);
+    await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), comoLaApp(deAna));
+    if (deBea) await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'bea'), comoLaApp(deBea));
   });
 }
 
@@ -105,8 +106,8 @@ function visita(
   const { id, cuando: _fuera, ...asiento } = asientoDe(suya);
   const lote = writeBatch(db);
   const ref = doc(db, 'torneos', TORNEO, 'mascotas', 'ana');
-  lote.set(ref, { ...suya, ...cambios });
-  if (mia) lote.set(doc(db, 'torneos', TORNEO, 'mascotas', 'bea'), mia);
+  lote.set(ref, comoLaApp({ ...suya, ...cambios }));
+  if (mia) lote.set(doc(db, 'torneos', TORNEO, 'mascotas', 'bea'), comoLaApp(mia));
   lote.set(doc(ref, 'visitas', id), { ...asiento, cuando: serverTimestamp() });
   return lote.commit();
 }
@@ -165,7 +166,7 @@ describe('los pelotazos', () => {
     const conPelotazos = bicho('Tomate', { pelotazos: 12 });
     await sembrar(conPelotazos);
     const despues = hacer(conPelotazos, 'alimentar', AHORA, HOY, { alimento: 'manzana' });
-    await assertSucceeds(setDoc(laDeAna(), despues));
+    await assertSucceeds(setDoc(laDeAna(), comoLaApp(despues)));
   });
 });
 

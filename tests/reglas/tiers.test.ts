@@ -7,6 +7,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
+import { comoLaApp } from './cargada';
 import { doc, setDoc } from 'firebase/firestore';
 import {
   COSTE_READOPTAR,
@@ -79,7 +80,7 @@ async function sembrar(mascota: Mascota) {
   await entorno.withSecurityRulesDisabled(async (libre) => {
     const db = libre.firestore();
     await setDoc(doc(db, 'torneos', TORNEO), TORNEO_BASE);
-    await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), mascota as object);
+    await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), comoLaApp(mascota as object));
   });
 }
 
@@ -113,7 +114,7 @@ describe('adoptar la primera', () => {
     await entorno.withSecurityRulesDisabled(async (libre) => {
       await setDoc(doc(libre.firestore(), 'torneos', TORNEO), TORNEO_BASE);
     });
-    await assertSucceeds(setDoc(suMascota(), adoptar('rana', 'Pepa', AHORA, HOY)));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(adoptar('rana', 'Pepa', AHORA, HOY))));
   });
 
   it('una de más arriba, no: todavía no la tiene', async () => {
@@ -121,8 +122,8 @@ describe('adoptar la primera', () => {
     await entorno.withSecurityRulesDisabled(async (libre) => {
       await setDoc(doc(libre.firestore(), 'torneos', TORNEO), TORNEO_BASE);
     });
-    await assertFails(setDoc(suMascota(), adoptar('unicornio', 'Chispa', AHORA, HOY)));
-    await assertFails(setDoc(suMascota(), adoptar('perro', 'Churro', AHORA, HOY)));
+    await assertFails(setDoc(suMascota(), comoLaApp(adoptar('unicornio', 'Chispa', AHORA, HOY))));
+    await assertFails(setDoc(suMascota(), comoLaApp(adoptar('perro', 'Churro', AHORA, HOY))));
   });
 
   it('ni empezando con jubilaciones regaladas', async () => {
@@ -131,7 +132,7 @@ describe('adoptar la primera', () => {
       await setDoc(doc(libre.firestore(), 'torneos', TORNEO), TORNEO_BASE);
     });
     const tramposa = { ...adoptar('rana', 'Pepa', AHORA, HOY), jubiladas: 3 };
-    await assertFails(setDoc(suMascota(), tramposa));
+    await assertFails(setDoc(suMascota(), comoLaApp(tramposa)));
   });
 });
 
@@ -140,21 +141,21 @@ describe('jubilarla', () => {
     const vieja = viva(31);
     await sembrar(vieja);
     const nueva = tras(vieja, (m) => jubilar(m, 'perro', 'Churro', AHORA, HOY));
-    await assertSucceeds(setDoc(suMascota(), nueva));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(nueva)));
   });
 
   it('antes del mes, no', async () => {
     const joven = viva(20);
     await sembrar(joven);
     const nueva = tras(joven, (m) => jubilar(m, 'perro', 'Churro', AHORA, HOY));
-    await assertFails(setDoc(suMascota(), nueva));
+    await assertFails(setDoc(suMascota(), comoLaApp(nueva)));
   });
 
   it('justo con un mes cumplido, sí', async () => {
     const justa = viva(30);
     await sembrar(justa);
     const nueva = tras(justa, (m) => jubilar(m, 'perro', 'Churro', AHORA, HOY));
-    await assertSucceeds(setDoc(suMascota(), nueva));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(nueva)));
   });
 
   it('saltándose un nivel, no', async () => {
@@ -162,10 +163,10 @@ describe('jubilarla', () => {
     const vieja = viva(31);
     await sembrar(vieja);
     await assertFails(
-      setDoc(suMascota(), tras(vieja, (m) => jubilar(m, 'tortuga', 'Concha', AHORA, HOY)))
+      setDoc(suMascota(), comoLaApp(tras(vieja, (m) => jubilar(m, 'tortuga', 'Concha', AHORA, HOY))))
     );
     await assertFails(
-      setDoc(suMascota(), tras(vieja, (m) => jubilar(m, 'unicornio', 'Chispa', AHORA, HOY)))
+      setDoc(suMascota(), comoLaApp(tras(vieja, (m) => jubilar(m, 'unicornio', 'Chispa', AHORA, HOY))))
     );
   });
 
@@ -174,11 +175,11 @@ describe('jubilarla', () => {
     const vieja = viva(31, { jubiladas: 1 });
     await sembrar(vieja);
     await assertSucceeds(
-      setDoc(suMascota(), tras(vieja, (m) => jubilar(m, 'ninfa', 'Pía', AHORA, HOY)))
+      setDoc(suMascota(), comoLaApp(tras(vieja, (m) => jubilar(m, 'ninfa', 'Pía', AHORA, HOY))))
     );
     await sembrar(vieja);
     await assertFails(
-      setDoc(suMascota(), tras(vieja, (m) => jubilar(m, 'unicornio', 'Chispa', AHORA, HOY)))
+      setDoc(suMascota(), comoLaApp(tras(vieja, (m) => jubilar(m, 'unicornio', 'Chispa', AHORA, HOY))))
     );
   });
 
@@ -186,7 +187,7 @@ describe('jubilarla', () => {
     const vieja = viva(31, { jubiladas: 2 });
     await sembrar(vieja);
     await assertSucceeds(
-      setDoc(suMascota(), tras(vieja, (m) => jubilar(m, 'unicornio', 'Chispa', AHORA, HOY)))
+      setDoc(suMascota(), comoLaApp(tras(vieja, (m) => jubilar(m, 'unicornio', 'Chispa', AHORA, HOY))))
     );
   });
 
@@ -197,7 +198,7 @@ describe('jubilarla', () => {
       ...tras(vieja, (m) => jubilar(m, 'perro', 'Churro', AHORA, HOY)),
       desbloqueados: ['gafas_sol', 'gorro_navidad', 'gafas_meme'],
     };
-    await assertFails(setDoc(suMascota(), regalada));
+    await assertFails(setDoc(suMascota(), comoLaApp(regalada)));
   });
 
   it('ni quitándoselo para que no cuadre', async () => {
@@ -208,7 +209,7 @@ describe('jubilarla', () => {
       desbloqueados: [],
       accesorios: {},
     };
-    await assertFails(setDoc(suMascota(), pelada));
+    await assertFails(setDoc(suMascota(), comoLaApp(pelada)));
   });
 
   it('sin subir la cuenta de jubiladas, no', async () => {
@@ -218,7 +219,7 @@ describe('jubilarla', () => {
       ...tras(vieja, (m) => jubilar(m, 'perro', 'Churro', AHORA, HOY)),
       jubiladas: 0,
     };
-    await assertFails(setDoc(suMascota(), sinContar));
+    await assertFails(setDoc(suMascota(), comoLaApp(sinContar)));
   });
 
   it('ni subiéndola de dos en dos', async () => {
@@ -228,14 +229,14 @@ describe('jubilarla', () => {
       ...tras(vieja, (m) => jubilar(m, 'perro', 'Churro', AHORA, HOY)),
       jubiladas: 2,
     };
-    await assertFails(setDoc(suMascota(), doble));
+    await assertFails(setDoc(suMascota(), comoLaApp(doble)));
   });
 
   it('con la salud guardada a cero, no: eso ya es una muerta', async () => {
     const seca = viva(31, { salud: 0 });
     await sembrar(seca);
     await assertFails(
-      setDoc(suMascota(), tras(seca, (m) => jubilar(m, 'perro', 'Churro', AHORA, HOY)))
+      setDoc(suMascota(), comoLaApp(tras(seca, (m) => jubilar(m, 'perro', 'Churro', AHORA, HOY))))
     );
   });
 
@@ -246,14 +247,14 @@ describe('jubilarla', () => {
       ...tras(vieja, (m) => jubilar(m, 'perro', 'Churro', AHORA, HOY)),
       gastado: 10,
     };
-    await assertFails(setDoc(suMascota(), conRebaja));
+    await assertFails(setDoc(suMascota(), comoLaApp(conRebaja)));
   });
 
   it('y la de otro no se jubila sola', async () => {
     const vieja = viva(31);
     await sembrar(vieja);
     await assertFails(
-      setDoc(suMascota('bea'), tras(vieja, (m) => jubilar(m, 'perro', 'Churro', AHORA, HOY)))
+      setDoc(suMascota('bea'), comoLaApp(tras(vieja, (m) => jubilar(m, 'perro', 'Churro', AHORA, HOY))))
     );
   });
 });
@@ -272,7 +273,7 @@ describe('el código promocional', () => {
     const canje = canjearCodigo(alDia(vieja, HOY), 'POLLA');
     assert.ok(canje.ok);
     if (!canje.ok) return;
-    await assertSucceeds(setDoc(suMascota(), canje.mascota));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(canje.mascota)));
   });
 
   it('un código inventado no cuela ni escribiéndolo a mano', async () => {
@@ -283,7 +284,7 @@ describe('el código promocional', () => {
       codigosUsados: ['REGALO'],
       cambioLibre: 1,
     } as Mascota;
-    await assertFails(setDoc(suMascota(), falso));
+    await assertFails(setDoc(suMascota(), comoLaApp(falso)));
   });
 
   it('canjear no puede traer nada más de propina', async () => {
@@ -293,7 +294,7 @@ describe('el código promocional', () => {
     assert.ok(canje.ok);
     if (!canje.ok) return;
     const colada = { ...canje.mascota, etapa: 3, crecimiento: 1.3 };
-    await assertFails(setDoc(suMascota(), colada));
+    await assertFails(setDoc(suMascota(), comoLaApp(colada)));
   });
 
   it('dos vales de un solo canje, no', async () => {
@@ -302,14 +303,14 @@ describe('el código promocional', () => {
     const canje = canjearCodigo(alDia(vieja, HOY), 'POLLA');
     assert.ok(canje.ok);
     if (!canje.ok) return;
-    await assertFails(setDoc(suMascota(), { ...canje.mascota, cambioLibre: 2 }));
+    await assertFails(setDoc(suMascota(), comoLaApp({ ...canje.mascota, cambioLibre: 2 })));
   });
 
   it('con el vale se cambia a cualquiera, sin esperar el mes', async () => {
     const vieja = conVale(5);
     await sembrar(vieja);
     const nueva = tras(vieja, (m) => cambioPromocional(m, 'unicornio', 'Chispa', AHORA, HOY));
-    await assertSucceeds(setDoc(suMascota(), nueva));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(nueva)));
   });
 
   it('sin vale, ese cambio no existe', async () => {
@@ -317,7 +318,7 @@ describe('el código promocional', () => {
     await sembrar(vieja);
     /* El cliente no lo deja; esto es escribirlo a mano con el vale a -1. */
     const sinVale = tras(vieja, (m) => cambioPromocional(m, 'unicornio', 'Chispa', AHORA, HOY));
-    await assertFails(setDoc(suMascota(), sinVale));
+    await assertFails(setDoc(suMascota(), comoLaApp(sinVale)));
   });
 
   it('gastarlo no sube de nivel', async () => {
@@ -327,7 +328,7 @@ describe('el código promocional', () => {
       ...tras(vieja, (m) => cambioPromocional(m, 'unicornio', 'Chispa', AHORA, HOY)),
       jubiladas: 1,
     };
-    await assertFails(setDoc(suMascota(), conNivel));
+    await assertFails(setDoc(suMascota(), comoLaApp(conNivel)));
   });
 
   it('ni borra el código para volver a canjearlo', async () => {
@@ -337,7 +338,7 @@ describe('el código promocional', () => {
       ...tras(vieja, (m) => cambioPromocional(m, 'unicornio', 'Chispa', AHORA, HOY)),
       codigosUsados: [],
     };
-    await assertFails(setDoc(suMascota(), borrado));
+    await assertFails(setDoc(suMascota(), comoLaApp(borrado)));
   });
 
   it('ni se queda el vale puesto para cambiar otra vez', async () => {
@@ -347,7 +348,7 @@ describe('el código promocional', () => {
       ...tras(vieja, (m) => cambioPromocional(m, 'unicornio', 'Chispa', AHORA, HOY)),
       cambioLibre: 1,
     };
-    await assertFails(setDoc(suMascota(), sinGastar));
+    await assertFails(setDoc(suMascota(), comoLaApp(sinGastar)));
   });
 
   it('y el armario sigue intacto', async () => {
@@ -357,7 +358,7 @@ describe('el código promocional', () => {
       ...tras(vieja, (m) => cambioPromocional(m, 'unicornio', 'Chispa', AHORA, HOY)),
       desbloqueados: ['gafas_sol', 'gorro_navidad', 'gafas_meme'],
     };
-    await assertFails(setDoc(suMascota(), regalada));
+    await assertFails(setDoc(suMascota(), comoLaApp(regalada)));
   });
 });
 
@@ -379,7 +380,7 @@ describe('los precios de la muerte', () => {
   it('resucitar cuesta veinte', async () => {
     const cuerpo = muerta();
     await sembrar(cuerpo);
-    await assertSucceeds(setDoc(suMascota(), tras(cuerpo, (m) => resucitar(m, AHORA, HOY))));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(tras(cuerpo, (m) => resucitar(m, AHORA, HOY)))));
   });
 
   it('pagando diecinueve, no', async () => {
@@ -389,14 +390,14 @@ describe('los precios de la muerte', () => {
       ...tras(cuerpo, (m) => resucitar(m, AHORA, HOY)),
       gastado: cuerpo.gastado + COSTE_RESUCITAR - 1,
     };
-    await assertFails(setDoc(suMascota(), barata));
+    await assertFails(setDoc(suMascota(), comoLaApp(barata)));
   });
 
   it('cambiarla por otra cuesta cincuenta', async () => {
     const cuerpo = muerta();
     await sembrar(cuerpo);
     await assertSucceeds(
-      setDoc(suMascota(), tras(cuerpo, (m) => readoptar(m, 'ninfa', 'Pía', AHORA, HOY)))
+      setDoc(suMascota(), comoLaApp(tras(cuerpo, (m) => readoptar(m, 'ninfa', 'Pía', AHORA, HOY))))
     );
   });
 
@@ -407,14 +408,14 @@ describe('los precios de la muerte', () => {
       ...tras(cuerpo, (m) => readoptar(m, 'ninfa', 'Pía', AHORA, HOY)),
       gastado: cuerpo.gastado + COSTE_READOPTAR - 1,
     };
-    await assertFails(setDoc(suMascota(), barata));
+    await assertFails(setDoc(suMascota(), comoLaApp(barata)));
   });
 
   it('y sólo se elige entre lo que ya tenía: morirse no desbloquea nada', async () => {
     const cuerpo = muerta();
     await sembrar(cuerpo);
     await assertFails(
-      setDoc(suMascota(), tras(cuerpo, (m) => readoptar(m, 'unicornio', 'Chispa', AHORA, HOY)))
+      setDoc(suMascota(), comoLaApp(tras(cuerpo, (m) => readoptar(m, 'unicornio', 'Chispa', AHORA, HOY))))
     );
   });
 
@@ -426,14 +427,14 @@ describe('los precios de la muerte', () => {
       jubiladas: 0,
       codigosUsados: [],
     };
-    await assertFails(setDoc(suMascota(), borrada));
+    await assertFails(setDoc(suMascota(), comoLaApp(borrada)));
   });
 
   it('ni los sube de propina', async () => {
     const cuerpo = muerta();
     await sembrar(cuerpo);
     const inflada = { ...tras(cuerpo, (m) => resucitar(m, AHORA, HOY)), jubiladas: 3 };
-    await assertFails(setDoc(suMascota(), inflada));
+    await assertFails(setDoc(suMascota(), comoLaApp(inflada)));
   });
 });
 
@@ -442,13 +443,13 @@ describe('el día a día no toca los niveles', () => {
     const vieja = viva(5);
     await sembrar(vieja);
     const tramposa = { ...alDia(vieja, HOY), jubiladas: 3, medida: AHORA };
-    await assertFails(setDoc(suMascota(), tramposa));
+    await assertFails(setDoc(suMascota(), comoLaApp(tramposa)));
   });
 
   it('ni se regala un vale de código sin canjear nada', async () => {
     const vieja = viva(5);
     await sembrar(vieja);
     const tramposa = { ...alDia(vieja, HOY), cambioLibre: 1, medida: AHORA, racha: 21 };
-    await assertFails(setDoc(suMascota(), tramposa));
+    await assertFails(setDoc(suMascota(), comoLaApp(tramposa)));
   });
 });

@@ -29,6 +29,7 @@ import {
   TODOS_LOS_MUEBLES,
   TORNEO,
   TORNEO_BASE,
+  comoLaApp,
 } from './cargada';
 
 /**
@@ -145,9 +146,9 @@ async function pasa(escritura: Escritura, n: number): Promise<boolean> {
   await entorno.withSecurityRulesDisabled(async (libre) => {
     const db = libre.firestore();
     await setDoc(doc(db, 'torneos', TORNEO), TORNEO_BASE);
-    await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), escritura.ana);
+    await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), comoLaApp(escritura.ana));
     if (escritura.bea) {
-      await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'bea'), escritura.bea);
+      await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'bea'), comoLaApp(escritura.bea));
     }
   });
   try {
@@ -178,7 +179,7 @@ function suya(nombre: string, ana: Mascota, despues: Mascota): Escritura {
     nombre,
     ana,
     manda: (contexto) =>
-      setDoc(doc(contexto.firestore(), 'torneos', TORNEO, 'mascotas', 'ana'), despues),
+      setDoc(doc(contexto.firestore(), 'torneos', TORNEO, 'mascotas', 'ana'), comoLaApp(despues)),
   };
 }
 
@@ -197,7 +198,7 @@ function deVisita(nombre: string, ana: Mascota, bea: Mascota, accion: 'jugar' | 
       const ref = doc(db, 'torneos', TORNEO, 'mascotas', 'ana');
       const lote = writeBatch(db);
       lote.set(ref, despues);
-      if (miDespensa) lote.set(doc(db, 'torneos', TORNEO, 'mascotas', 'bea'), miDespensa);
+      if (miDespensa) lote.set(doc(db, 'torneos', TORNEO, 'mascotas', 'bea'), comoLaApp(miDespensa));
       lote.set(doc(ref, 'visitas', id), { ...asiento, cuando: serverTimestamp() });
       return lote.commit();
     },

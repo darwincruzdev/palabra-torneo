@@ -49,6 +49,7 @@ import { TOPE_VISITAS, type VisitaGuardada } from '../game/visitas';
 import { generarSemilla } from '../game/semilla';
 import { normalizarAvatar } from '../game/avatares';
 import { REGLAS_POR_DEFECTO } from '../game/reglas';
+import { VERSION_CLIENTE } from '../game/constantes';
 import { baseDatos, hayFirebase } from './cliente';
 import { conRed } from './fallos';
 
@@ -1019,7 +1020,18 @@ export async function guardarMascota(
   uid: string,
   mascota: Mascota
 ): Promise<void> {
-  await setDoc(doc(baseDatos(), 'torneos', torneoId, 'mascotas', uid), mascota);
+  await setDoc(doc(baseDatos(), 'torneos', torneoId, 'mascotas', uid), firmada(mascota));
+}
+
+/**
+ * La mascota, firmada con la versión de este programa.
+ *
+ * Va en la capa de datos y no en el tipo `Mascota` a propósito: al juego no le
+ * importa con qué versión se guardó, y así ninguna regla de la lógica tiene
+ * que acordarse de arrastrar el campo. Lo que lo mira es el servidor.
+ */
+function firmada(mascota: Mascota): Mascota & { cliente: number } {
+  return { ...mascota, cliente: VERSION_CLIENTE };
 }
 
 /* ------------------------------------------------------------ residencia */
@@ -1099,8 +1111,10 @@ export async function guardarCuidadoAjeno(
   asiento: VisitaGuardada
 ): Promise<void> {
   const lote = writeBatch(baseDatos());
-  lote.set(doc(baseDatos(), 'torneos', torneoId, 'mascotas', duenyo), suya);
-  if (mia) lote.set(doc(baseDatos(), 'torneos', torneoId, 'mascotas', yo), mia);
+  // Las dos firmadas. La de otro también: el programa la guarda entera y no
+  // conoce el campo, así que sin esto cada visita se lo borraría al dueño.
+  lote.set(doc(baseDatos(), 'torneos', torneoId, 'mascotas', duenyo), firmada(suya));
+  if (mia) lote.set(doc(baseDatos(), 'torneos', torneoId, 'mascotas', yo), firmada(mia));
   // Y apuntado en su libro de visitas, en el mismo lote: la regla no deja
   // cuidarla sin firmar. La hora la pone el servidor.
   const { id, cuando: _, ...resto } = asiento;

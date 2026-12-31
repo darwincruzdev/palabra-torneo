@@ -6,6 +6,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
+import { comoLaApp } from './cargada';
 import { deleteDoc, doc, getDoc, setDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { apuntarEstilo, TOPE_TRAMOS, type HistorialEstilo } from '../../src/game/estilo';
 import {
@@ -61,8 +62,8 @@ async function sembrar(mascota: Mascota, historial?: HistorialEstilo) {
       perfiles: { ana: { nombre: 'Ana', avatar: 0 }, bea: { nombre: 'Bea', avatar: 1 } },
       fechaInicio: '2026-01-01', creado: 1767225600000,
     });
-    await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), mascota);
-    await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'bea'), BASE);
+    await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), comoLaApp(mascota));
+    await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'bea'), comoLaApp(BASE));
     if (historial) await setDoc(doc(db, 'torneos', TORNEO, 'estilos', 'ana'), historial);
   });
 }
@@ -93,7 +94,7 @@ describe('apuntar cómo va vestida', () => {
     await assertSucceeds(setDoc(suyo(), h));
     const corbata = { ...CON_ALAS, accesorios: { ...CON_ALAS.accesorios, cuello: 'corbata' as const } };
     await entorno.withSecurityRulesDisabled((libre) =>
-      setDoc(doc(libre.firestore(), 'torneos', TORNEO, 'mascotas', 'ana'), corbata)
+      setDoc(doc(libre.firestore(), 'torneos', TORNEO, 'mascotas', 'ana'), comoLaApp(corbata))
     );
     await assertSucceeds(setDoc(suyo(), apuntarEstilo(h, CON_ALAS, corbata, Date.now())!));
     await assertFails(setDoc(suyo(), h));
@@ -192,7 +193,7 @@ describe('las visitas, con envidia y con casa', () => {
     const tope = estadoAhora(joven, ahora).hambre;
     const db = entorno.authenticatedContext('bea').firestore();
     await assertFails(
-      setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), { ...despues, hambre: Math.min(100, tope + 9) })
+      setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), comoLaApp({ ...despues, hambre: Math.min(100, tope + 9) }))
     );
   });
 
@@ -202,6 +203,6 @@ describe('las visitas, con envidia y con casa', () => {
     if (!compra.ok) throw new Error(compra.motivo);
     const despues = mudar(BASE, compra.mascota, Date.now(), HOY);
     const db = entorno.authenticatedContext('ana').firestore();
-    await assertSucceeds(setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), despues));
+    await assertSucceeds(setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), comoLaApp(despues)));
   });
 });

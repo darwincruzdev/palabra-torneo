@@ -777,7 +777,7 @@ service cloud.firestore {
                  'pelotazos', 'veneno',
                  'desbloqueados', 'comprado', 'colores', 'coloresV',
                  'jubiladas', 'codigosUsados', 'cambioLibre',
-                 'casa', 'casaDesbloqueada']);
+                 'casa', 'casaDesbloqueada', 'cliente']);
         }
 
         function datosCreibles() {
@@ -812,6 +812,61 @@ service cloud.firestore {
             && (!('coloresV' in d) || (d.coloresV is int && d.coloresV >= 1 && d.coloresV <= 2));
         }
 
+        /**
+         * La versión de programa que exigimos para mover comida.
+         *
+         * Es la copia de `VERSION_CLIENTE` en src/game/constantes.ts: **si
+         * cambia allí, cambia aquí**. Subirla aquí antes de publicar la web
+         * nueva deja a todo el mundo sin comprar, así que las dos cosas van
+         * en el mismo despliegue.
+         */
+        function versionMinima() {
+          return 2701;
+        }
+
+        /**
+         * Quien gasta comida tiene que venir con el programa al día.
+         *
+         * La despensa se calcula en el cliente, así que una pestaña abierta
+         * desde antes de un arreglo sigue creyéndose su saldo viejo y compra
+         * con comida que ya no existe. Esto lo corta en el servidor: sin la
+         * firma de una versión al día, la escritura no entra.
+         *
+         * Lo que delata el gasto es `gastado`: comprar, comer y regalar lo
+         * suben los tres, y nada que sea gratis lo toca. Se mira comparándolo
+         * con el guardado y no por las claves que cambian, porque preguntarle
+         * al conjunto del `diff` cuesta expresiones, y cambiar las nueve
+         * ranuras ya iba con treinta y dos de margen.
+         *
+         * La exención va en la liga y no en la mascota a propósito: el
+         * programa guarda la mascota entera cada vez, y como no conoce ese
+         * campo lo borraría al escribir, dejando al exento fuera a la primera.
+         * El documento de la liga no lo toca nadie desde la app —`fundar()`
+         * no deja ese campo—, así que ahí aguanta.
+         */
+        function versionAlDia(d, a) {
+          return d.gastado == a.gastado
+            || d.get('cliente', 0) >= versionMinima()
+            || sinOta();
+        }
+
+        /**
+         * Quién juega desde un aparato que no se actualiza solo.
+         *
+         * La app de Android no tiene OTA: se queda en la versión con la que
+         * se instaló, y pedirle una firma al día la dejaría sin comprar ni
+         * dar de comer para siempre. Esta lista, que se escribe a mano en el
+         * documento de la liga, la deja seguir.
+         *
+         * El `get` del torneo ya se ha hecho en `esMiembro`, así que dentro
+         * de la misma petición no cuesta otra lectura. Y va de últimas en
+         * `versionAlDia`: quien viene con el programa al día no paga por
+         * esto.
+         */
+        function sinOta() {
+          return request.auth.uid in datosTorneo(torneoId).get('sinOta', []);
+        }
+
         // En update del duenyo sólo se mira lo que cambia, por grupos: lo que
         // sigue igual ya pasó por aquí cuando se escribió. Comprar no toca las
         // barras y cuidarla no toca la tienda, así que ninguna escritura paga
@@ -825,7 +880,14 @@ service cloud.firestore {
           let a = resource.data;
           let c = d.diff(a).affectedKeys();
           return (d.keys() == a.keys() || clavesPermitidas(d))
-            && d.gastado >= 0
+            // `d.gastado >= 0` no hace falta aquí: el que hay guardado ya
+            // pasó por `historiaCreible`, y todas las puertas de abajo
+            // —`gastoSoloSube`, `vuelveAEmpezar`, `relevoGratis`— lo dejan
+            // igual o más alto. Lo que sí se mira es quién lo está moviendo.
+            //
+            // `cliente` no se comprueba de tipo: compararlo con la versión
+            // mínima ya revienta —y por tanto deniega— si no es un número.
+            && versionAlDia(d, a)
             && (!c.hasAny(['hambre', 'limpieza', 'felicidad', 'salud', 'peso', 'medida'])
                 || barrasEnUpdate(d))
             && (!c.hasAny(['ultimoDia', 'racha', 'etapa', 'cerrado', 'comido',
@@ -833,9 +895,13 @@ service cloud.firestore {
                 || diasEnUpdate(d, a))
             && (!c.hasAny(['especie', 'nombre', 'adoptada', 'desde', 'coloresV'])
                 || quienEsEnUpdate(d, a))
-            && (!c.hasAny(['regalado', 'donado', 'curadaEl', 'visita'])
-                || visitasEnUpdate(d))
-            && (!c.hasAny(['pelotazos', 'veneno']) || ataquesEnUpdate(d));
+            // Las visitas y los ataques van en el mismo grupo a propósito:
+            // preguntarle al diff cuesta, y una escritura que no toca ninguna
+            // de las dos cosas —comprar, cambiarse de ropa— pagaba dos
+            // preguntas para oír dos veces que no.
+            && (!c.hasAny(['regalado', 'donado', 'curadaEl', 'visita',
+                           'pelotazos', 'veneno'])
+                || (visitasEnUpdate(d) && ataquesEnUpdate(d)));
         }
 
         function barrasEnUpdate(d) {
@@ -1256,6 +1322,8 @@ service cloud.firestore {
           && request.resource.data.comido.size() == 0
           && request.resource.data.get('desbloqueados', []).size() == 0
           && request.resource.data.get('comprado', {}).size() == 0
+          && (!('cliente' in request.resource.data)
+              || request.resource.data.cliente is int)
           // Ni envenenada ni molida a pelotazos: eso se lo hacen otros, y
           // después.
           && !('veneno' in request.resource.data)
@@ -1311,6 +1379,12 @@ service cloud.firestore {
           let a = resource.data;
           return d.especie == a.especie
             && d.adoptada == a.adoptada
+            // El armario no mengua. `desbloqueadosEnUpdate` ya lo dice, pero
+            // comparar los tamaños aquí no sobra: es lo que separa de un
+            // vistazo un cuidado de una resurrección —que vacía el armario— y
+            // corta antes de entrar en `tiendaEnUpdate`, que recorre los cien
+            // accesorios. Sin esto, resucitar pagaba ese recorrido entero
+            // para acabar diciendo que no.
             && d.get('desbloqueados', []).size() >= a.get('desbloqueados', []).size()
             && gastoSoloSube() && etapaSoloSube() && cierreSoloAvanza()
             && desdeSeFijaUnaVez() && coloresSeFijanUnaVez()
@@ -1468,6 +1542,13 @@ service cloud.firestore {
           return request.resource.data.diff(resource.data).affectedKeys()
             .hasOnly(['hambre', 'limpieza', 'felicidad', 'salud', 'peso',
                       'medida', 'regalado', 'visita', 'curadaEl',
+                      // Quien cuida la de otro la guarda entera, con su
+                      // firma: sin esto, la primera visita de alguien con
+                      // otra versión rebotaría, y el programa, que no conoce
+                      // el campo, lo borraría al reescribir el documento.
+                      // No le da nada a nadie: la comida del visitante sale
+                      // de su propio documento, que va en el mismo lote.
+                      'cliente',
                       'pelotazos', 'veneno']);
         }
 

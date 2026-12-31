@@ -48,6 +48,20 @@ export const PALABRAS_PENALIZACION = [
  * las notas de un parche viejo, que es peor que no tener botón.
  */
 export const VERSION_PARCHE = '26.14';
+
+/**
+ * La versión del programa que firma cada escritura de una mascota.
+ *
+ * Es un número que sólo sube, y va dentro del documento: las reglas exigen
+ * que lo que mueva comida venga firmado con una versión al día. Así una
+ * pestaña abierta desde antes de un arreglo no puede seguir comprando y
+ * comiendo con los números viejos, por mucho que su pantalla se lo crea.
+ *
+ * **Si sube aquí, sube en `firestore.rules` (VERSION_MINIMA).** Y al revés:
+ * publicar unas reglas que piden más de lo que manda la web deja a todo el
+ * mundo sin comprar hasta que se despliegue la web.
+ */
+export const VERSION_CLIENTE = 2701;
 export const NOTAS_DEL_PARCHE = `${
   (process.env.EXPO_PUBLIC_URL_BASE ?? '').replace(/\/+$/, '')
 }/parche.html`;

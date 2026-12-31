@@ -22,6 +22,11 @@
         ]
       },
       {
+        "_comentario": "La chapa de la versión, sin guardar ni un segundo: es lo que mira una pestaña abierta para saber si se ha publicado algo más nuevo que ella. Con `no-cache` a secas el navegador puede servirla de su almacén tras revalidar; con `no-store` no la guarda siquiera.",
+        "source": "/version.json",
+        "headers": [{ "key": "Cache-Control", "value": "no-store" }]
+      },
+      {
         "_comentario": "Todo lo demás sin caché. Aquí entra el HTML, que es quien decide qué paquete se carga: si se guarda, la gente sigue con la versión vieja después de desplegar. La regla no puede apuntar a /index.html porque las direcciones se reescriben y no coincidiría.",
         "source": "**",
         "headers": [{ "key": "Cache-Control", "value": "no-cache" }]

@@ -32,6 +32,7 @@ import {
   TODOS_LOS_MUEBLES,
   TORNEO,
   TORNEO_BASE,
+  comoLaApp,
 } from './cargada';
 
 /**
@@ -78,7 +79,7 @@ async function sembrar(mascota: unknown = VIEJA) {
   await entorno.withSecurityRulesDisabled(async (libre) => {
     const db = libre.firestore();
     await setDoc(doc(db, 'torneos', TORNEO), TORNEO_BASE);
-    await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), mascota as object);
+    await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), comoLaApp(mascota as object));
   });
 }
 
@@ -121,13 +122,13 @@ describe('una mascota de las de antes', () => {
 
   it('se deja cuidar: la migración pasa', async () => {
     await sembrar();
-    await assertSucceeds(setDoc(suMascota(), alCuidarla(VIEJA)));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(alCuidarla(VIEJA))));
   });
 
   it('y queda guardada con sus campos nuevos', async () => {
     await sembrar();
     const puesta = alCuidarla(VIEJA);
-    await setDoc(suMascota(), puesta);
+    await setDoc(suMascota(), comoLaApp(puesta));
     const leida = (await getDoc(suMascota())).data() as Mascota;
     assert.equal(typeof leida.desde, 'string');
     assert.equal(leida.desde.length, 10);
@@ -143,7 +144,7 @@ describe('una mascota de las de antes', () => {
 
   it('la de otro no se migra sola: sigue siendo suya', async () => {
     await sembrar();
-    await assertFails(setDoc(suMascota('bea'), alCuidarla(VIEJA)));
+    await assertFails(setDoc(suMascota('bea'), comoLaApp(alCuidarla(VIEJA))));
   });
 
   it('sin sesión, tampoco', async () => {
@@ -166,48 +167,48 @@ describe('una vez migrada, los cerrojos vuelven a echarse', () => {
   it('mover el día de adopción, no', async () => {
     await sembrar(MIGRADA);
     await assertFails(
-      setDoc(suMascota(), { ...MIGRADA, desde: '2026-01-01', medida: AHORA + 1000 })
+      setDoc(suMascota(), comoLaApp({ ...MIGRADA, desde: '2026-01-01', medida: AHORA + 1000 }))
     );
   });
 
   it('ni hacia delante', async () => {
     await sembrar(MIGRADA);
     await assertFails(
-      setDoc(suMascota(), { ...MIGRADA, desde: HOY, medida: AHORA + 1000 })
+      setDoc(suMascota(), comoLaApp({ ...MIGRADA, desde: HOY, medida: AHORA + 1000 }))
     );
   });
 
   it('retroceder el día cerrado, no', async () => {
     await sembrar(MIGRADA);
     await assertFails(
-      setDoc(suMascota(), {
+      setDoc(suMascota(), comoLaApp({
         ...MIGRADA,
         cerrado: sumarDias(MIGRADA.cerrado, -3),
         medida: AHORA + 1000,
-      })
+      }))
     );
   });
 
   it('avanzarlo, sí', async () => {
     await sembrar(MIGRADA);
     await assertSucceeds(
-      setDoc(suMascota(), {
+      setDoc(suMascota(), comoLaApp({
         ...MIGRADA,
         cerrado: sumarDias(MIGRADA.cerrado, 1),
         medida: AHORA + 1000,
-      })
+      }))
     );
   });
 
   it('seguir cuidándola con el mismo `desde`, sí', async () => {
     await sembrar(MIGRADA);
-    await assertSucceeds(setDoc(suMascota(), hacer(MIGRADA, 'acariciar', AHORA + 1000, HOY)));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(hacer(MIGRADA, 'acariciar', AHORA + 1000, HOY))));
   });
 
   it('y bajar lo gastado sigue sin colar', async () => {
     await sembrar(MIGRADA);
     await assertFails(
-      setDoc(suMascota(), { ...MIGRADA, gastado: 0, medida: AHORA + 1000 })
+      setDoc(suMascota(), comoLaApp({ ...MIGRADA, gastado: 0, medida: AHORA + 1000 }))
     );
   });
 });
@@ -221,7 +222,7 @@ describe('adoptar, por especie', () => {
     await entorno.withSecurityRulesDisabled(async (libre) => {
       await setDoc(doc(libre.firestore(), 'torneos', TORNEO), TORNEO_BASE);
     });
-    return setDoc(suMascota(), mascota as object);
+    return setDoc(suMascota(), comoLaApp(mascota as object));
   }
 
   /*
@@ -276,18 +277,18 @@ describe('datos imposibles', () => {
     it(`${campo}: ${valores.map((v) => JSON.stringify(v)).join(', ')}`, async () => {
       await sembrar(BUENA);
       for (const valor of valores) {
-        await assertFails(setDoc(suMascota(), { ...BUENA, [campo]: valor }));
+        await assertFails(setDoc(suMascota(), comoLaApp({ ...BUENA, [campo]: valor })));
       }
       if (campo in BUENA && campo !== 'ayunosTotales') {
         const { [campo as keyof Mascota]: _fuera, ...sin } = BUENA;
-        await assertFails(setDoc(suMascota(), sin));
+        await assertFails(setDoc(suMascota(), comoLaApp(sin)));
       }
     });
   }
 
   it('y la buena, sí', async () => {
     await sembrar(BUENA);
-    await assertSucceeds(setDoc(suMascota(), BUENA));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(BUENA)));
   });
 });
 
@@ -295,7 +296,7 @@ describe('mascota cargada al máximo (límite de 1.000 expresiones)', () => {
   it('darle de comer pasa sin tocar el tope de expresiones', async () => {
     await sembrar(CARGADA);
     const despues = hacer(alDia(CARGADA, HOY), 'alimentar', AHORA, HOY, { alimento: 'galleta' });
-    await assertSucceeds(setDoc(suMascota(), despues));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(despues)));
   });
 
   it('comprar el último accesorio con todos los campos llenos también pasa', async () => {
@@ -313,7 +314,7 @@ describe('mascota cargada al máximo (límite de 1.000 expresiones)', () => {
     const compra = comprarAccesorio(alDia(casi, HOY), IDS[IDS.length - 1], 1000, HOY);
     assert.equal(compra.ok, true);
     if (!compra.ok) return;
-    await assertSucceeds(setDoc(suMascota(), compra.mascota));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(compra.mascota)));
   });
 
   it('comprar el último mueble con todo lo demás lleno también pasa', async () => {
@@ -327,10 +328,10 @@ describe('mascota cargada al máximo (límite de 1.000 expresiones)', () => {
     const compra = comprarMueble(alDia(casi, HOY), ultimo, 1000, HOY);
     assert.equal(compra.ok, true);
     if (!compra.ok) return;
-    await assertSucceeds(setDoc(suMascota(), compra.mascota));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(compra.mascota)));
     // Y que rebote por la regla, no por quedarse sin expresiones.
     await sembrar(casi);
-    await assertFails(setDoc(suMascota(), { ...compra.mascota, gastado: casi.gastado + MUEBLES[ultimo].precio - 1 }));
+    await assertFails(setDoc(suMascota(), comoLaApp({ ...compra.mascota, gastado: casi.gastado + MUEBLES[ultimo].precio - 1 })));
   });
 
   it('comprar lo más caro de cada ranura, con lo demás comprado, pasa; con un punto menos, no', async () => {
@@ -340,15 +341,15 @@ describe('mascota cargada al máximo (límite de 1.000 expresiones)', () => {
       assert.equal(compra.ok, true);
       if (!compra.ok) return;
       await sembrar(casi);
-      await assertFails(setDoc(suMascota(), { ...compra.mascota, gastado: compra.mascota.gastado - 1 }));
-      await assertSucceeds(setDoc(suMascota(), compra.mascota));
+      await assertFails(setDoc(suMascota(), comoLaApp({ ...compra.mascota, gastado: compra.mascota.gastado - 1 })));
+      await assertSucceeds(setDoc(suMascota(), comoLaApp(compra.mascota)));
     }
   });
 
   it('cambiar las nueve ranuras de golpe, con los cien objetos, pasa', async () => {
     assert.equal(IDS.length + TODOS_LOS_MUEBLES.length, 100);
     await sembrar(CARGADA);
-    await assertSucceeds(setDoc(suMascota(), { ...CARGADA, ...OTRO_CONJUNTO }));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp({ ...CARGADA, ...OTRO_CONJUNTO })));
   });
 
   // Que pase no basta: tiene que sobrar, y cuánto sobra se mide en
@@ -361,7 +362,7 @@ describe('mascota cargada al máximo (límite de 1.000 expresiones)', () => {
   it('cambiar los cinco muebles de golpe pasa', async () => {
     await sembrar(CARGADA);
     await assertSucceeds(
-      setDoc(suMascota(), {
+      setDoc(suMascota(), comoLaApp({
         ...CARGADA,
         casa: {
           fondo: 'fondo_atico',
@@ -370,7 +371,7 @@ describe('mascota cargada al máximo (límite de 1.000 expresiones)', () => {
           cuenco: 'cuenco_marmol',
           adorno: 'adorno_chimenea',
         },
-      })
+      }))
     );
   });
 
@@ -378,21 +379,21 @@ describe('mascota cargada al máximo (límite de 1.000 expresiones)', () => {
     const colores = { principal: '#FFFFFF', secundario: '#FF88CC', ojos: '#4488FF' };
     await sembrar(CARGADA);
     await assertSucceeds(
-      setDoc(suMascota(), jubilar(alDia(CARGADA, HOY), 'unicornio', 'Chispa', AHORA, HOY, colores))
+      setDoc(suMascota(), comoLaApp(jubilar(alDia(CARGADA, HOY), 'unicornio', 'Chispa', AHORA, HOY, colores)))
     );
     await sembrar(CARGADA);
     await assertSucceeds(
-      setDoc(suMascota(), cambioPromocional(alDia(CARGADA, HOY), 'tortuga', 'Bruno', AHORA, HOY, colores))
+      setDoc(suMascota(), comoLaApp(cambioPromocional(alDia(CARGADA, HOY), 'tortuga', 'Bruno', AHORA, HOY, colores)))
     );
   });
 
   it('cambiar accesorios en una mascota cargada pasa', async () => {
     await sembrar(CARGADA);
     await assertSucceeds(
-      setDoc(suMascota(), {
+      setDoc(suMascota(), comoLaApp({
         ...CARGADA,
         accesorios: { ...CARGADA.accesorios, cabeza: 'casco_vikingo' },
-      })
+      }))
     );
   });
 
@@ -400,35 +401,33 @@ describe('mascota cargada al máximo (límite de 1.000 expresiones)', () => {
     const ronda1: Mascota = { ...CARGADA, coloresV: 1 };
     await sembrar(ronda1);
     await assertSucceeds(
-      setDoc(suMascota(), {
+      setDoc(suMascota(), comoLaApp({
         ...ronda1,
         colores: { principal: '#AABBCC', secundario: '#DDEEFF', ojos: '#112233' },
         coloresV: 2,
-      })
+      }))
     );
     await sembrar(ronda1);
     await assertFails(
-      setDoc(suMascota(), {
+      setDoc(suMascota(), comoLaApp({
         ...ronda1,
         colores: { principal: 'rojo', secundario: '#DDEEFF', ojos: '#112233' },
         coloresV: 2,
-      })
+      }))
     );
   });
 
   it('resucitar y readoptar una mascota cargada pasan', async () => {
     await sembrar(CARGADA);
-    await assertSucceeds(setDoc(suMascota(), resucitar(alDia(CARGADA, HOY), AHORA, HOY)));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(resucitar(alDia(CARGADA, HOY), AHORA, HOY))));
     await sembrar(CARGADA);
     await assertSucceeds(
       setDoc(
-        suMascota(),
-        readoptar(alDia(CARGADA, HOY), 'gatito', 'Mishi', AHORA, HOY, {
+        suMascota(), comoLaApp(readoptar(alDia(CARGADA, HOY), 'gatito', 'Mishi', AHORA, HOY, {
           principal: '#FFFFFF',
           secundario: '#FF88CC',
           ojos: '#4488FF',
-        })
-      )
+        })))
     );
   });
 });

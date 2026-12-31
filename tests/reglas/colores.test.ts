@@ -6,6 +6,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
+import { comoLaApp } from './cargada';
 import { deleteDoc, doc, setDoc } from 'firebase/firestore';
 import type { ColoresMascota } from '../../src/game/colores';
 import { adoptar, alDia, hacer, type Mascota } from '../../src/game/mascotas';
@@ -45,7 +46,7 @@ async function sembrar(mascota?: object) {
   await entorno.withSecurityRulesDisabled(async (libre) => {
     const db = libre.firestore();
     await setDoc(doc(db, 'torneos', TORNEO), TORNEO_BASE);
-    if (mascota) await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), mascota);
+    if (mascota) await setDoc(doc(db, 'torneos', TORNEO, 'mascotas', 'ana'), comoLaApp(mascota));
   });
 }
 
@@ -73,11 +74,11 @@ describe('al adoptar', () => {
   beforeEach(() => sembrar());
 
   it('se adopta con sus colores', async () => {
-    await assertSucceeds(setDoc(suMascota(), adoptar('gatito', 'Hollín', AHORA, HOY, NEGRO)));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(adoptar('gatito', 'Hollín', AHORA, HOY, NEGRO))));
   });
 
   it('y sin ellos también, como siempre', async () => {
-    await assertSucceeds(setDoc(suMascota(), adoptar('gatito', 'Hollín', AHORA, HOY)));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(adoptar('gatito', 'Hollín', AHORA, HOY))));
   });
 
   for (const [caso, colores] of [
@@ -93,7 +94,7 @@ describe('al adoptar', () => {
   ] as const) {
     it(`rechaza ${caso}`, async () => {
       await assertFails(
-        setDoc(suMascota(), { ...adoptar('gatito', 'Hollín', AHORA, HOY), colores })
+        setDoc(suMascota(), comoLaApp({ ...adoptar('gatito', 'Hollín', AHORA, HOY), colores }))
       );
     });
   }
@@ -103,25 +104,25 @@ describe('una de antes, sin colores', () => {
   beforeEach(() => sembrar(SIN_COLORES));
 
   it('se pinta una vez, dejando la ronda 2', async () => {
-    await assertSucceeds(setDoc(suMascota(), cuidada(SIN_COLORES, { colores: NEGRO, coloresV: 2 })));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(cuidada(SIN_COLORES, { colores: NEGRO, coloresV: 2 }))));
   });
 
   it('sin marcar la ronda, no', async () => {
-    await assertFails(setDoc(suMascota(), cuidada(SIN_COLORES, { colores: NEGRO })));
+    await assertFails(setDoc(suMascota(), comoLaApp(cuidada(SIN_COLORES, { colores: NEGRO }))));
   });
 
   it('y se sigue cuidando sin pintarla', async () => {
-    await assertSucceeds(setDoc(suMascota(), cuidada(SIN_COLORES)));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(cuidada(SIN_COLORES))));
   });
 
   it('con un hex malo, no', async () => {
     await assertFails(
-      setDoc(suMascota(), cuidada(SIN_COLORES, { colores: { ...NEGRO, ojos: '#12345' }, coloresV: 2 }))
+      setDoc(suMascota(), comoLaApp(cuidada(SIN_COLORES, { colores: { ...NEGRO, ojos: '#12345' }, coloresV: 2 })))
     );
   });
 
   it('la de otro no la pinta nadie más', async () => {
-    await assertFails(setDoc(suMascota('bea'), cuidada(SIN_COLORES, { colores: NEGRO, coloresV: 2 })));
+    await assertFails(setDoc(suMascota('bea'), comoLaApp(cuidada(SIN_COLORES, { colores: NEGRO, coloresV: 2 }))));
   });
 });
 
@@ -133,20 +134,20 @@ for (const [caso, PRIMERA] of [
     beforeEach(() => sembrar(PRIMERA));
 
     it('se cuida igual, con los mismos colores', async () => {
-      await assertSucceeds(setDoc(suMascota(), cuidada(PRIMERA)));
+      await assertSucceeds(setDoc(suMascota(), comoLaApp(cuidada(PRIMERA))));
     });
 
     it('se repinta una vez más con coloresV 2', async () => {
-      await assertSucceeds(setDoc(suMascota(), cuidada(PRIMERA, { colores: AZUL, coloresV: 2 })));
+      await assertSucceeds(setDoc(suMascota(), comoLaApp(cuidada(PRIMERA, { colores: AZUL, coloresV: 2 }))));
     });
 
     it('sin subir la ronda, no se cambian', async () => {
-      await assertFails(setDoc(suMascota(), cuidada(PRIMERA, { colores: AZUL })));
+      await assertFails(setDoc(suMascota(), comoLaApp(cuidada(PRIMERA, { colores: AZUL }))));
     });
 
     it('ni se quitan', async () => {
       const { colores: _, ...sin } = cuidada(PRIMERA) as Mascota;
-      await assertFails(setDoc(suMascota(), sin));
+      await assertFails(setDoc(suMascota(), comoLaApp(sin)));
     });
   });
 }
@@ -156,37 +157,37 @@ describe('fijada en la ronda 2', () => {
   beforeEach(() => sembrar(FIJADA));
 
   it('se cuida igual, con los mismos colores', async () => {
-    await assertSucceeds(setDoc(suMascota(), cuidada(FIJADA)));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(cuidada(FIJADA))));
   });
 
   it('no se cambian', async () => {
-    await assertFails(setDoc(suMascota(), cuidada(FIJADA, { colores: AZUL })));
-    await assertFails(setDoc(suMascota(), cuidada(FIJADA, { colores: AZUL, coloresV: 2 })));
+    await assertFails(setDoc(suMascota(), comoLaApp(cuidada(FIJADA, { colores: AZUL }))));
+    await assertFails(setDoc(suMascota(), comoLaApp(cuidada(FIJADA, { colores: AZUL, coloresV: 2 }))));
   });
 
   it('ni una sola zona', async () => {
-    await assertFails(setDoc(suMascota(), cuidada(FIJADA, { colores: { ...NEGRO, ojos: '#3C8DDB' } })));
+    await assertFails(setDoc(suMascota(), comoLaApp(cuidada(FIJADA, { colores: { ...NEGRO, ojos: '#3C8DDB' } }))));
   });
 
   it('ni se quitan', async () => {
     const { colores: _, ...sin } = cuidada(FIJADA) as Mascota;
-    await assertFails(setDoc(suMascota(), sin));
+    await assertFails(setDoc(suMascota(), comoLaApp(sin)));
   });
 
   it('ni se baja ni se quita la ronda', async () => {
-    await assertFails(setDoc(suMascota(), cuidada(FIJADA, { coloresV: 1 })));
-    await assertFails(setDoc(suMascota(), cuidada(FIJADA, { colores: AZUL, coloresV: 1 })));
+    await assertFails(setDoc(suMascota(), comoLaApp(cuidada(FIJADA, { coloresV: 1 }))));
+    await assertFails(setDoc(suMascota(), comoLaApp(cuidada(FIJADA, { colores: AZUL, coloresV: 1 }))));
     const { coloresV: _, ...sin } = cuidada(FIJADA) as Mascota;
-    await assertFails(setDoc(suMascota(), sin));
+    await assertFails(setDoc(suMascota(), comoLaApp(sin)));
   });
 
   it('ni una ronda inventada', async () => {
-    await assertFails(setDoc(suMascota(), cuidada(FIJADA, { colores: AZUL, coloresV: 3 })));
+    await assertFails(setDoc(suMascota(), comoLaApp(cuidada(FIJADA, { colores: AZUL, coloresV: 3 }))));
   });
 
   it('pero al adoptar otra (borrar y volver a adoptar) se eligen de nuevo', async () => {
     await assertSucceeds(deleteDoc(suMascota()));
-    await assertSucceeds(setDoc(suMascota(), adoptar('rana', 'Pepa', AHORA, HOY, AZUL)));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(adoptar('rana', 'Pepa', AHORA, HOY, AZUL))));
   });
 });
 
@@ -195,7 +196,7 @@ describe('recién adoptada', () => {
   beforeEach(() => sembrar(NUEVA));
 
   it('nace en la ronda 2 y ya fijada', async () => {
-    await assertSucceeds(setDoc(suMascota(), cuidada(NUEVA)));
-    await assertFails(setDoc(suMascota(), cuidada(NUEVA, { colores: AZUL, coloresV: 2 })));
+    await assertSucceeds(setDoc(suMascota(), comoLaApp(cuidada(NUEVA))));
+    await assertFails(setDoc(suMascota(), comoLaApp(cuidada(NUEVA, { colores: AZUL, coloresV: 2 }))));
   });
 });

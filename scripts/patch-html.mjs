@@ -16,6 +16,8 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const destino = path.join(here, '..', 'dist', 'index.html');
+const marca = path.join(here, '..', 'dist', 'version.json');
+const constantes = path.join(here, '..', 'src', 'game', 'constantes.ts');
 
 const META = '<meta name="google" content="notranslate" />';
 const GTAG_ID = 'GTM-M5BJ95HW';
@@ -64,4 +66,25 @@ function main() {
   console.log('index.html parcheado: lang="es", translate="no", notranslate, Google Analytics.');
 }
 
+/**
+ * La chapa con la versión publicada, para que las pestañas abiertas se
+ * enteren de que hay una nueva.
+ *
+ * Es un fichero suelto y diminuto que el hosting sirve sin caché. La app lo
+ * mira cada pocos minutos y al volver a la pestaña; si el número es mayor que
+ * el suyo, se recarga sola. El número sale de `VERSION_CLIENTE`, el mismo que
+ * firma las escrituras: así no hay dos verdades que mantener.
+ */
+function chapa() {
+  const fuente = fs.readFileSync(constantes, 'utf8');
+  const encontrado = fuente.match(/VERSION_CLIENTE = (\d+)/);
+  if (!encontrado) {
+    console.error('No encuentro VERSION_CLIENTE en src/game/constantes.ts');
+    process.exit(1);
+  }
+  fs.writeFileSync(marca, JSON.stringify({ cliente: Number(encontrado[1]) }) + '\n');
+  console.log(`version.json escrito: cliente ${encontrado[1]}.`);
+}
+
 main();
+chapa();

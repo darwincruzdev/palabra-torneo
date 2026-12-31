@@ -32,6 +32,7 @@ import { PantallaHistorial } from './src/screens/PantallaHistorial';
 import { PantallaPerfil } from './src/screens/PantallaPerfil';
 import { AvisoRangos } from './src/components/AvisoRangos';
 import { AvisoLogros } from './src/components/AvisoLogros';
+import { AvisoVersion } from './src/components/AvisoVersion';
 import { PantallaLogros } from './src/screens/PantallaLogros';
 import { PantallaArcade } from './src/screens/PantallaArcade';
 import { PantallaTorneos } from './src/screens/PantallaTorneos';
@@ -536,6 +537,8 @@ export default function App() {
           clientes cada dos por tres.
         */}
         <AnclaRelojes />
+        {/* Encima de todo: si hay versión nueva, lo dice y recarga. */}
+        <AvisoVersion />
         <Columna>
           <Raiz />
         </Columna>

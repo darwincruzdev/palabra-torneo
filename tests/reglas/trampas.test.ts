@@ -7,6 +7,7 @@ import {
   initializeTestEnvironment,
   type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing';
+import { comoLaApp } from './cargada';
 import {
   arrayRemove,
   arrayUnion,
@@ -737,8 +738,8 @@ describe('10 · ultis, balas y escudos', () => {
     }
     await pasa(gastar('ana', 'ultis'));
     const mio = elArsenal(como('ana'), 'ana', mesDe(HOY));
-    await rebota(setDoc(mio, { ultis: [] }));
-    await rebota(setDoc(mio, { balas: [] }));
+    await rebota(setDoc(mio, comoLaApp({ ultis: [] })));
+    await rebota(setDoc(mio, comoLaApp({ balas: [] })));
     await rebota(updateDoc(mio, { ultis: deleteField() }));
     await rebota(deleteDoc(mio));
   });
