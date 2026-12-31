@@ -12,6 +12,8 @@ import {
   esMejor,
   intentosDeRonda,
   marcaDeRonda,
+  mejorDelMes,
+  mesDeMarca,
   multiplicadorDeTiempo,
   puntosBaseDe,
   puntosDePalabra,
@@ -240,5 +242,47 @@ describe('lo que se dice al terminar', () => {
 
   it('quedarse corto dice cuánto falta', () => {
     assert.match(comentarioDeRonda(marcaNueva(50, 80), marcaNueva(80, 100)), /30 puntos/);
+  });
+});
+
+describe('la marca de cada mes', () => {
+  /** La misma marca, pero jugada otro día. */
+  const elDia = (marca: RecordArcade, fecha: string): RecordArcade => ({ ...marca, fecha });
+
+  it('el mes de una marca es el día en que se jugó', () => {
+    assert.equal(mesDeMarca(elDia(marcaNueva(100, 90), '2026-12-29')), '2026-12');
+    assert.equal(mesDeMarca(elDia(marcaNueva(100, 90), '2027-01-01')), '2027-01');
+  });
+
+  it('sin nada apuntado, cualquier ronda se queda el mes', () => {
+    const ronda = marcaNueva(40, 200);
+    assert.deepEqual(mejorDelMes(ronda, null), ronda);
+  });
+
+  it('una ronda peor no pisa la del mes, aunque sea más reciente', () => {
+    assert.equal(mejorDelMes(marcaNueva(40, 90), marcaNueva(90, 300)), null);
+  });
+
+  it('a igualdad de puntos manda el reloj', () => {
+    const rapida = marcaNueva(90, 80);
+    assert.deepEqual(mejorDelMes(rapida, marcaNueva(90, 300)), rapida);
+    assert.equal(mejorDelMes(marcaNueva(90, 300), rapida), null);
+  });
+
+  it('una ronda que no bate el récord del año sí puede ser la mejor de su mes', () => {
+    // Es el caso que justifica todo esto: el récord del año no se toca y el
+    // mes se queda con lo mejor que haya dado el mes.
+    const deEnero = elDia(marcaNueva(60, 150), '2027-01-04');
+    assert.deepEqual(mejorDelMes(deEnero, null), deEnero);
+    assert.equal(esMejor(deEnero, marcaNueva(200, 120)), false);
+  });
+
+  it('las del baremo viejo no entran en la carrera del mes', () => {
+    assert.equal(mejorDelMes(marcaVieja(300, 80), null), null);
+  });
+
+  it('una del baremo nuevo sí desbanca a una vieja apuntada', () => {
+    const nueva = marcaNueva(10, 400);
+    assert.deepEqual(mejorDelMes(nueva, marcaVieja(300, 80)), nueva);
   });
 });

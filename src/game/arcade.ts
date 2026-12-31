@@ -217,3 +217,35 @@ export function comentarioDeRonda(marca: RecordArcade, previa: RecordArcade | nu
 
 /** El máximo de intentos que puede gastar una ronda entera. */
 export const INTENTOS_MAXIMOS = PALABRAS_POR_RONDA * MAX_INTENTOS;
+
+/* ----------------------------------------------------------- por meses */
+
+/**
+ * El mes al que pertenece una marca: el día en que se hizo.
+ *
+ * Una ronda cuenta para el mes en que se jugó, no para aquel en que se mira.
+ */
+export function mesDeMarca(marca: RecordArcade): string {
+  return marca.fecha.slice(0, 7);
+}
+
+/**
+ * La marca que se queda con el mes, o null si no hay nada que apuntar.
+ *
+ * Es una carrera aparte de la de siempre: una ronda puede ser la mejor de
+ * enero sin acercarse al récord del año, y entonces hay que guardarla igual
+ * porque es la que puntúa en el ladder de ese mes. Por eso no vale con mirar
+ * `esMejor` contra el récord: hay que mirarla contra la del mes.
+ *
+ * Las del baremo viejo no entran. No es que se desprecien: es que su número
+ * salía de otra fórmula y ponerlas en la misma tabla sería comparar peras con
+ * manzanas. Siguen guardadas en `arcadeAnterior`, como hasta ahora.
+ */
+export function mejorDelMes(
+  nueva: RecordArcade,
+  previa: RecordArcade | null
+): RecordArcade | null {
+  if (!esBaremoActual(nueva)) return null;
+  if (previa && esBaremoActual(previa) && !esMejor(nueva, previa)) return null;
+  return nueva;
+}
