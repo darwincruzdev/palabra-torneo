@@ -245,6 +245,12 @@ export type ResumenMes = {
    * que empataron, y `pendiente` lo distingue.
    */
   ganadores: string[];
+  /**
+   * El resto del podio. Opcionales porque los resúmenes de antes del podio no
+   * los traen y un mes pendiente de desempate todavía no reparte nada.
+   */
+  plata?: string[];
+  bronce?: string[];
   pendiente?: boolean;
   /** Jornadas que llegaron a jugarse, para poder decirlo. */
   jornadas: number;

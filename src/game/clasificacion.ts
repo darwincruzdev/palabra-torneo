@@ -212,30 +212,100 @@ export type Trofeo = {
 };
 
 /**
- * Los trofeos de un torneo: quien acabó primero cada mes ya cerrado.
+ * El podio de un mes: oro, plata y bronce.
+ *
+ * El oro es el trofeo de siempre. La plata y el bronce no se reparten en
+ * cualquier liga: hacen falta tres personas que hayan puntuado para que haya
+ * plata y cuatro para que haya bronce. Ir tercero de tres es ir último, y una
+ * medalla por quedar el último no es una medalla.
+ *
+ * Un puesto compartido se come el siguiente, como en el deporte: dos oros
+ * dejan el mes sin plata y el siguiente se lleva el bronce.
+ */
+export type Podio = {
+  mes: string;
+  oro: string[];
+  plata: string[];
+  bronce: string[];
+  /** El oro empató y el torneo lo resuelve a mano, pero nadie ha decidido. */
+  pendiente?: boolean;
+};
+
+/** Personas que tienen que haber puntuado para que haya plata. */
+export const MINIMO_PARA_PLATA = 3;
+
+/** Y para que haya bronce. */
+export const MINIMO_PARA_BRONCE = 4;
+
+/** Dos filas empatadas en todo lo que la tabla sabe comparar. */
+function mismoPuesto(una: FilaClasificacion, otra: FilaClasificacion): boolean {
+  return (
+    una.puntos === otra.puntos &&
+    una.aciertos === otra.aciertos &&
+    una.mediaIntentos === otra.mediaIntentos
+  );
+}
+
+/** Los que van empatados en cabeza de una lista ya ordenada. */
+function primerGrupo(filas: FilaClasificacion[]): string[] {
+  if (filas.length === 0) return [];
+  return filas.filter((f) => mismoPuesto(f, filas[0])).map((f) => f.uid);
+}
+
+/**
+ * Lo que queda del podio una vez repartido el oro.
+ *
+ * `plaza` es el puesto que queda libre: con un oro, el 2; con dos oros, el 3,
+ * y entonces lo que se reparte es el bronce y no la plata.
+ */
+function restoDelPodio(
+  candidatos: FilaClasificacion[],
+  oro: string[]
+): { plata: string[]; bronce: string[] } {
+  const resto = candidatos.filter((f) => !oro.includes(f.uid));
+  let plaza = oro.length + 1;
+  let plata: string[] = [];
+  let bronce: string[] = [];
+
+  if (plaza === 2 && candidatos.length >= MINIMO_PARA_PLATA) {
+    plata = primerGrupo(resto);
+    plaza += plata.length;
+  }
+  if (plaza === 3 && candidatos.length >= MINIMO_PARA_BRONCE) {
+    bronce = primerGrupo(resto.filter((f) => !plata.includes(f.uid)));
+  }
+  return { plata, bronce };
+}
+
+/**
+ * Los podios de un torneo: cómo quedó cada mes ya cerrado.
  *
  * Se calcula del historial cada vez, en vez de guardarse el día 1. Así no hay
  * ningún proceso que pueda no ejecutarse —nadie tiene un servidor encendido a
  * medianoche—, ni un campo que alguien pueda tocar. Si se corrige una jornada
- * vieja, el palmarés se corrige solo.
+ * vieja, el palmarés se corrige solo. Y por eso mismo el podio sale también en
+ * los meses que se jugaron cuando sólo había copa para el primero: no hay nada
+ * que reconstruir, es la misma tabla mirada entera.
  *
  * El mes en curso no reparte nada: quien va primero hoy puede no ir primero el
  * día 31.
  */
-export function palmares(
+export function podios(
   torneo: Torneo,
   dias: DiaTorneo[],
   hoy: string = fechaJuego()
-): Trofeo[] {
-  const trofeos: Trofeo[] = [];
+): Podio[] {
+  const lista: Podio[] = [];
   for (const mes of mesesConJuego(dias, torneo.fechaInicio)) {
     if (!mesCerrado(mes, hoy)) continue;
     // La norma del desempate es la que regía al cerrarse el mes.
     const reglas = reglasDelDia(torneo, ultimoDiaDelMes(mes));
     const filas = clasificacion(torneo, dias, { mes, hoy });
-    const [campeon] = filas;
+    /** Sólo reparte medallas quien sumó algo: un mes en rojo no es un podio. */
+    const candidatos = filas.filter((f) => f.puntos > 0);
+    const [campeon] = candidatos;
     // Un mes en el que nadie sumó no tiene ganador.
-    if (!campeon || campeon.puntos <= 0) continue;
+    if (!campeon) continue;
 
     /**
      * Qué cuenta como empate depende de la norma del torneo.
@@ -248,37 +318,58 @@ export function palmares(
      * En automático: sólo si empatan además en aciertos y en media, porque ahí
      * la tabla ya no tiene con qué separarlos y el mes se comparte.
      */
-    const uids = filas
+    const empatados = candidatos
       .filter((f) =>
-        reglas.desempateManual
-          ? f.puntos === campeon.puntos
-          : f.puntos === campeon.puntos &&
-            f.aciertos === campeon.aciertos &&
-            f.mediaIntentos === campeon.mediaIntentos
+        reglas.desempateManual ? f.puntos === campeon.puntos : mismoPuesto(f, campeon)
       )
       .map((f) => f.uid);
 
-    if (uids.length === 1 || !reglas.desempateManual) {
-      trofeos.push({ mes, uids });
+    if (empatados.length > 1 && reglas.desempateManual) {
+      /**
+       * Empate y el torneo lo resuelve a mano.
+       *
+       * La decisión del fundador sólo vale si señala a alguien que empató de
+       * verdad. Es la diferencia entre elegir entre iguales y repartir trofeos
+       * a dedo: aunque alguien escribiera otro uid en la base de datos, aquí
+       * no colaría.
+       *
+       * Mientras no se decida, el mes no reparte nada: quien perdería el duelo
+       * sería el segundo, y plata y bronce no se pueden repartir sin saber
+       * quién es quién.
+       */
+      const elegido = torneo.desempates?.[mes];
+      if (!elegido || !empatados.includes(elegido)) {
+        lista.push({ mes, oro: empatados, plata: [], bronce: [], pendiente: true });
+        continue;
+      }
+      const oro = [elegido];
+      lista.push({ mes, oro, ...restoDelPodio(candidatos, oro) });
       continue;
     }
 
-    /**
-     * Empate y el torneo lo resuelve a mano.
-     *
-     * La decisión del fundador sólo vale si señala a alguien que empató de
-     * verdad. Es la diferencia entre elegir entre iguales y repartir trofeos a
-     * dedo: aunque alguien escribiera otro uid en la base de datos, aquí no
-     * colaría.
-     */
-    const elegido = torneo.desempates?.[mes];
-    if (elegido && uids.includes(elegido)) {
-      trofeos.push({ mes, uids: [elegido] });
-    } else {
-      trofeos.push({ mes, uids, pendiente: true });
-    }
+    lista.push({ mes, oro: empatados, ...restoDelPodio(candidatos, empatados) });
   }
-  return trofeos.sort((a, b) => b.mes.localeCompare(a.mes));
+  return lista.sort((a, b) => b.mes.localeCompare(a.mes));
+}
+
+/**
+ * Los trofeos de un torneo: quien acabó primero cada mes ya cerrado.
+ *
+ * Es el oro del podio, que es lo que cuentan los títulos, los avatares y los
+ * logros de copas. Plata y bronce van por su cuenta (`medallasPorJugador`):
+ * meterlas aquí le daría "Indiscutible Campeón del Mundo" a quien no ha ganado
+ * un mes en su vida.
+ */
+export function palmares(
+  torneo: Torneo,
+  dias: DiaTorneo[],
+  hoy: string = fechaJuego()
+): Trofeo[] {
+  return podios(torneo, dias, hoy).map(({ mes, oro, pendiente }) => ({
+    mes,
+    uids: oro,
+    ...(pendiente ? { pendiente: true } : {}),
+  }));
 }
 
 /* ------------------------------------------------------------ desempates */
@@ -361,6 +452,49 @@ export function trofeosPorJugador(trofeos: Trofeo[]): Record<string, number> {
     for (const uid of trofeo.uids) cuenta[uid] = (cuenta[uid] ?? 0) + 1;
   }
   return cuenta;
+}
+
+/* --------------------------------------------------------------- medallas */
+
+export type Medallas = { oro: number; plata: number; bronce: number };
+
+export const SIN_MEDALLAS: Medallas = { oro: 0, plata: 0, bronce: 0 };
+
+/**
+ * Lo que vale cada medalla en la vitrina.
+ *
+ * No son copas: las copas siguen siendo los oros, y de ellas salen los títulos
+ * y los avatares de siempre. Esto es un recuento aparte, para premiar al que
+ * ronda el podio todos los meses sin llegar a ganarlo.
+ */
+export const PUNTOS_MEDALLA: Medallas = { oro: 3, plata: 2, bronce: 1 };
+
+/** Cuántas medallas de cada metal lleva cada uno. */
+export function medallasPorJugador(lista: Podio[]): Record<string, Medallas> {
+  const cuenta: Record<string, Medallas> = {};
+  const suma = (uid: string, cual: keyof Medallas) => {
+    const suyas = (cuenta[uid] ??= { ...SIN_MEDALLAS });
+    suyas[cual] += 1;
+  };
+  for (const podio of lista) {
+    // Un mes sin resolver no es de nadie todavía.
+    if (podio.pendiente) continue;
+    // Un puesto compartido cuenta entero para cada uno, igual que el oro.
+    for (const uid of podio.oro) suma(uid, 'oro');
+    for (const uid of podio.plata) suma(uid, 'plata');
+    for (const uid of podio.bronce) suma(uid, 'bronce');
+  }
+  return cuenta;
+}
+
+/** Lo que suman las medallas de alguien, para lo que vaya por vitrina. */
+export function puntosDeVitrina(medallas: Medallas | undefined): number {
+  if (!medallas) return 0;
+  return (
+    medallas.oro * PUNTOS_MEDALLA.oro +
+    medallas.plata * PUNTOS_MEDALLA.plata +
+    medallas.bronce * PUNTOS_MEDALLA.bronce
+  );
 }
 
 /** Lo que ha hecho cada uno en todo un año, para desempatar el campeonato. */
@@ -464,21 +598,35 @@ export function resumirMeses(
   dias: DiaTorneo[],
   hoy: string = fechaJuego()
 ): ResumenMes[] {
-  const trofeos = palmares(torneo, dias, hoy);
-  const porMes = new Map(trofeos.map((t) => [t.mes, t]));
+  const porMes = new Map(podios(torneo, dias, hoy).map((p) => [p.mes, p]));
 
   return mesesConJuego(dias, torneo.fechaInicio)
     .filter((mes) => mesCerrado(mes, hoy))
     .map((mes) => {
-      const trofeo = porMes.get(mes);
+      const podio = porMes.get(mes);
       return {
         mes,
         filas: clasificacion(torneo, dias, { mes, hoy }),
-        ganadores: trofeo?.uids ?? [],
-        pendiente: trofeo?.pendiente,
+        ganadores: podio?.oro ?? [],
+        plata: podio?.plata ?? [],
+        bronce: podio?.bronce ?? [],
+        pendiente: podio?.pendiente,
         jornadas: jornadasDelMes(dias, mes, torneo.fechaInicio).length,
       };
     });
+}
+
+/** Los podios, sacados de los resúmenes en vez de del historial entero. */
+export function podiosDeResumenes(resumenes: ResumenMes[]): Podio[] {
+  return resumenes
+    .filter((r) => r.ganadores.length > 0)
+    .map((r) => ({
+      mes: r.mes,
+      oro: r.ganadores,
+      plata: r.plata ?? [],
+      bronce: r.bronce ?? [],
+      ...(r.pendiente ? { pendiente: true } : {}),
+    }));
 }
 
 /** Los trofeos, sacados de los resúmenes en vez de del historial entero. */

@@ -25,12 +25,16 @@ import { nivelDeBrillo } from '../game/puesto';
 import { normalizarAccesorios } from '../game/accesorios';
 import { normalizarColores } from '../game/colores';
 import { Aura } from '../components/VistaMascota';
+import { Medallero, Podio } from '../components/Podio';
 import {
   campeonDelAno,
   clasificacion,
   liderDestacado,
   empatesPendientes,
+  medallasPorJugador,
+  podiosDeResumenes,
   puedeDesempatar,
+  puntosDeVitrina,
   trofeosDeResumenes,
   trofeosPorJugador,
 } from '../game/clasificacion';
@@ -124,6 +128,16 @@ export function PantallaTabla({
   const misResumenes = torneo ? (resumenes[torneo.id] ?? []) : [];
   const trofeos = useMemo(() => trofeosDeResumenes(misResumenes), [misResumenes]);
   const trofeosDe = useMemo(() => trofeosPorJugador(trofeos), [trofeos]);
+  const podios = useMemo(() => podiosDeResumenes(misResumenes), [misResumenes]);
+  const medallasDe = useMemo(() => medallasPorJugador(podios), [podios]);
+  /** La vitrina: quién tiene medallas, de más a menos. */
+  const vitrina = useMemo(
+    () =>
+      Object.keys(medallasDe)
+        .filter((quien) => torneo?.miembros.includes(quien))
+        .sort((a, b) => puntosDeVitrina(medallasDe[b]) - puntosDeVitrina(medallasDe[a])),
+    [medallasDe, torneo]
+  );
   /** Meses cerrados en empate que esperan al fundador. */
   const pendientes = useMemo(() => empatesPendientes(misResumenes), [misResumenes]);
   const campeonato = useMemo(
@@ -459,18 +473,33 @@ export function PantallaTabla({
                 </Sutil>
               </Tarjeta>
             )}
-            {trofeos.length === 0 && <Sutil>Todavía no se ha cerrado ningún mes.</Sutil>}
-            {trofeos.map((trofeo) => (
-              <Tarjeta key={trofeo.mes}>
+            {vitrina.length > 0 && (
+              <Tarjeta>
+                <Texto style={estilos.nombre}>Vitrina</Texto>
+                {vitrina.map((quien) => (
+                  <View key={quien} style={estilos.filaVitrina}>
+                    <Avatar
+                      avatar={normalizarAvatar(torneo.perfiles?.[quien]?.avatar)}
+                      lado={24}
+                    />
+                    <Texto style={estilos.nombreVitrina} numberOfLines={1}>
+                      {nombreDe(quien)}
+                      {quien === uid ? ' (tú)' : ''}
+                    </Texto>
+                    <Medallero medallas={medallasDe[quien]} />
+                  </View>
+                ))}
+              </Tarjeta>
+            )}
+            {podios.length === 0 && <Sutil>Todavía no se ha cerrado ningún mes.</Sutil>}
+            {podios.map((podio) => (
+              <Tarjeta key={podio.mes}>
                 <Texto style={estilos.nombre}>
-                  {mesLargo(trofeo.mes)}
-                  {trofeo.pendiente ? ' · pendiente' : ''}
+                  {mesLargo(podio.mes)}
+                  {podio.pendiente ? ' · pendiente' : ''}
                 </Texto>
-                <Texto style={estilos.detalle}>
-                  {trofeo.uids.map(nombreDe).join(' y ')}
-                  {trofeo.uids.length > 1 && !trofeo.pendiente ? ' (compartido)' : ''}
-                </Texto>
-                {trofeo.pendiente && (
+                <Podio podio={podio} nombreDe={nombreDe} />
+                {podio.pendiente && (
                   <Sutil>
                     {puedeDesempatar(torneo, uid)
                       ? 'Sin decidir. Se resuelve desde la pestaña Mes.'
@@ -505,6 +534,13 @@ function diasQueQuedan(hoy: string): number {
 
 const estilos = StyleSheet.create({
   bichoFila: { width: 22, height: 22 },
+  filaVitrina: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espaciado.sm,
+    paddingVertical: 3,
+  },
+  nombreVitrina: { color: colores.texto, fontSize: escala.normal, flex: 1 },
   pantalla: { flex: 1, backgroundColor: colores.fondo },
   vacio: {
     flex: 1,
