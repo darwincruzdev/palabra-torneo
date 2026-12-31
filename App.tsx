@@ -22,6 +22,7 @@ import { MAQUETA_ACTIVA } from './src/maqueta/datos';
 import { BarraPestanas } from './src/components/BarraPestanas';
 import { PantallaMascota } from './src/screens/PantallaMascota';
 import { PantallaParque } from './src/screens/PantallaParque';
+import { PantallaResidencia } from './src/screens/PantallaResidencia';
 import { VistaTorneo } from './src/components/VistaTorneo';
 import { PantallaAcceso } from './src/screens/PantallaAcceso';
 import { PantallaBienvenida } from './src/screens/PantallaBienvenida';
@@ -62,6 +63,8 @@ export type RutasApp = {
   /** Sin torneo, se elige liga antes de entrar, igual que los logros. */
   /** Sin `duenyo`, la mía; con el de otro, la suya, de visita. */
   Mascota: { torneoId?: string; duenyo?: string } | undefined;
+  /** La residencia de las jubiladas. Sin torneo, se elige liga antes. */
+  Residencia: { torneoId?: string } | undefined;
   Normas: undefined;
   Arcade: undefined;
   Duelos: undefined;
@@ -97,6 +100,7 @@ const ENLACES: LinkingOptions<RutasApp> = {
       Ajustes: 'torneo/:torneoId/ajustes',
       Logros: 'logros',
       Mascota: 'mascota',
+      Residencia: 'residencia',
       Normas: 'normas',
       Arcade: 'arcade',
       Duelos: 'duelos',
@@ -196,6 +200,7 @@ function Raiz() {
       else if (ver === 'perfil') navegacion.navigate('Principal', { screen: 'Perfil' });
       else if (ver === 'ajustes') navegacion.navigate('Ajustes', { torneoId: 'familia-cruz' });
       else if (ver === 'parque') navegacion.navigate('Principal', { screen: 'Parque' });
+      else if (ver === 'residencia') navegacion.navigate('Residencia', { torneoId: 'familia-cruz' });
       else if (ver === 'mascota') navegacion.navigate('Mascota', { torneoId: 'familia-cruz' });
       else if (ver === 'normas') navegacion.navigate('Normas');
       else if (ver === 'duelos') navegacion.navigate('Duelos');
@@ -360,6 +365,9 @@ function Raiz() {
                         irAMascotaDe={(duenyo) =>
                           navigation.navigate('Mascota', { torneoId, duenyo })
                         }
+                        irALaResidencia={() =>
+                          navigation.navigate('Residencia', { torneoId })
+                        }
                       />
                     )}
                   </VistaTorneo>
@@ -438,6 +446,24 @@ function Raiz() {
                       params: { torneoId },
                     })
                   }
+                  irALaResidencia={() => navigation.push('Residencia', { torneoId })}
+                />
+              )}
+            </VistaTorneo>
+          )}
+        </Pila.Screen>
+
+        <Pila.Screen name="Residencia" options={{ headerShown: false }}>
+          {({ navigation, route }) => (
+            <VistaTorneo
+              forzarId={route.params?.torneoId ?? null}
+              que="la residencia"
+              salir={() => navigation.goBack()}
+            >
+              {(torneoId, volver) => (
+                <PantallaResidencia
+                  torneoId={torneoId}
+                  volver={volver ?? (() => navigation.goBack())}
                 />
               )}
             </VistaTorneo>

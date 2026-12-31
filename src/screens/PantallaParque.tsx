@@ -85,6 +85,8 @@ type Props = {
   irAMiMascota: () => void;
   /** La pantalla de la de otro, para cuidarla de visita. */
   irAMascotaDe: (duenyo: string) => void;
+  /** La casa de las jubiladas, que está al lado del parque. */
+  irALaResidencia: () => void;
 };
 
 /**
@@ -401,6 +403,7 @@ export function PantallaParque({
   cambiarDeLiga,
   irAMiMascota,
   irAMascotaDe,
+  irALaResidencia,
 }: Props) {
   const { torneos, mascotasDe, uid, jornadas, cuidarAjena, comidaDe, puestoDe, suerteDe, realceDe } =
     useApp();
@@ -824,6 +827,11 @@ export function PantallaParque({
       </View>
 
       <View style={estilos.pie}>
+        <Boton
+          titulo="A la residencia"
+          variante="secundario"
+          onPress={irALaResidencia}
+        />
         {/*
           Sin mascota en *esta* liga, lo único que hay que decir es cómo
           conseguir una: el parque de una liga en la que no has adoptado no es

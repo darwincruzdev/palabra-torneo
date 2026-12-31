@@ -15,6 +15,7 @@ const TITULOS: Record<Props['que'], string> = {
   'las jornadas': 'Jornadas',
   'los logros': 'Logros',
   'el parque': 'Parque',
+  'la residencia': 'Residencia',
   'tu mascota': 'Mi mascota',
 };
 
@@ -32,7 +33,13 @@ type Props = {
    * otra.
    */
   seguirAlActivo?: boolean;
-  que: 'la tabla' | 'las jornadas' | 'los logros' | 'el parque' | 'tu mascota';
+  que:
+    | 'la tabla'
+    | 'las jornadas'
+    | 'los logros'
+    | 'el parque'
+    | 'la residencia'
+    | 'tu mascota';
   /**
    * Salida del selector mismo, para cuando esto no es una pestaña sino una
    * pantalla apilada: sin ella no habría manera de volver.

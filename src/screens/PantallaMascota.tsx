@@ -84,6 +84,8 @@ type Props = {
   duenyo?: string;
   volver?: () => void;
   irAlParque: () => void;
+  /** A ver a las jubiladas de la liga. */
+  irALaResidencia: () => void;
   /** Desde la campana: a la mascota de otro, a salvarla. */
   irAMascotaDe?: (duenyo: string) => void;
   /** Desde la campana: a jugar la palabra de hoy de esta liga. */
@@ -111,6 +113,7 @@ export function PantallaMascota({
   duenyo,
   volver,
   irAlParque,
+  irALaResidencia,
   irAMascotaDe,
   irAJugar,
 }: Props) {
@@ -428,6 +431,12 @@ export function PantallaMascota({
             titulo="Al parque"
             variante="secundario"
             onPress={irAlParque}
+            estilo={[estilos.boton, estilos.botonTrio]}
+          />
+          <Boton
+            titulo="A la residencia"
+            variante="secundario"
+            onPress={irALaResidencia}
             estilo={[estilos.boton, estilos.botonTrio]}
           />
         </View>

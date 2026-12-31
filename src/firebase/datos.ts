@@ -38,6 +38,7 @@ import type {
 } from '../tipos';
 import { comidaDePractica, jugadaParaCobro, type CobroPractica } from '../game/practica';
 import { esBaremoActual, mejorDelMes } from '../game/arcade';
+import { idDeJubilada, type Jubilada } from '../game/residencia';
 import { fechaJuego } from '../game/fecha';
 import { jornadaSana } from '../game/jornadas';
 import { continua, type Jugada } from '../game/partida';
@@ -1019,6 +1020,68 @@ export async function guardarMascota(
   mascota: Mascota
 ): Promise<void> {
   await setDoc(doc(baseDatos(), 'torneos', torneoId, 'mascotas', uid), mascota);
+}
+
+/* ------------------------------------------------------------ residencia */
+
+const refResidencia = (torneoId: string, duenyo: string) =>
+  collection(baseDatos(), 'torneos', torneoId, 'mascotas', duenyo, 'residencia');
+
+/**
+ * Mudar una mascota a la residencia.
+ *
+ * Se escribe **antes** de que entre la nueva, y aparte: si se perdiera la
+ * conexión entre una cosa y otra, es mejor una jubilada apuntada dos veces que
+ * una que desaparece. Por eso el id es el momento en que se adoptó, que no se
+ * repite: reintentar escribe encima y no deja gemelas.
+ */
+export async function guardarJubilada(
+  torneoId: string,
+  uid: string,
+  jubilada: Jubilada
+): Promise<void> {
+  await setDoc(doc(refResidencia(torneoId, uid), idDeJubilada(jubilada)), jubilada);
+}
+
+/** Las jubiladas de una persona en una liga. */
+export async function leerResidenciaDe(
+  torneoId: string,
+  uid: string
+): Promise<Jubilada[]> {
+  const copia = await getDocs(refResidencia(torneoId, uid));
+  return copia.docs.map((d) => d.data() as Jubilada);
+}
+
+/**
+ * La residencia entera de una liga: las jubiladas de todos.
+ *
+ * Una lectura por miembro, en paralelo, igual que el ladder de arcade. Es una
+ * pantalla a la que se entra queriendo, no algo que se cargue al abrir la app.
+ */
+export async function leerResidencia(
+  torneoId: string,
+  uids: string[]
+): Promise<Record<string, Jubilada[]>> {
+  const listas = await Promise.all(
+    uids.map(async (uid) => [uid, await leerResidenciaDe(torneoId, uid)] as const)
+  );
+  return Object.fromEntries(listas.filter(([, suyas]) => suyas.length > 0));
+}
+
+/**
+ * Mimar a una jubilada: sólo sube su contador.
+ *
+ * No se escribe la mascota entera a propósito. Lo hace cualquiera de la liga,
+ * y la regla sólo deja tocar estos dos campos: así una visita no puede
+ * cambiarle el nombre ni rejuvenecerla.
+ */
+export async function mimarJubilada(
+  torneoId: string,
+  duenyo: string,
+  id: string,
+  cambio: { pelotazos: number } | { caricias: number }
+): Promise<void> {
+  await updateDoc(doc(refResidencia(torneoId, duenyo), id), cambio);
 }
 
 /**

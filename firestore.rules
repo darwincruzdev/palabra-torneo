@@ -1713,6 +1713,55 @@ service cloud.firestore {
           allow create: if esVisita() && asientoCreible(asiento);
         }
 
+        // La residencia: las mascotas que ya se jubilaron.
+        //
+        // Un documento por jubilada, escrito una vez el día que se fue. Allí
+        // están bien cuidadas y no hay nada en juego, así que esto no guarda
+        // barras que caduquen: lo único que sigue corriendo es su edad, que
+        // sale de `adoptada` como la de cualquiera.
+        //
+        // La escribe su dueño y la ve toda la liga, que para eso se va de
+        // visita. Lo único que puede tocar una visita son los dos contadores
+        // de mimos, y sólo hacia arriba: ni el nombre, ni la especie, ni el
+        // día en que la adoptaron se mueven desde fuera.
+        match /residencia/{cual} {
+          function jubiladaCreible() {
+            let d = request.resource.data;
+            return d.keys().hasOnly(['especie', 'nombre', 'adoptada', 'jubilada',
+                   'hambre', 'limpieza', 'felicidad', 'salud', 'peso', 'medida',
+                   'gastado', 'ultimoDia', 'racha', 'etapa', 'crecimiento',
+                   'desde', 'comido', 'cerrado', 'ayunos',
+                   'colores', 'coloresV', 'accesorios', 'pelotazos', 'caricias'])
+              && nivelDeEspecie(d.especie) > 0
+              && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 12
+              && d.adoptada is number
+              && d.jubilada is number
+              && cual == string(d.adoptada);
+          }
+
+          // Un mimo sube uno de los dos contadores en uno y no toca nada más.
+          function soloUnMimo() {
+            let antes = resource.data;
+            let d = request.resource.data;
+            let tocadas = d.diff(antes).affectedKeys();
+            return tocadas.hasOnly(['pelotazos', 'caricias'])
+              && tocadas.size() == 1
+              && d.get('pelotazos', 0) >= antes.get('pelotazos', 0)
+              && d.get('caricias', 0) >= antes.get('caricias', 0)
+              && d.get('pelotazos', 0) + d.get('caricias', 0)
+                 == antes.get('pelotazos', 0) + antes.get('caricias', 0) + 1;
+          }
+
+          allow read: if esMiembro(torneoId);
+          allow create: if esMia() && jubiladaCreible();
+          // Su dueño la puede reescribir entera (reintentar la jubilación) y
+          // cualquiera de la liga puede pasar a mimarla.
+          allow update: if (esMia() && jubiladaCreible())
+            || (esVisita() && soloUnMimo());
+          // No se echa a nadie de la residencia.
+          allow delete: if false;
+        }
+
         // El asiento es el de la visita que la mascota firma en este mismo
         // lote: misma persona, mismo cuidado, mismo día, y una firma nueva
         // (la de antes del lote era otra). Si fue de comer, la mascota se

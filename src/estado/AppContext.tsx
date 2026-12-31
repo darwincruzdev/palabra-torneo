@@ -45,6 +45,16 @@ import {
 } from '../game/ulti';
 import { esBaremoActual, esMejor, mejorDelMes, mesDeMarca } from '../game/arcade';
 import {
+  aLaResidencia,
+  cambioDeMimo,
+  comoEstaEnLaResidencia,
+  idDeJubilada,
+  mimar,
+  porJubilacion,
+  type Jubilada,
+  type Mimo,
+} from '../game/residencia';
+import {
   LADDER_DESDE,
   comidaDelLadder,
   ladder,
@@ -371,6 +381,17 @@ type Estado = {
    * Jubilar la mía, que tiene que estar viva y ser adulta, y quedarme con
    * otra de los niveles desbloqueados. Gratis, y sube un nivel.
    */
+  /** Las jubiladas de una liga, de la última en irse a la primera. */
+  residenciaDe: (torneoId: string) => { duenyo: string; jubilada: Jubilada }[];
+  /** Trae la residencia de una liga. Se llama al entrar en la pantalla. */
+  cargarResidencia: (torneoId: string) => Promise<void>;
+  /** Tirarle la pelota a una jubilada, o hacerle una caricia. */
+  mimarJubilada: (
+    torneoId: string,
+    duenyo: string,
+    cual: string,
+    que: Mimo
+  ) => Promise<void>;
   jubilarMascota: (
     torneoId: string,
     especie: Especie,
@@ -608,6 +629,15 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     Record<string, Map<string, Medida>>
   >({});
   /**
+   * Las jubiladas de cada liga: liga -> dueño -> sus jubiladas.
+   *
+   * No se carga al abrir la app: es una pantalla a la que se entra queriendo,
+   * y son una lectura por miembro.
+   */
+  const [residencias, setResidencias] = useState<Record<string, Record<string, Jubilada[]>>>(
+    {}
+  );
+  /**
    * La última palabra publicada, como "liga:fecha".
    *
    * Es la señal de que acaba de jugar: los avisos se callan hasta el siguiente
@@ -733,6 +763,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     setMascotas(inventados.mascotas);
     setEstilos(inventados.estilos);
     setVisitasDeMaqueta(inventados.visitas);
+    setResidencias(inventados.residencias);
     setResumenes(inventados.resumenes);
     /**
      * Los logros de la maqueta se miden de sus jornadas inventadas.
@@ -2183,7 +2214,9 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     async (
       torneoId: string,
       permiso: (vieja: Mascota, ahora: number) => string | null,
-      nueva: (vieja: Mascota, ahora: number) => Mascota
+      nueva: (vieja: Mascota, ahora: number) => Mascota,
+      /** Si la vieja se muda a la residencia en vez de desaparecer. */
+      aLaResi = false
     ): Promise<string | null> => {
       if (!uid) return 'Hay que entrar para esto.';
       const crudo = mascotas[torneoId]?.[uid];
@@ -2193,6 +2226,26 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       const vieja = alDia(crudo, hoy);
       const falta = permiso(vieja, ahora);
       if (falta) return falta;
+
+      /**
+       * Primero la residencia y luego la nueva, nunca al revés.
+       *
+       * Son dos escrituras y no un lote a propósito: el documento de la
+       * mascota ya va justo de presupuesto de reglas, y meterlas en la misma
+       * petición era arriesgarse a que rebotara entera. Si se cae la conexión
+       * entre una y otra, lo peor que pasa es que la jubilada quede apuntada
+       * sin que haya entrado la nueva; al reintentar se escribe encima, porque
+       * el id es el momento en que se adoptó. Al revés sí sería un desastre:
+       * la mascota se habría ido sin dejar rastro.
+       */
+      if (aLaResi && datos.hayFirebase) {
+        try {
+          await datos.guardarJubilada(torneoId, uid, aLaResidencia(vieja, ahora));
+        } catch (error) {
+          avisarDelFallo('la residencia')(error);
+          return 'No se ha podido. Prueba otra vez.';
+        }
+      }
 
       const bicho = nueva(vieja, ahora);
       setMascotas((previo) => ({
@@ -2218,6 +2271,78 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     [uid, mascotas, hoy, apuntar, murioLaMia]
   );
 
+  /* -------------------------------------------------------- residencia */
+
+  /**
+   * Traer la residencia de una liga.
+   *
+   * Se pide al entrar en la pantalla y cada vez que se vuelve: las jubiladas
+   * no cambian solas, pero sí los mimos que les hayan hecho los demás.
+   */
+  const cargarResidencia = useCallback(
+    async (torneoId: string) => {
+      if (!datos.hayFirebase) return;
+      const torneo = torneos.find((t) => t.id === torneoId);
+      if (!torneo) return;
+      const suyas = await datos
+        .leerResidencia(torneoId, torneo.miembros ?? [])
+        .catch(() => null);
+      if (!suyas) return;
+      setResidencias((previo) => ({ ...previo, [torneoId]: suyas }));
+    },
+    [torneos]
+  );
+
+  /** Las jubiladas de una liga, de la última en irse a la primera. */
+  const residenciaDe = useCallback(
+    (torneoId: string): { duenyo: string; jubilada: Jubilada }[] => {
+      const suyas = residencias[torneoId] ?? {};
+      return porJubilacion(
+        Object.values(suyas).flat()
+      ).map((jubilada) => ({
+        duenyo:
+          Object.entries(suyas).find(([, lista]) => lista.includes(jubilada))?.[0] ?? '',
+        jubilada: comoEstaEnLaResidencia(jubilada, Date.now()),
+      }));
+    },
+    [residencias]
+  );
+
+  /**
+   * Tirarle la pelota a una jubilada o hacerle una caricia.
+   *
+   * Lo puede hacer cualquiera de la liga y no cuesta nada: allí no hay barras
+   * que cuidar, sólo alegría que sumar. Se pinta antes de que conteste el
+   * servidor, y si falla se deja como estaba.
+   */
+  const mimarJubilada = useCallback(
+    async (torneoId: string, duenyo: string, cual: string, que: Mimo) => {
+      const lista = residencias[torneoId]?.[duenyo] ?? [];
+      const suya = lista.find((j) => idDeJubilada(j) === cual);
+      if (!suya) return;
+      const cambiada = mimar(suya, que);
+      const poner = (jubilada: Jubilada) =>
+        setResidencias((previo) => ({
+          ...previo,
+          [torneoId]: {
+            ...(previo[torneoId] ?? {}),
+            [duenyo]: (previo[torneoId]?.[duenyo] ?? []).map((j) =>
+              idDeJubilada(j) === cual ? jubilada : j
+            ),
+          },
+        }));
+      poner(cambiada);
+      if (!datos.hayFirebase) return;
+      try {
+        await datos.mimarJubilada(torneoId, duenyo, cual, cambioDeMimo(suya, que));
+      } catch {
+        // Sin aviso: un mimo que no llega no rompe nada, y el siguiente irá.
+        poner(suya);
+      }
+    },
+    [residencias]
+  );
+
   const jubilarMascota = useCallback(
     (torneoId: string, especie: Especie, nombre: string, colores?: ColoresMascota | null) =>
       relevar(
@@ -2235,7 +2360,9 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
             ? null
             : 'Esa mascota todavía no la tienes.';
         },
-        (vieja, ahora) => jubilar(vieja, especie, nombre, ahora, hoy, colores)
+        (vieja, ahora) => jubilar(vieja, especie, nombre, ahora, hoy, colores),
+        // Jubilarse es mudarse, no desaparecer: se va a la residencia.
+        true
       ),
     [relevar, hoy, uid, suerteDe]
   );
@@ -2550,6 +2677,9 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     resucitarMascota,
     readoptarMascota,
     jubilarMascota,
+    residenciaDe,
+    cargarResidencia,
+    mimarJubilada,
     canjearCodigoEn,
     cambiarPorCodigo,
     comprarAccesorio: comprarAccesorioDe,

@@ -5,6 +5,7 @@ import { sumarDias } from '../game/fecha';
 import { mesAnterior, mesDe, primerDiaDelMes } from '../game/temporada';
 import type { Avatar, DiaTorneo, RecordArcade, ResumenMes, ResultadoDia, Torneo } from '../tipos';
 import { cerrarDias, CACHORRO, PELOTAZOS_PARA_FLACA, TOPE_PELOTAZOS, type Mascota } from '../game/mascotas';
+import { aLaResidencia, type Jubilada } from '../game/residencia';
 import type { VisitaGuardada } from '../game/visitas';
 
 /** Encendida sólo al hacer capturas. Una build normal no la lleva. */
@@ -77,6 +78,8 @@ export function construirMaqueta(hoy: string): {
   record: RecordArcade;
   /** liga -> mes -> las marcas de arcade de ese mes, para ver el ladder. */
   marcasArcade: Record<string, Record<string, Record<string, RecordArcade>>>;
+  /** liga -> dueño -> sus jubiladas, para ver la residencia. */
+  residencias: Record<string, Record<string, Jubilada[]>>;
 } {
   const familia = 'familia-cruz';
   const curro = 'los-del-curro';
@@ -488,6 +491,39 @@ export function construirMaqueta(hoy: string): {
       [padel]: { lucia: bicho('panda', 'Bola', { raciones: 2, dias: 6, felicidad: 40 }) },
     },
     visitas: { [familia]: visitasFamilia },
+    /**
+     * Unas cuantas jubiladas, de edades distintas: una recién llegada que
+     * todavía es adulta y dos que ya se hicieron viejas allí.
+     */
+    residencias: {
+      [familia]: {
+        darwin: [
+          aLaResidencia(
+            { ...bicho('panda', 'Churro', { dias: 40 }), adoptada: haceDias(40), pelotazos: 31 },
+            haceDias(4)
+          ),
+          {
+            ...aLaResidencia(
+              { ...bicho('gatito', 'Pelusa', { dias: 120 }), adoptada: haceDias(120) },
+              haceDias(80)
+            ),
+            // Las caricias sólo existen en la residencia: se cuentan allí.
+            caricias: 58,
+          },
+        ],
+        lucia: [
+          {
+            ...aLaResidencia(
+              { ...bicho('conejo', 'Nube', { dias: 70 }), adoptada: haceDias(70), pelotazos: 12 },
+              haceDias(25)
+            ),
+            caricias: 9,
+          },
+        ],
+      },
+      [curro]: {},
+      [padel]: {},
+    },
     activoId: familia,
     torneos: [
       base(familia, 'Familia Cruz', 'K7P20X', 'semilla-familia-cruz'),
