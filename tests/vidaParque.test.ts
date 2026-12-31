@@ -351,7 +351,8 @@ describe('las poses empiezan y acaban', () => {
 
 describe('ninguna pose se queda a medias', () => {
   it('las que tienen principio y fin salen enteras, y ninguna es un parpadeo', () => {
-    const ENTERAS = ['sleep', 'wake', 'stretch', 'jump', 'call', 'surprised', 'groom', 'happy', 'play', 'sad', 'envidia'];
+    const ENTERAS = ['sleep', 'wake', 'stretch', 'jump', 'call', 'surprised', 'groom', 'happy', 'play', 'sad', 'envidia',
+      'feliz', 'juntas', 'espera', 'suspiro', 'rincon'];
     for (const semilla of ['e1', 'e2']) {
       const m = parqueLleno(semilla, 1);
       const desde = new Map<string, { pose: string; t: number }>();
@@ -398,7 +399,8 @@ describe('un rato entero de parque', () => {
             const anda = Math.hypot(p.x - a.x, p.y - a.y);
             assert.ok(anda < 6, `${v.uid} da un salto de ${anda}`);
             if (anda > 0.01 && a.pose === pose) {
-              assert.match(pose, /^(walk|run|jump)/, `${v.uid} patina en ${pose}`);
+              // Los brincos de contenta van por el aire, como los de siempre.
+              if (v.paso?.haz !== 'brinco') assert.match(pose, /^(walk|run|jump)/, `${v.uid} patina en ${pose}`);
             }
             // El tramo entero: en vertical casi puro no hay lado que valga.
             const dx = v.x1 - v.x0;

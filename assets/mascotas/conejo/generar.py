@@ -192,7 +192,8 @@ def cara_de_lado(cv, Mh, p):
     long_ear(cv, Qo, 33, 2.5, 4.4, 10.5, -14, col=FUR_FAR, inner_col=None)
     long_ear(cv, Qo, 25.5, 3.5, 5.0, 11.5, -24)
     part(cv, Qh, union(ell(32, 24, 18.5, 16.0), ell(46, 29.8, 5.4, 4.5)), FUR, shade=FUR_SH)
-    part(cv, Qh, ell(40.5, 33.4, 2.8, 1.8), g.BLUSH, outline=False)
+    if not p.get('palida'):
+        part(cv, Qh, ell(40.5, 33.4, 2.8, 1.8), g.BLUSH, outline=False)
     ax, ay = fwd(Mh, (40.6, 25.8))
     glyph(cv, g.EYES[p['eyes']][0], ax, ay)
     ax, ay = fwd(Mh, (51.0, 28.2))

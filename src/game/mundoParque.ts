@@ -363,7 +363,7 @@ export function poseDe(v: Ser, ahora: number): EstadoSprite {
     case 'huir':
       return deCamino ? andando(v, 'carrera') : poseParada(v.humor, v.estado.felicidad);
     case 'brinco':
-      return 'jump';
+      return paso.pose ?? 'jump';
     case 'pose':
       return paso.pose ?? poseParada(v.humor, v.estado.felicidad);
     default:
@@ -372,7 +372,7 @@ export function poseDe(v: Ser, ahora: number): EstadoSprite {
 }
 
 /** Las que están dibujadas mirando a la derecha y nada más. */
-const DE_PERFIL: readonly EstadoSprite[] = ['sit', 'sniff', 'stretch', 'trip', 'envidia'];
+const DE_PERFIL: readonly EstadoSprite[] = ['sit', 'sniff', 'stretch', 'trip', 'envidia', 'feliz', 'juntas', 'rincon'];
 
 /** Si esa pose hay que pintarla dada la vuelta. */
 export function espejoDe(v: Ser, pose: EstadoSprite): boolean {
@@ -468,7 +468,7 @@ function empezar<S extends Ser>(m: Mundo<S>, v: S, paso: Paso, ahora: number, mu
     }
     case 'brinco': {
       plantar(m, v, ahora);
-      const dura = vueltas('jump', v.hechura, 1, v.edad);
+      const dura = vueltas(paso.pose ?? 'jump', v.hechura, 1, v.edad);
       const hasta = paso.a ? dentroDelSuelo(rodear(aqui, paso.a, muertos, m.suelo)[0], m.suelo) : aqui;
       if (paso.a) {
         // Los dos primeros fotogramas coge impulso, los dos siguientes vuela.
@@ -903,6 +903,8 @@ function correrLaVoz<S extends Ser>(m: Mundo<S>, eco: Eco, ahora: number, muerto
         { haz: 'pose', pose: 'wake', ms: vueltas('wake', v.hechura, 1, v.edad), duerme: true },
         { haz: 'pose', pose: 'surprised', ms: vueltas('surprised', v.hechura, 1, v.edad), icono: 'sorpresa' },
       ], ahora);
+      // Ya, sin esperar al siguiente latido: si no, se la ve un instante de pie.
+      empezar(m, v, v.pasos.shift()!, ahora, muertos, []);
       cuantas += 1;
       continue;
     }
@@ -1066,6 +1068,7 @@ function encontrarse<S extends Ser>(m: Mundo<S>, ahora: number) {
       ocupada: false,
       especie: v.especie,
       edad: v.edad,
+      felicidad: v.estado.felicidad,
       fase: v.fase,
     }));
   if (candidatas.length < 2) return;

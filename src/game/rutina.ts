@@ -1,5 +1,5 @@
 import type { Edad } from './edad';
-import { llantoConstante, pesoEnvidia, pesoLlanto, tramoDe } from './llanto';
+import { abandono, ganasDeFeliz, llantoConstante, pesoEnvidia, pesoLlanto, tramoDe } from './llanto';
 import { animo, hechuraDe, type Estado, type Hechura } from './mascotas';
 
 /**
@@ -33,7 +33,10 @@ export type PoseRutina =
   | 'angry'
   | 'sit'
   | 'sniff'
-  | 'trip';
+  | 'trip'
+  | 'feliz'
+  | 'espera'
+  | 'suspiro';
 
 /**
  * Lo que pone cuando está de pie sin hacer nada.
@@ -67,7 +70,7 @@ const GESTOS_POR_EDAD: Record<Edad, Tabla> = {
   cachorra: { jump: 1.6, play: 1.6, surprised: 1.6 },
   joven: { jump: 1.8, play: 1.8, happy: 0.7 },
   adulta: {},
-  vieja: { jump: 0.05, play: 0.2, celebrate: 0.3, happy: 0.8 },
+  vieja: { jump: 0.05, play: 0.2, celebrate: 0.3, happy: 0.8, feliz: 0.6 },
 };
 
 /** Y los que sólo hace a esa edad, si está bien. */
@@ -101,16 +104,22 @@ function gestosDe(estado: Estado, hechura: Hechura, puesto: AnimoDelPuesto = nul
       : puesto === 'arriba'
         ? { ...tabla, celebrate: (tabla.celebrate ?? 0) + 1.5 }
         : tabla;
-  return conHumor(conPuesto, estado.felicidad, puesto);
+  const conTodo = conHumor(conPuesto, estado.felicidad, puesto);
+  // Su gracia, sólo con la barra alta y sin hambre.
+  const gracia = ganasDeFeliz(estado.felicidad) * (hechura === 'enclenque' ? 0.6 : 2.2);
+  return gracia > 0 && animo(estado) !== 'hungry' ? { ...conTodo, feliz: gracia } : conTodo;
 }
 
 /** Llanto y envidia según la barra. De 59 para arriba no entra `sad`. */
 function conHumor(tabla: Tabla, felicidad: number, puesto: AnimoDelPuesto): Tabla {
-  if (tramoDe(felicidad) === 'llanto') return { sad: 20 };
+  // Abandonada: llora, suspira y te busca con la mirada. Nada más.
+  if (tramoDe(felicidad) === 'llanto') return { sad: 8, espera: 7, suspiro: 5 };
   const llanto = pesoLlanto(felicidad);
   const envidia = pesoEnvidia(felicidad, puesto === 'abajo');
   const siguiente = { ...tabla };
   if (llanto > 0) siguiente.sad = (siguiente.sad ?? 0) + llanto + (puesto === 'abajo' ? 1.5 : 0);
+  const sola = abandono(felicidad);
+  if (sola > 0) Object.assign(siguiente, { espera: sola * 4, suspiro: sola * 4 });
   if (envidia > 0) siguiente.envidia = (siguiente.envidia ?? 0) + envidia;
   return siguiente;
 }

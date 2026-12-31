@@ -39,10 +39,14 @@ import {
 import { colores, espaciado, fuentes, radio, texto as escala } from '../tema';
 import { Texto } from './Texto';
 import { edadDe } from '../game/edad';
+import { llantoConstante } from '../game/llanto';
+import { mimoApagado, poseDeMimo, zonaDe, type ZonaMimo } from '../game/mimos';
 import { vueltas } from './ritmos';
 import { bultoDe, manchasDe, MANCHAS } from './VistaMascota';
 import { ManzanaEnvenenada } from './ManzanaEnvenenada';
-import type { EstadoSprite } from './hojasMascota';
+import { VARIANTE, type EstadoSprite } from './hojasMascota';
+import { LADO_HOJA } from './ladoHoja';
+import { medidasDe } from './medidasEdad';
 import { celebracion, golpe, negativa, roce } from './vibrar';
 
 /**
@@ -230,6 +234,14 @@ function elCuerpo(mando: Mando) {
   const donde = mando.donde();
   const lado = mando.lado * mando.escala();
   return { x: donde.x - lado / 2, y: donde.y - lado, lado };
+}
+
+/** Dónde tiene la barbilla, de 0 a 1 desde lo alto del sprite. */
+function laBarbilla(mando: Mando): number {
+  const { especie } = mando.mascota;
+  const hechura = hechuraDe(mando.estado.peso, mando.estado.flaca);
+  const quieta = medidasDe(especie, VARIANTE[hechura], edadDe(mando.mascota, Date.now())).poses.idle.f[0];
+  return (quieta?.[5] ?? 88) / LADO_HOJA;
 }
 
 /* ------------------------------------------------- la barra de herramientas */
@@ -768,6 +780,8 @@ function Jugar({ mando, aviso }: { mando: Mando; aviso: (que: string) => void })
   const [pelota, setPelota] = useState<Punto | null>(null);
   const cobros = useRef(0);
   const desdeLaUltimaPausa = useRef(0);
+  /** Abandonada, la primera pelota la mira caer y no va. Si insistes, sí. */
+  const desganada = useRef(llantoConstante(mando.estado.felicidad));
   const base = useRef<Punto>(mando.donde());
   const relojes = useRef<ReturnType<typeof setTimeout>[]>([]);
   const faseRef = useRef<FasePelota>('esperando');
@@ -902,12 +916,25 @@ function Jugar({ mando, aviso }: { mando: Mando; aviso: (que: string) => void })
           setPelota(caida);
           setFase('volando');
           roce();
+          if (desganada.current) {
+            desganada.current = false;
+            esperar(420, () => {
+              const ms = vueltas('suspiro', hechura, 1, edadDe(mando.mascota, Date.now()));
+              mando.poner('suspiro', ms);
+              aviso(`${mando.mascota.nombre} no tiene ganas. Insiste`);
+              esperar(ms, () => {
+                setPelota(null);
+                setFase('esperando');
+              });
+            });
+            return;
+          }
           // La vieja la ve caer y se lo piensa.
           const vieja = edadDe(mando.mascota, Date.now()) === 'vieja';
           esperar(vieja ? 1100 : 420, () => traerla(caida));
         },
       }),
-    [mando.suelo, esperar, traerla]
+    [mando, esperar, traerla, hechura, aviso]
   );
 
   return (
@@ -932,6 +959,7 @@ function Mimar({ mando, aviso }: { mando: Mando; aviso: (que: string) => void })
   const segundos = useRef(0);
   const ultimo = useRef(0);
   const ultimoRoce = useRef(0);
+  const zona = useRef<ZonaMimo | null>(null);
   const harta = useRef(false);
 
   useEffect(() => {
@@ -953,7 +981,7 @@ function Mimar({ mando, aviso }: { mando: Mando; aviso: (que: string) => void })
         donde.x > cuerpo.x - 14 &&
         donde.x < cuerpo.x + cuerpo.lado + 14 &&
         donde.y > cuerpo.y - 10 &&
-        donde.y < cuerpo.y + cuerpo.lado + 10;
+        donde.y < cuerpo.y + cuerpo.lado + 16;
       if (!encima) return;
 
       const ahora = Date.now();
@@ -962,8 +990,13 @@ function Mimar({ mando, aviso }: { mando: Mando; aviso: (que: string) => void })
       }
       ultimo.current = ahora;
 
-      mando.poner('pet', 900);
-      if (ahora - ultimoRoce.current > 320) {
+      // Cada zona, con su reacción: dura una vuelta entera desde el último roce.
+      const apagada = mimoApagado(mando.estado);
+      zona.current = zonaDe((donde.y - cuerpo.y) / cuerpo.lado, laBarbilla(mando), zona.current);
+      const pose = poseDeMimo(zona.current, apagada);
+      const hechura = hechuraDe(mando.estado.peso, mando.estado.flaca);
+      mando.poner(pose, vueltas(pose, hechura, 1, edadDe(mando.mascota, Date.now())));
+      if (ahora - ultimoRoce.current > (apagada ? 1500 : 320)) {
         ultimoRoce.current = ahora;
         roce();
         soltar([
@@ -973,7 +1006,7 @@ function Mimar({ mando, aviso }: { mando: Mando; aviso: (que: string) => void })
             dx: -12 + Math.random() * 24,
             dy: -34 - Math.random() * 18,
             texto: '❤️',
-            tam: 11 + Math.random() * 5,
+            tam: apagada ? 8 : 11 + Math.random() * 5,
             vida: 820,
           },
         ]);
@@ -1008,6 +1041,7 @@ function Mimar({ mando, aviso }: { mando: Mando; aviso: (que: string) => void })
         onMoveShouldSetPanResponder: () => true,
         onPanResponderGrant: (evt) => {
           ultimo.current = 0;
+          zona.current = null;
           acariciar({ x: evt.nativeEvent.locationX, y: evt.nativeEvent.locationY });
         },
         onPanResponderMove: (evt) =>

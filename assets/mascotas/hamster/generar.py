@@ -178,7 +178,8 @@ def cara_de_lado(cv, Mh, p):
     for x, y, a in ((25, 12, -25), (29.5, 10.2, -12)):
         inside(cv, Qh, head, ell(x, y, 1.1, 3.2, a), STRIPE)
     inside(cv, Qh, head, union(ell(41, 34.5, 11, 6.2), ell(47, 31.5, 5, 3.6)), CREAM)
-    part(cv, Qh, ell(39.5, 32.5, 2.8, 1.8), g.BLUSH, outline=False)
+    if not p.get('palida'):
+        part(cv, Qh, ell(39.5, 32.5, 2.8, 1.8), g.BLUSH, outline=False)
     ax, ay = fwd(Mh, (40.2, 25.8))
     glyph(cv, g.EYES[p['eyes']][0], ax, ay)
     ax, ay = fwd(Mh, (50.8, 28.4))

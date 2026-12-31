@@ -1,3 +1,4 @@
+import { abandono, FELICIDAD_LLANTO_CONSTANTE, ganasDeFeliz } from './llanto';
 import type { Edad } from './edad';
 import type { Especie, Estado, Hechura } from './mascotas';
 
@@ -104,7 +105,11 @@ export type Accion =
   /** Su voz: canta, ladra, ruge. */
   | 'cantar'
   /** Lo que sólo hace su especie. Ver `MANIA`. */
-  | 'mania';
+  | 'mania'
+  /** Su gracia de cuando está contenta de verdad: la hoja `feliz`. */
+  | 'feliz'
+  /** Apartarse, suspirar o buscar a su dueño con la mirada. */
+  | 'abandono';
 
 export const ACCIONES: readonly Accion[] = [
   'quieta',
@@ -120,6 +125,8 @@ export const ACCIONES: readonly Accion[] = [
   'acicalarse',
   'cantar',
   'mania',
+  'feliz',
+  'abandono',
 ];
 
 /**
@@ -143,6 +150,9 @@ const BASE: Record<Accion, number> = {
   acicalarse: 6,
   cantar: 2,
   mania: 12,
+  // Estas dos salen de la barra de felicidad, en `pesosDe`.
+  feliz: 0,
+  abandono: 0,
 };
 
 /**
@@ -438,6 +448,12 @@ type Circunstancias = {
   fase?: FaseVida;
 };
 
+/** De todo lo que hace estando al 100, lo que es su gracia; y a 0, lo de abandonada. */
+const PARTE_FELIZ = 0.11;
+const PARTE_ABANDONO = 0.4;
+/** Fuera de su peso no está tan bien cuidada como dice la barra. */
+const FUELLE_FELIZ: Record<Hechura, number> = { normal: 1, flaca: 0.6, gordita: 0.7, enclenque: 0.3 };
+
 export function pesosDe(c: Circunstancias): Record<Accion, number> {
   const pesos = { ...BASE };
   for (const [accion, factor] of Object.entries(POR_HUMOR[c.humor])) {
@@ -470,6 +486,22 @@ export function pesosDe(c: Circunstancias): Record<Accion, number> {
   if (!c.puedeDormir) pesos.siesta = 0;
 
   if (c.destacada) pesos.celebrar += 7;
+
+  // Una parte de lo que hace, no un peso fijo: así sale igual de a menudo en
+  // un panda, que casi todo lo hace sentado, que en un hámster.
+  const cuerpo = c.humor !== 'enferma' && c.humor !== 'agonia' && c.humor !== 'muerta';
+  if (cuerpo) {
+    const total = Object.values(pesos).reduce((suma, p) => suma + p, 0);
+    const parte = (p: number) => (total * p) / (1 - p);
+    if (c.humor !== 'hambrienta') {
+      const fuelle = FUELLE_FELIZ[c.hechura] * (c.edad === 'vieja' ? 0.6 : 1);
+      const suya = PARTE_FELIZ * ganasDeFeliz(c.estado.felicidad) * fuelle;
+      pesos.feliz = parte(suya);
+      // Lo que se lleva su gracia no sale de los ratos de pie, que son los que descansan la vista.
+      pesos.quieta /= 1 - suya;
+    }
+    pesos.abandono = parte(PARTE_ABANDONO * abandono(c.estado.felicidad));
+  }
 
   for (const accion of ACCIONES) {
     if (!Number.isFinite(pesos[accion]) || pesos[accion] < 0) pesos[accion] = 0;
@@ -864,8 +896,13 @@ export type Interaccion =
   | 'seguir'
   | 'dormirJunto'
   | 'enfadarse'
+  /** Lo que hace su especie con una amiga: la hoja `juntas`. */
+  | 'mimarse'
   /** Una al lado de la otra, viendo pasar el parque. */
   | 'sentarseJuntas';
+
+/** De los encuentros de una al 100, los que acaban en mimos. */
+const PARTE_MIMOS = 0.4;
 
 /** Lo lejos que se fijan la una en la otra. */
 export const RADIO_ENCUENTRO = 120;
@@ -879,6 +916,8 @@ export type Candidata = {
   ocupada: boolean;
   especie: Especie;
   edad?: Edad;
+  /** Su barra. Sin ella, no hay mimos entre las dos. */
+  felicidad?: number;
   /** Si está en un rato tranquilo: entonces ni persigue ni la persiguen. */
   fase?: FaseVida;
 };
@@ -909,6 +948,10 @@ export function queHacenJuntas(
   // Enferma o hambrienta no está para correr detrás de nadie.
   const flojas = esFloja(una.humor) || esFloja(otra.humor);
   if (flojas) return dado() < 0.6 ? 'saludar' : null;
+
+  // La que está contenta busca a otra que no esté hundida.
+  const mimos = ganasDeFeliz(una.felicidad ?? 0) * PARTE_MIMOS;
+  if (mimos > 0 && (otra.felicidad ?? 0) > FELICIDAD_LLANTO_CONSTANTE && dado() < mimos) return 'mimarse';
 
   const suerte = dado();
   const hayVieja = una.edad === 'vieja' || otra.edad === 'vieja';
@@ -1027,7 +1070,8 @@ export function iconoDe(
   hechura: Hechura = 'normal'
 ): Icono | null {
   if (accion === 'siesta' || accion === 'dormirJunto') return 'zzz';
-  if (accion === 'jugarJuntas') return 'corazon';
+  if (accion === 'jugarJuntas' || accion === 'mimarse') return 'corazon';
+  if (accion === 'feliz' || accion === 'abandono') return null;
   if (accion === 'enfadarse') return 'enfado';
 
   // Una flaca piensa en comer mucho más a menudo que las demás, y una

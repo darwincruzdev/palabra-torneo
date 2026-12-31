@@ -67,7 +67,14 @@ export type Paso =
       angulo?: number;
     }
   /** Un salto, en el sitio o hasta otro. */
-  | { haz: 'brinco'; a?: Punto; icono?: Icono; suceso?: Suceso }
+  | {
+      haz: 'brinco';
+      a?: Punto;
+      /** Con qué hoja vuela, si no es la de saltar. */
+      pose?: EstadoSprite;
+      icono?: Icono;
+      suceso?: Suceso;
+    }
   | {
       haz: 'pose';
       /** Sin pose, de pie y con la cara que tenga. */
@@ -506,6 +513,103 @@ export const MANIA: Record<Especie, (c: Contexto) => Paso[]> = {
   rana: saltitos,
 };
 
+/* ------------------------------------------------- contenta de verdad, o sola */
+
+/** Unos brincos con su hoja, hacia donde haya sitio. */
+function aBrincos(c: Contexto, cuantos: number, largo: number): Paso[] {
+  const pasos: Paso[] = [];
+  let rumbo = rumboLibre(c);
+  let aqui = c.punto;
+  for (let i = 0; i < cuantos; i += 1) {
+    aqui = haciaAlla(c, aqui, rumbo, largo);
+    pasos.push({ haz: 'brinco', a: aqui, pose: 'feliz', suceso: i === 0 ? 'fiesta' : undefined });
+    rumbo += entre(c.dado, -1.2, 1.2);
+  }
+  return pasos;
+}
+
+/** Su gracia: la hoja `feliz`, a la manera de cada especie. */
+export function deAlegria(c: Contexto): Paso[] {
+  const enElSitio = (veces: number, suceso: Suceso) => gesto(c, 'feliz', veces, { suceso });
+  switch (c.especie) {
+    case 'conejo':
+      return [...aBrincos(c, varias(c, 2, 3), 34), gesto(c, 'happy', 1)];
+    case 'zorro':
+      return [gesto(c, 'sit', 1), ...aBrincos(c, 2, 46), gesto(c, 'happy', 1, { icono: 'destello' })];
+    case 'rana': {
+      // Canta, da sus saltos y vuelve a cantar.
+      const rumbo = rumboLibre(c);
+      const alli = haciaAlla(c, c.punto, rumbo, 40);
+      return [
+        enElSitio(2, 'canto'),
+        { haz: 'brinco', a: alli },
+        { haz: 'brinco', a: haciaAlla(c, alli, rumbo, 40) },
+        gesto(c, 'feliz', 1),
+      ];
+    }
+    case 'perro':
+      // Tantas vueltas marean.
+      return [enElSitio(varias(c, 3, 4), 'juego'), gesto(c, 'sit', 1)];
+    case 'gatito':
+    case 'hamster':
+      return [gesto(c, 'feliz', varias(c, 2, 4))];
+    case 'ninfa':
+    case 'pinguino':
+      return [enElSitio(varias(c, 2, 3), 'canto')];
+    default:
+      return [enElSitio(varias(c, 2, 3), 'fiesta')];
+  }
+}
+
+/** El sitio más apartado de las demás que no le pille lejísimos. */
+function rinconApartado(c: Contexto): Punto {
+  const { x0, x1, y0, y1 } = c.suelo;
+  const medio = (y0 + y1) / 2;
+  let mejor = c.punto;
+  let nota = -Infinity;
+  for (const x of [x0 + 6, x1 - 6]) {
+    for (const y of [y0 + 8, medio, y1 - 8]) {
+      const sitio = fueraDeMuertos({ x, y }, c.muertos, c.suelo);
+      const hueco = Math.min(...c.vecinas.map((v) => distancia(sitio, v.punto)), 400);
+      const suya = hueco - distancia(sitio, c.punto) * 0.5;
+      if (suya > nota) {
+        nota = suya;
+        mejor = sitio;
+      }
+    }
+  }
+  return mejor;
+}
+
+/**
+ * La que tienen abandonada. Con la barra a medias, un suspiro o una mirada; en
+ * rojo, además, se aparta a ver cómo juegan las demás o se acerca al borde a
+ * buscar a su dueño.
+ */
+export function deAbandono(c: Contexto): Paso[] {
+  if (!llantoConstante(c.felicidad)) {
+    return [gesto(c, suerte(c, 0.5) ? 'suspiro' : 'espera', varias(c, 1, 2))];
+  }
+  const que = c.dado();
+  const despierta = masCercana(c, 0, Infinity, (v) => !v.durmiendo);
+  if (despierta && que < 0.45) {
+    return [
+      { haz: 'ir', a: rinconApartado(c) },
+      gesto(c, 'rincon', varias(c, 3, 5), { mira: despierta.uid }),
+      gesto(c, 'suspiro', varias(c, 1, 2)),
+    ];
+  }
+  if (que < 0.8) {
+    const cerca = { x: c.punto.x + entre(c.dado, -50, 50), y: c.suelo.y1 - entre(c.dado, 0, 14) };
+    return [
+      { haz: 'ir', a: fueraDeMuertos(cerca, c.muertos, c.suelo) },
+      gesto(c, 'espera', varias(c, 2, 4)),
+      ...(suerte(c, 0.5) ? [gesto(c, 'suspiro', 1)] : []),
+    ];
+  }
+  return [gesto(c, 'suspiro', varias(c, 2, 3))];
+}
+
 /** Los pasos de lo que le ha apetecido, a la manera de su edad. */
 export function guionDe(accion: Accion, c: Contexto): Paso[] {
   const seMueve = accion === 'deambular' || accion === 'correr';
@@ -560,6 +664,10 @@ function guionPropio(accion: Accion, c: Contexto): Paso[] {
       return [voz(c, c.especie === 'dinosaurio' ? 1 : varias(c, 2, 3))];
     case 'mania':
       return MANIA[c.especie](c);
+    case 'feliz':
+      return deAlegria(c);
+    case 'abandono':
+      return deAbandono(c);
     case 'quieta':
     default: {
       const pasos: Paso[] = [parada(entre(c.dado, QUIETA_MS[0], QUIETA_MS[1]))];
@@ -621,6 +729,8 @@ export function escenaDe(que: Interaccion, una: Contexto, otra: Contexto): Escen
         ],
       };
     }
+    case 'mimarse':
+      return mimarse(una, otra);
     case 'enfadarse':
       return {
         una: [llegar, cita, gesto(una, 'angry', 2, { mira: otra.uid, icono: 'enfado' }), alejarse(una, otra)],
@@ -669,6 +779,51 @@ export function escenaDe(que: Interaccion, una: Contexto, otra: Contexto): Escen
         ],
       };
   }
+}
+
+/**
+ * Lo que hace su especie con una amiga, y a veces la otra se lo devuelve. La
+ * que lo recibe se queda sentada, encantada.
+ */
+function mimarse(una: Contexto, otra: Contexto): Escena {
+  const cita: Paso = { haz: 'cita', tope: 9000 };
+  const devuelve = tramoDe(otra.felicidad) === 'bien' && suerte(una, 0.5);
+  const recibe = (c: Contexto, de: Contexto): Paso[] => [
+    gesto(c, 'sit', 2, { mira: de.uid }),
+    gesto(c, 'happy', 1),
+  ];
+  const da = (c: Contexto, a: Contexto): Paso[] => {
+    // La rana juega a pídola: por encima, y otra vez de vuelta.
+    if (c.especie === 'rana' && c === una) {
+      const hueco = huecoEntreDos(a.punto, c.suelo);
+      const lado = c.punto.x <= a.punto.x ? -1 : 1;
+      const alOtro = { x: a.punto.x - lado * hueco, y: a.punto.y + 2 };
+      const aEste = { x: a.punto.x + lado * hueco, y: a.punto.y + 2 };
+      if (Math.min(alOtro.x, aEste.x) >= c.suelo.x0 && Math.max(alOtro.x, aEste.x) <= c.suelo.x1) {
+        return [
+          { haz: 'brinco', a: alOtro, pose: 'juntas', icono: 'corazon', suceso: 'juego' },
+          gesto(c, 'sit', 1, { mira: a.uid }),
+          { haz: 'brinco', a: aEste, pose: 'juntas' },
+          gesto(c, 'happy', 1),
+        ];
+      }
+    }
+    return [gesto(c, 'juntas', 4, { mira: a.uid, icono: 'corazon', suceso: 'juego' }), gesto(c, 'happy', 1)];
+  };
+  return {
+    una: [
+      { haz: 'junto', a: otra.uid, hueco: 0.86 },
+      cita,
+      ...da(una, otra),
+      ...(devuelve ? [cita, ...recibe(una, otra)] : []),
+    ],
+    otra: [
+      parada(300, { mira: una.uid }),
+      cita,
+      ...recibe(otra, una),
+      ...(devuelve ? [cita, ...da(otra, una)] : []),
+    ],
+  };
 }
 
 function alejarse(c: Contexto, de: Contexto): Paso {
@@ -756,6 +911,11 @@ export function reaccionDe(suceso: Suceso, c: Contexto, foco: Punto): Paso[] | n
     return [susto, { haz: 'ir', a: lejos, marcha: corre }, mirar()];
   }
   if (suceso === 'rugido') return suerte(c, 0.6) ? [gesto(c, 'surprised', 1, { icono: 'sorpresa' })] : [mirar()];
+
+  // En rojo no se apunta: mira desde donde está cómo se divierten.
+  if ((suceso === 'juego' || suceso === 'fiesta') && puedeLlorar(c) && llantoConstante(c.felicidad)) {
+    return suerte(c, 0.7) ? [gesto(c, 'rincon', 2, { mira: foco }), gesto(c, 'suspiro', 1)] : null;
+  }
 
   if (!suerte(c, 0.25 + curiosa * 0.6)) return null;
   if (suceso === 'estiron') return [mirar()];

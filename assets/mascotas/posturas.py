@@ -94,14 +94,14 @@ def poner_poses(A):
 
 
 BASE_POSE = dict(ox=0, oy=0, rot=0, i=0, b=0, alza=0, flip=False, eyes='open', mouth='w', brows=None,
-                 blush=None, look=0, hrot=0, ll=(0, 0), rl=(0, 0), orejas=0, fx=(), mover=1.0, meneo=0.0, encoge=1.0)
+                 blush=None, look=0, hrot=0, ll=(0, 0), rl=(0, 0), orejas=0, fx=(), mover=1.0, meneo=0.0, encoge=1.0, vuelta=0)
 
 
 def variante(q, v):
     """La misma postura con la energía y la cara de cada peso."""
     q = dict(q, mover=v['move'] * 0.6 + 0.4 * (v['move'] > 0.5))
     if q['postura'] != 'dormir':
-        if v['side_eyes'] and q['eyes'] == 'open':
+        if v['side_eyes'] and q['eyes'] == 'open' and not q.get('viva'):
             q['eyes'] = v['side_eyes']
     q['fx'] = [f for f in q.get('fx', ()) if f[0] not in v['drop']]
     return q
@@ -116,7 +116,9 @@ def montar(g, ns):
         cv = np.zeros((g.G, g.G, 4), np.uint8)
         e = ns.get('BASE', g.BASE) * g.CHAR_SCALE * p['encoge']
         i, dormida = p['i'], p['postura'] == 'dormir'
-        Mg = T(p['ox'], p['oy']) @ S(e, e, PIV)
+        # `vuelta`: el bicho entero girado, para volteretas y cabriolas
+        Mg = T(p['ox'], p['oy']) @ R(p['vuelta'], (32, 46)) @ S(e, e, PIV)
+        p['rot'] = p['rot'] or p['vuelta']
         k = g.BODY_KX - 1
         ax, ay = (1 + k * 0.16, 1 + k * 0.55) if k < 0 else (1 + k * 0.25, 1 + k * 0.6)
         ay *= 1 + 0.05 * p['b']
