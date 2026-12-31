@@ -705,6 +705,36 @@ export function podiosDeResumenes(resumenes: ResumenMes[]): Podio[] {
     }));
 }
 
+/** Los resúmenes de una temporada, que es un año natural. */
+export function resumenesDeLaTemporada(
+  resumenes: ResumenMes[],
+  temporada: string
+): ResumenMes[] {
+  return resumenes.filter((r) => anoDe(r.mes) === temporada);
+}
+
+/**
+ * Las copas de cada uno en cada temporada.
+ *
+ * Las copas de los rangos son las de la temporada en curso: el 1 de enero
+ * vuelven a cero y hay que ganárselas otra vez. Las de los años anteriores no
+ * se pierden —siguen en el palmarés—, pero ya no desbloquean nada.
+ */
+export function copasPorTemporada(
+  resumenes: ResumenMes[]
+): Record<string, Record<string, number>> {
+  // Lo que cuenta como copa lo decide `trofeosPorJugador` y nadie más: los
+  // meses compartidos cuentan enteros y los pendientes no cuentan.
+  const trofeos = trofeosDeResumenes(resumenes);
+  const temporadas = [...new Set(trofeos.map((t) => anoDe(t.mes)))];
+  return Object.fromEntries(
+    temporadas.map((temporada) => [
+      temporada,
+      trofeosPorJugador(trofeos.filter((t) => anoDe(t.mes) === temporada)),
+    ])
+  );
+}
+
 /** Los trofeos, sacados de los resúmenes en vez de del historial entero. */
 export function trofeosDeResumenes(resumenes: ResumenMes[]): Trofeo[] {
   return resumenes

@@ -4,6 +4,7 @@ import {
   type Avatar,
   type AvatarEspecial,
 } from './avatares';
+import { PRIMERA_TEMPORADA } from './temporada';
 
 /**
  * Lo que se gana con las copas: avatares y títulos.
@@ -193,15 +194,22 @@ export type EleccionValida = {
 export function eleccionValida(
   copas: number,
   elegido: Eleccion,
-  campeonatos: string[] = []
+  campeonatos: string[] = [],
+  copasDeAntes = 0
 ): EleccionValida {
-  const avatar: Avatar = puedeLlevarEspecial(copas, elegido.avatar.especial)
+  // Lo que ya se lleva puesto se conserva aunque la temporada haya vuelto a
+  // cero: `copasDeAntes` son las copas de su mejor temporada cerrada, y sólo
+  // sirven para seguir llevando lo de entonces. Para desbloquear algo nuevo
+  // cuentan únicamente las de esta temporada, que son `copas`.
+  const heredadas = Math.max(copas, copasDeAntes);
+
+  const avatar: Avatar = puedeLlevarEspecial(heredadas, elegido.avatar.especial)
     ? elegido.avatar
     : { color: elegido.avatar.color, patron: elegido.avatar.patron };
 
   const pedido = tituloPorId(elegido.titulo);
   const titulo =
-    pedido && puedeLlevarTitulo(copas, pedido.id, campeonatos)
+    pedido && puedeLlevarTitulo(heredadas, pedido.id, campeonatos)
       ? pedido
       : tituloPorDefecto(copas, campeonatos);
 
@@ -297,4 +305,26 @@ export function desbloqueosEntre(antes: number, ahora: number): Desbloqueo[] {
  */
 export function avisadasTrasVer(antes: number, copas: number): number {
   return Math.max(antes, copas);
+}
+
+/**
+ * Hasta dónde dar por avisado al empezar a mirar, según la temporada.
+ *
+ * La marca no baja nunca dentro de una temporada, pero el 1 de enero las copas
+ * vuelven a cero y hay que volver a avisar de lo que se reconquiste: con la
+ * marca del año pasado, quien llegó a siete copas no vería un solo aviso en
+ * todo el año nuevo. Con la temporada apuntada al lado se sabe cuándo la marca
+ * ya no vale.
+ */
+export function avisadasDeLaTemporada(
+  apuntadas: number | null,
+  temporadaApuntada: string | null | undefined,
+  temporada: string
+): number {
+  if (!temporadaApuntada) {
+    // Antes de que existiera la temporada no había reinicio: lo apuntado es de
+    // la primera, y en cualquier otra no cuenta.
+    return temporada === PRIMERA_TEMPORADA ? (apuntadas ?? 0) : 0;
+  }
+  return temporadaApuntada === temporada ? (apuntadas ?? 0) : 0;
 }

@@ -73,6 +73,13 @@ export type PerfilLocal = {
    * enseñar el aviso otra vez mientras el servidor contesta.
    */
   rangosAvisados?: number | null;
+  /**
+   * La temporada a la que pertenece esa marca.
+   *
+   * Sin esto, quien acabó 2026 con siete copas no vería un solo aviso en 2027:
+   * la marca seguiría en siete y las copas volverían a cero.
+   */
+  temporadaAvisada?: string | null;
 };
 
 export function cargarPerfilLocal(): Promise<PerfilLocal | null> {

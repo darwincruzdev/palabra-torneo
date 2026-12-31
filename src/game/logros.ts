@@ -147,6 +147,23 @@ export type Logro = {
 export const MITICOS = ['mesPerfecto', 'centenario', 'dinastia'] as const;
 
 /**
+ * Los logros que no se reinician nunca.
+ *
+ * Los tres míticos y el INMORTAL son la historia de la liga: lo que cuesta un
+ * año entero no se borra porque cambie el calendario. Todo lo demás vuelve a
+ * cero el 1 de enero y hay que ganárselo otra vez, igual que las copas.
+ *
+ * La pegatina numerada del primero tampoco se pierde, pero ésa no va por aquí:
+ * sale de `primerosMiticos`, que mira la liga entera.
+ */
+export const PARA_SIEMPRE: readonly string[] = [...MITICOS, 'inmortal'];
+
+/** ¿Es de los que no se reinician? */
+export function esParaSiempre(logro: string): boolean {
+  return PARA_SIEMPRE.includes(logro);
+}
+
+/**
  * Cuántos tienen que haber jugado para comparar una jornada.
  *
  * "Ser el único que acierta" o "tener el mejor resultado" no significan nada en
@@ -917,9 +934,12 @@ function liderEnSolitario(filas: FilaClasificacion[]): string | null {
 export function indiceDeLiga(
   torneo: Torneo,
   historial: DiaTorneo[],
-  hoy: string
+  hoy: string,
+  desde?: string
 ): IndiceLiga {
-  const dias = [...historial].sort((a, b) => a.fecha.localeCompare(b.fecha));
+  const dias = [...historial]
+    .filter((d) => (desde ? d.fecha >= desde : true))
+    .sort((a, b) => a.fecha.localeCompare(b.fecha));
 
   /**
    * La liga entera, desde su primera jornada.
@@ -936,6 +956,10 @@ export function indiceDeLiga(
    * Es una copia del torneo con la frontera movida, no un cálculo nuevo: la
    * clasificación, el palmarés y las balas son los de siempre, preguntados por
    * un periodo más largo.
+   *
+   * Con `desde` se pregunta por un periodo más corto, que es lo que hace falta
+   * para los logros de una temporada: los del año en curso cuentan desde el 1
+   * de enero, y los que no se reinician nunca se miden con el índice entero.
    */
   const completa: Torneo = {
     ...torneo,
@@ -1033,6 +1057,41 @@ export function medirLogros(indice: IndiceLiga, uid: string): Map<string, Medida
 }
 
 /** Lo de todos los miembros de la liga, de una sola pasada por el historial. */
+/**
+ * Lo medido de esta temporada, con lo que no se reinicia traído de siempre.
+ *
+ * `deLaTemporada` sale del índice cortado por el 1 de enero y `deSiempre` del
+ * índice entero. Los míticos y el INMORTAL se quedan con lo de siempre; el
+ * resto, con lo de la temporada.
+ */
+export function medirTemporada(
+  deLaTemporada: Map<string, Medida>,
+  deSiempre: Map<string, Medida>
+): Map<string, Medida> {
+  const medido = new Map(deLaTemporada);
+  for (const logro of PARA_SIEMPRE) {
+    const suyo = deSiempre.get(logro);
+    if (suyo) medido.set(logro, suyo);
+  }
+  return medido;
+}
+
+/** Lo mismo, para toda la liga. */
+export function medirLigaTemporada(
+  deLaTemporada: Map<string, Map<string, Medida>>,
+  deSiempre: Map<string, Map<string, Medida>>
+): Map<string, Map<string, Medida>> {
+  const porJugador = new Map<string, Map<string, Medida>>();
+  const todos = new Set([...deLaTemporada.keys(), ...deSiempre.keys()]);
+  for (const uid of todos) {
+    porJugador.set(
+      uid,
+      medirTemporada(deLaTemporada.get(uid) ?? new Map(), deSiempre.get(uid) ?? new Map())
+    );
+  }
+  return porJugador;
+}
+
 export function medirLiga(indice: IndiceLiga): Map<string, Map<string, Medida>> {
   return new Map(indice.miembros.map((uid) => [uid, medirLogros(indice, uid)]));
 }
@@ -1192,15 +1251,30 @@ export function tieneElPrimero(
  */
 export function logrosSinAvisar(
   medido: Map<string, Medida>,
-  avisados: readonly string[]
+  avisados: readonly string[],
+  temporada?: string
 ): Logro[] {
   const ya = new Set(avisados);
   return LOGROS.filter(
     (logro) =>
       logro.categoria !== 'basico' &&
       medido.get(logro.id)?.desbloqueado &&
-      !ya.has(logro.id)
+      !ya.has(claveDeAviso(logro.id, temporada))
   );
+}
+
+/**
+ * Cómo se apunta un logro ya avisado.
+ *
+ * Lo que se reinicia se apunta con la temporada delante, para que al volver a
+ * ganarlo en enero vuelva a salir el pop-up: es un logro nuevo, aunque se
+ * llame igual. Los que no se reinician se apuntan a secas y no vuelven a
+ * avisar nunca. Sin temporada —las pruebas y lo de antes del parche— se apunta
+ * todo a secas, que es como estaba.
+ */
+export function claveDeAviso(logro: string, temporada?: string): string {
+  if (!temporada || esParaSiempre(logro)) return logro;
+  return `${temporada}:${logro}`;
 }
 
 /**
@@ -1212,10 +1286,13 @@ export function logrosSinAvisar(
  */
 export function avisadosTrasVer(
   avisados: readonly string[],
-  medido: Map<string, Medida>
+  medido: Map<string, Medida>,
+  temporada?: string
 ): string[] {
   const ya = new Set(avisados);
-  for (const logro of logrosSinAvisar(medido, avisados)) ya.add(logro.id);
+  for (const logro of logrosSinAvisar(medido, avisados, temporada)) {
+    ya.add(claveDeAviso(logro.id, temporada));
+  }
   return [...ya].sort();
 }
 

@@ -25,6 +25,7 @@ import {
   colistaDestacado,
   liderDestacado,
   resumirMeses,
+  copasPorTemporada,
   trofeosDeResumenes,
   trofeosPorJugador,
   aplicarDesempate,
@@ -85,16 +86,24 @@ import {
   mesDe,
   mesSiguiente,
   primerDiaDelMes,
+  inicioDeTemporada,
+  temporadaDe,
   ultimoDiaDelMes,
 } from '../game/temporada';
 import { avatarInicial, normalizarAvatar } from '../game/avatares';
-import { avisadasTrasVer, copasSonFiables, hayQueApuntarCopas } from '../game/rangos';
+import {
+  avisadasDeLaTemporada,
+  avisadasTrasVer,
+  copasSonFiables,
+  hayQueApuntarCopas,
+} from '../game/rangos';
 import {
   avisadosTrasVer,
   claveDeMitico,
   indiceDeLiga,
   logrosSinAvisar,
   medirLiga,
+  medirLigaTemporada,
   miticosSinAvisar,
   primerosMiticos,
   sprayValido,
@@ -273,6 +282,15 @@ type Estado = {
   copasFiables: boolean;
   /** Hasta cuántas copas se le avisó de lo que desbloqueaba. */
   rangosAvisados: number | null;
+  /**
+   * Las copas de su mejor temporada cerrada.
+   *
+   * No desbloquean nada: sólo mantienen puesto lo que ya llevaba puesto cuando
+   * la temporada volvió a cero.
+   */
+  copasDeAntes: number;
+  /** La temporada en curso: el año. */
+  temporada: string;
   marcarRangosAvisados: () => Promise<void>;
   /**
    * Lo que lleva hecho cada jugador de esa liga, o null si falta el historial.
@@ -530,6 +548,8 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const [avatar, setAvatar] = useState<Avatar>(() => normalizarAvatar(null));
   const [titulo, setTitulo] = useState<string | null>(null);
   const [rangosAvisados, setRangosAvisados] = useState<number | null>(null);
+  /** A qué temporada pertenece esa marca: la del año pasado ya no vale. */
+  const [temporadaAvisada, setTemporadaAvisada] = useState<string | null>(null);
   const [copasCache, setCopasCache] = useState<number | null>(null);
   /** ¿Ha contestado ya la lista de torneos? Vacía y sin contestar no es lo mismo. */
   const [torneosCargados, setTorneosCargados] = useState(false);
@@ -599,6 +619,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       setAvatar(normalizarAvatar(guardado.avatar));
       setTitulo(guardado.titulo ?? null);
       setRangosAvisados(guardado.rangosAvisados ?? null);
+      setTemporadaAvisada(guardado.temporadaAvisada ?? null);
       setLetraGrande(guardado.letraGrande === true);
       if (guardado.configurado) setConfigurado(true);
     });
@@ -647,6 +668,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
           // El del servidor manda: es el que sabe si ya se le avisó desde otro
           // aparato. Sin él, lo que hubiera en el móvil.
           setRangosAvisados((previo) => perfil.rangosAvisados ?? previo);
+          setTemporadaAvisada((previo) => perfil.temporadaAvisada ?? previo);
           setLogrosAvisados(perfil.logrosAvisados);
           setMiticosAvisados(perfil.miticosAvisados);
           setCopasCache(perfil.copas);
@@ -756,6 +778,14 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
   }, [uid, sesion.usuario, enHora]);
   const hoy = useHoy();
   /**
+   * La temporada en curso: el año.
+   *
+   * El 1 de enero las copas de los meses y los logros vuelven a cero y hay que
+   * ganárselos otra vez. Nada se borra —todo sale del historial—: lo del año
+   * pasado se queda en el palmarés, que es donde se luce.
+   */
+  const temporada = temporadaDe(hoy);
+  /**
    * Una escucha por torneo, pero sólo de la temporada en curso.
    *
    * La ventana se estira hasta mañana aunque se salga del mes: las blueshells
@@ -846,11 +876,30 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
             [torneoId]: ganadoPorDia(viejas, uid),
           }));
         }
+        /**
+         * Dos medidas: la de la temporada y la de siempre.
+         *
+         * Los logros vuelven a cero el 1 de enero, menos los míticos y el
+         * INMORTAL, que son la historia de la liga. La pegatina numerada del
+         * primero también sale del índice entero: ser el primero de la liga no
+         * se pierde porque cambie el calendario.
+         *
+         * Cuando la liga entera cabe dentro de la temporada no hay dos medidas
+         * que hacer: es la misma.
+         */
         const indice = indiceDeLiga(torneo, historial, hoy);
-        const porJugador = medirLiga(indice);
+        const deSiempre = medirLiga(indice);
+        const desde = inicioDeTemporada(hoy);
+        const empiezaDentro = (historial[0]?.fecha ?? desde) >= desde;
+        const porJugador = empiezaDentro
+          ? deSiempre
+          : medirLigaTemporada(
+              medirLiga(indiceDeLiga(torneo, historial, hoy, desde)),
+              deSiempre
+            );
         setLogrosPorLiga((previo) => ({
           ...previo,
-          [torneoId]: { porJugador, primeros: primerosMiticos(indice, porJugador) },
+          [torneoId]: { porJugador, primeros: primerosMiticos(indice, deSiempre) },
         }));
         // De todo el historial sólo se conservan mis partidas: son las que
         // alimentan las estadísticas, y son treinta al mes en vez de todas.
@@ -1216,11 +1265,31 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     if (!uid) return 0;
     return torneos.reduce(
       (suma, torneo) =>
-        suma +
-        (trofeosPorJugador(trofeosDeResumenes(resumenes[torneo.id] ?? []))[uid] ?? 0),
+        suma + (copasPorTemporada(resumenes[torneo.id] ?? [])[temporada]?.[uid] ?? 0),
       0
     );
-  }, [torneos, resumenes, uid]);
+  }, [torneos, resumenes, uid, temporada]);
+  /**
+   * Las copas de su mejor temporada ya cerrada.
+   *
+   * No desbloquean nada: sólo sirven para que lo que llevaba puesto el 31 de
+   * diciembre le siga valiendo. El avatar y el título con los que cerró el año
+   * son suyos; lo demás vuelve a estar por ganar.
+   */
+  const copasDeAntes = useMemo(() => {
+    if (!uid) return 0;
+    const porTemporada: Record<string, number> = {};
+    for (const torneo of torneos) {
+      const suyas: Record<string, Record<string, number>> = copasPorTemporada(
+        resumenes[torneo.id] ?? []
+      );
+      for (const [suya, cuenta] of Object.entries(suyas)) {
+        if (suya >= temporada) continue;
+        porTemporada[suya] = (porTemporada[suya] ?? 0) + (cuenta[uid] ?? 0);
+      }
+    }
+    return Math.max(0, ...Object.values(porTemporada));
+  }, [torneos, resumenes, uid, temporada]);
   /**
    * Los años que he ganado, en cualquiera de mis ligas.
    *
@@ -1301,6 +1370,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         titulo: suTitulo,
         configurado: true,
         rangosAvisados,
+        temporadaAvisada,
       });
       if (!uid || !datos.hayFirebase) return;
       /**
@@ -1320,7 +1390,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         suTitulo
       );
     },
-    [uid, torneos, titulo, rangosAvisados]
+    [uid, torneos, titulo, rangosAvisados, temporadaAvisada]
   );
   /**
    * Da por avisado lo que lleva ganado, para no repetirle el mismo aviso.
@@ -1328,9 +1398,20 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
    * Nunca baja: las copas pueden bajar si un mes empatado se decide al revés, y
    * si esto bajara con ellas volvería a avisar de lo mismo al recuperarlas.
    */
+  /**
+   * Hasta dónde se le avisó **en esta temporada**.
+   *
+   * Es lo que ve la pantalla: la marca del año pasado no cuenta, porque las
+   * copas de entonces tampoco cuentan ya.
+   */
+  const avisadasEstaTemporada = useMemo(
+    () => avisadasDeLaTemporada(rangosAvisados, temporadaAvisada, temporada),
+    [rangosAvisados, temporadaAvisada, temporada]
+  );
   const marcarRangosAvisados = useCallback(async () => {
-    const hasta = avisadasTrasVer(rangosAvisados ?? 0, copas);
+    const hasta = avisadasTrasVer(avisadasEstaTemporada, copas);
     setRangosAvisados(hasta);
+    setTemporadaAvisada(temporada);
     const perfilLocal = await cargarPerfilLocal();
     await guardarPerfilLocal({
       nombre: perfilLocal?.nombre ?? nombre,
@@ -1339,10 +1420,11 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       configurado: perfilLocal?.configurado,
       letraGrande: perfilLocal?.letraGrande,
       rangosAvisados: hasta,
+      temporadaAvisada: temporada,
     });
     if (!uid || !datos.hayFirebase) return;
-    await datos.guardarRangosAvisados(uid, hasta).catch(() => {});
-  }, [uid, copas, rangosAvisados, nombre, avatar, titulo]);
+    await datos.guardarRangosAvisados(uid, hasta, temporada).catch(() => {});
+  }, [uid, copas, avisadasEstaTemporada, nombre, avatar, titulo, temporada]);
   const cambiarLetraGrande = useCallback(
     async (valor: boolean) => {
       setLetraGrande(valor);
@@ -2299,9 +2381,9 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     (torneoId: string) => {
       const medido = uid ? logrosPorLiga[torneoId]?.porJugador.get(uid) : null;
       if (!medido) return [];
-      return logrosSinAvisar(medido, logrosAvisados[torneoId] ?? []);
+      return logrosSinAvisar(medido, logrosAvisados[torneoId] ?? [], temporada);
     },
-    [uid, logrosPorLiga, logrosAvisados]
+    [uid, logrosPorLiga, logrosAvisados, temporada]
   );
   const miticosNuevosDe = useCallback(
     (torneoId: string) => {
@@ -2316,7 +2398,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     async (torneoId: string) => {
       const medido = uid ? logrosPorLiga[torneoId]?.porJugador.get(uid) : null;
       if (!medido) return;
-      const hasta = avisadosTrasVer(logrosAvisados[torneoId] ?? [], medido);
+      const hasta = avisadosTrasVer(logrosAvisados[torneoId] ?? [], medido, temporada);
       setLogrosAvisados((previo) => ({ ...previo, [torneoId]: hasta }));
       if (!uid || !datos.hayFirebase) return;
       await datos.guardarLogrosAvisados(uid, torneoId, hasta).catch(() => {});
@@ -2347,9 +2429,11 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     avatar,
     titulo,
     copas,
+    copasDeAntes,
     copasFiables,
-    rangosAvisados,
+    rangosAvisados: avisadasEstaTemporada,
     marcarRangosAvisados,
+    temporada,
     perfilConfigurado: configurado,
     torneos,
     jornadas,

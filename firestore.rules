@@ -128,7 +128,12 @@ service cloud.firestore {
           || (request.resource.data.copas is int && request.resource.data.copas >= 0))
         && (!('rangosAvisados' in request.resource.data)
           || (request.resource.data.rangosAvisados is int
-              && request.resource.data.rangosAvisados >= 0));
+              && request.resource.data.rangosAvisados >= 0))
+        // A qué temporada pertenece esa marca, para que el 1 de enero deje de
+        // valer y los avisos vuelvan a salir.
+        && (!('temporadaAvisada' in request.resource.data)
+          || (request.resource.data.temporadaAvisada is string
+              && request.resource.data.temporadaAvisada.matches('^[0-9]{4}$')));
     }
 
     // Lo ya avisado de los logros, por liga. Aquí sólo se cierra la forma: son

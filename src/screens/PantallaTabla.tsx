@@ -112,6 +112,7 @@ export function PantallaTabla({
     campeonatos: misCampeonatos,
     ladderDe,
     copas,
+    copasDeAntes,
     titulo: mioTitulo,
   } = useApp();
   const [vista, setVista] = useState<Vista>('mes');
@@ -197,8 +198,12 @@ export function PantallaTabla({
    */
   const tituloDeLaFila = (fila: FilaClasificacion) =>
     fila.uid === uid
-      ? eleccionValida(copas, { avatar: fila.avatar, titulo: mioTitulo }, misCampeonatos)
-          .titulo
+      ? eleccionValida(
+          copas,
+          { avatar: fila.avatar, titulo: mioTitulo },
+          misCampeonatos,
+          copasDeAntes
+        ).titulo
       : tituloPorId(fila.titulo);
   const detalle = `Temporada ${mesLargo(mes).split(' de ')[0]} · quedan ${diasQueQuedan(hoy)} jornadas`;
 
@@ -570,6 +575,10 @@ export function PantallaTabla({
                     <Medallero medallas={medallasDe[quien]} />
                   </View>
                 ))}
+                <Sutil>
+                  La vitrina no se vacía nunca. Las copas de los rangos vuelven a cero
+                  cada 1 de enero, pero los meses ganados se quedan aquí para siempre.
+                </Sutil>
               </Tarjeta>
             )}
             {podios.length === 0 && <Sutil>Todavía no se ha cerrado ningún mes.</Sutil>}
