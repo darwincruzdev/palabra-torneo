@@ -731,6 +731,8 @@ export function escenaDe(que: Interaccion, una: Contexto, otra: Contexto): Escen
     }
     case 'mimarse':
       return mimarse(una, otra);
+    case 'bailar':
+      return bailar(una, otra);
     case 'enfadarse':
       return {
         una: [llegar, cita, gesto(una, 'angry', 2, { mira: otra.uid, icono: 'enfado' }), alejarse(una, otra)],
@@ -823,6 +825,28 @@ function mimarse(una: Contexto, otra: Contexto): Escena {
       ...recibe(otra, una),
       ...(devuelve ? [cita, ...da(otra, una)] : []),
     ],
+  };
+}
+
+/**
+ * Un baile en pareja: cada una el de su especie, a la vez y mirándose. A la
+ * mitad pegan un bote las dos y siguen.
+ */
+function bailar(una: Contexto, otra: Contexto): Escena {
+  const cita: Paso = { haz: 'cita', tope: 9000 };
+  const antes = varias(una, 3, 4);
+  const luego = varias(una, 2, 3);
+  const baila = (c: Contexto, con: Contexto): Paso[] => [
+    cita,
+    gesto(c, 'baile', antes, { mira: con.uid, icono: 'nota', suceso: 'juego' }),
+    { haz: 'brinco' },
+    cita,
+    gesto(c, 'baile', luego, { mira: con.uid, icono: 'nota' }),
+    gesto(c, 'happy', 1, { icono: 'corazon' }),
+  ];
+  return {
+    una: [{ haz: 'junto', a: otra.uid, hueco: 1.05 }, ...baila(una, otra)],
+    otra: [parada(300, { mira: una.uid }), ...baila(otra, una)],
   };
 }
 

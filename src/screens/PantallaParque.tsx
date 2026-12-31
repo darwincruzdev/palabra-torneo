@@ -14,7 +14,7 @@ import { Emblema } from '../components/Emblema';
 import { Hoja } from '../components/Hoja';
 import { Texto } from '../components/Texto';
 import { Boton, Sutil } from '../components/ui';
-import { FondoParque, HojasSueltas, VistaVolador } from '../components/EntornoParque';
+import { FondoParque, HojasSueltas, useFondoDelParque, VistaVolador } from '../components/EntornoParque';
 import { IconoParque } from '../components/IconoParque';
 import { ritmoDe } from '../components/ritmos';
 import { VistaMascota } from '../components/VistaMascota';
@@ -750,8 +750,8 @@ export function PantallaParque({
     apetece, no cuando lo diga el reloj: un parque que se apaga a una hora fija
     es un horario, no un sitio vivo.
   */
-  const hora = new Date().getHours();
-  const noche = hora >= 21 || hora < 7;
+  const { sitio, hora } = useFondoDelParque();
+  const noche = hora === 'noche';
 
   return (
     <View style={[estilos.pantalla, { paddingTop: insets.top }]}>
@@ -783,13 +783,13 @@ export function PantallaParque({
           })
         }
       >
-        <View style={[estilos.cielo, noche && estilos.cieloNoche]} />
-        <View style={estilos.hierba} />
-        {medidas.ancho > 0 && <FondoParque entorno={entorno} noche={noche} />}
+        {medidas.ancho > 0 && <FondoParque entorno={entorno} suelo={suelo} sitio={sitio} hora={hora} />}
 
         {medidas.ancho > 0 && orden.length === 0 && (
           <View style={estilos.vacio}>
-            <Sutil>Aquí no hay todavía ninguna mascota. Adopta la tuya y ábrele la verja.</Sutil>
+            <View style={estilos.cartel}>
+              <Sutil>Aquí no hay todavía ninguna mascota. Adopta la tuya y ábrele la verja.</Sutil>
+            </View>
           </View>
         )}
 
@@ -816,7 +816,7 @@ export function PantallaParque({
           );
         })}
 
-        {medidas.ancho > 0 && <HojasSueltas entorno={entorno} />}
+        {medidas.ancho > 0 && <HojasSueltas entorno={entorno} sitio={sitio} />}
         {volando && (
           <VistaVolador tipo={volando} noche={noche} x={vuelo.x} y={vuelo.y} suelo={suelo} />
         )}
@@ -1013,23 +1013,8 @@ const estilos = StyleSheet.create({
     borderWidth: 1,
     borderColor: colores.borde,
   },
-  cielo: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: '27%',
-    backgroundColor: '#2C4A6B',
-  },
-  cieloNoche: { backgroundColor: '#141C2B' },
-  hierba: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: '75%',
-    backgroundColor: '#24351F',
-  },
+  // El fondo es claro casi todo el día: el texto, sobre oscuro.
+  cartel: { backgroundColor: 'rgba(10,13,18,0.78)', borderRadius: radio.tarjeta, padding: espaciado.md },
   vacio: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: espaciado.lg },
 
   // El ancla de la mascota es donde pisa, así que la caja cuelga de ahí.

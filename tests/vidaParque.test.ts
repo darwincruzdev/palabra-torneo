@@ -352,7 +352,7 @@ describe('las poses empiezan y acaban', () => {
 describe('ninguna pose se queda a medias', () => {
   it('las que tienen principio y fin salen enteras, y ninguna es un parpadeo', () => {
     const ENTERAS = ['sleep', 'wake', 'stretch', 'jump', 'call', 'surprised', 'groom', 'happy', 'play', 'sad', 'envidia',
-      'feliz', 'juntas', 'espera', 'suspiro', 'rincon'];
+      'feliz', 'juntas', 'espera', 'suspiro', 'rincon', 'baile'];
     for (const semilla of ['e1', 'e2']) {
       const m = parqueLleno(semilla, 1);
       const desde = new Map<string, { pose: string; t: number }>();

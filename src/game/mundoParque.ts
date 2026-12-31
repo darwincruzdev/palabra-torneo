@@ -371,8 +371,8 @@ export function poseDe(v: Ser, ahora: number): EstadoSprite {
   }
 }
 
-/** Las que están dibujadas mirando a la derecha y nada más. */
-const DE_PERFIL: readonly EstadoSprite[] = ['sit', 'sniff', 'stretch', 'trip', 'envidia', 'feliz', 'juntas', 'rincon'];
+/** Las que están dibujadas mirando a la derecha y nada más. En `baile`, para que la pareja se haga de espejo. */
+const DE_PERFIL: readonly EstadoSprite[] = ['sit', 'sniff', 'stretch', 'trip', 'envidia', 'feliz', 'juntas', 'rincon', 'baile'];
 
 /** Si esa pose hay que pintarla dada la vuelta. */
 export function espejoDe(v: Ser, pose: EstadoSprite): boolean {

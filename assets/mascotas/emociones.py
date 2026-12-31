@@ -1,14 +1,16 @@
 """Lo que se le nota a una mascota según cómo la cuiden.
 
-Tres familias de hojas, sobre el mismo esqueleto que las demás (posturas.py):
+Tres familias de hojas, sobre el mismo esqueleto que las demás (posturas.py;
+el baile, de pie, con el de siempre):
 
   feliz, juntas        de contenta: una a solas y otra con una amiga al lado
+  baile                el suyo: lo bailan dos a la vez, cada una a su manera
   mimo_*               lo que hace al acariciarla: cabeza, barriga y pies
   espera, suspiro, rincon   de abandonada
 
 Las de perfil miran a la derecha; a la izquierda, la app espeja la hoja.
 
-Al ejecutarlo sólo añade estas once poses: las hojas de la adulta, dentro de los
+Al ejecutarlo sólo añade estas doce poses: las hojas de la adulta, dentro de los
 paquetes de las otras edades y en los dos ficheros de anclajes. Si se rehacen los
 paquetes con edades.py, hay que pasar después envidia.py y éste.
 
@@ -626,7 +628,7 @@ def c_corte(a, b):
 
 # ---------------------------------------------------------------- las hojas
 POSES = ('feliz', 'juntas', 'mimo_cabeza', 'mimo_barriga', 'mimo_pies', 'triste_cabeza', 'triste_barriga', 'triste_pies',
-         'espera', 'suspiro', 'rincon')
+         'espera', 'suspiro', 'rincon', 'baile')
 # Hacia dónde miran: las demás, de frente. Lo lee el que coloca los accesorios.
 DE_LADO = {('unicornio', 'feliz'), ('zorro', 'feliz')}
 
@@ -635,6 +637,73 @@ def vista_de(especie, pose):
     if (especie, pose) in DE_LADO or pose == 'rincon' or pose == 'juntas' and especie != 'zorro':
         return 'der'
     return 'frente'
+
+
+def del_reves(p):
+    """El mismo paso, hacia el otro lado."""
+    q = {**p, **{k: -p[k] for k in ('ox', 'rot', 'hrot', 'hdx') if k in p}}
+    for a, b in (('lh', 'rh'), ('rh', 'lh')):
+        if b in p:
+            q[a] = (64 - p[b][0], p[b][1])
+    for a, b in (('ll', 'rl'), ('rl', 'll')):
+        q[a] = (-p[b][0], p[b][1]) if b in p else (0, 0)
+    if 'fx' in p:
+        q['fx'] = [(f[0], 64 - f[1], *f[2:]) for f in p['fx']]
+    return q
+
+
+ABAJO_L, ABAJO_R = (17.5, 50), (46.5, 50)
+# Medio compás de cada baile: el otro medio es lo mismo hacia el otro lado.
+PASOS = {
+    # Botes de lado a lado, con las manos arriba en lo alto.
+    'conejo': [dict(ox=-4, sx=1.06, sy=0.9, rot=-5, lh=(14, 49), rh=(47, 46)),
+               dict(ox=-2, oy=-6, sx=0.96, sy=1.05, rot=4, hrot=4, lh=(10, 32), rh=(54, 32), ll=(-1, -2), rl=(2, -2)),
+               dict(ox=2, oy=-4, rot=6, hrot=5, lh=(11, 38), rh=(54, 34), ll=(-2, -1), rl=(1, -1))],
+    # La discoteca: un dedo al cielo y la otra mano a la cadera.
+    'dinosaurio': [dict(front=True, rot=6, hrot=3, lh=(20, 48), rh=(58, 25), rl=(1, 0), ll=(0, -3), fx=[('sparkle', 59, 12, 1)]),
+                   dict(front=True, rot=8, hrot=4, oy=-1, lh=(19, 47), rh=(59, 22), ll=(0, -4)),
+                   dict(front=True, rot=2, sx=1.03, sy=0.96, lh=(24, 45), rh=(41, 40))],
+    # Salsa: la cadera para un lado, las manos para el otro.
+    'gatito': [dict(ox=2, oy=-1, rot=-7, hrot=9, lh=(9, 38), rh=(39, 40), rl=(1, -2)),
+               dict(ox=3, rot=-9, hrot=12, oy=-1, lh=(8, 34), rh=(38, 37), rl=(2, -4)),
+               dict(ox=1, rot=-3, hrot=4, sy=0.96, sx=1.03, lh=(14, 43), rh=(46, 43))],
+    # Puñitos: uno arriba y otro abajo, a toda prisa.
+    'hamster': [dict(front=True, sx=1.06, sy=0.92, lh=(17, 36), rh=(44, 49), hrot=-6, ll=(0, -2)),
+                dict(front=True, oy=-3, lh=(20, 48), rh=(47, 35), hrot=4, rl=(0, -3)),
+                dict(front=True, sx=1.05, sy=0.93, lh=(16, 34), rh=(44, 48), hrot=-7, ll=(0, -3))],
+    # A cabezazos, que es como llevan el ritmo, y con las alas a medio abrir.
+    'ninfa': [dict(hdy=3.5, hrot=-4, sy=0.95, sx=1.03, lh=(9, 42), rh=(55, 42)),
+              dict(hdy=-1.5, hrot=7, rot=4, oy=-1, lh=(7, 34), rh=(57, 34), ll=(0, -3)),
+              dict(hdy=1, hrot=3, rot=3, lh=(9, 39), rh=(55, 39), ll=(0, -1))],
+    # Se mece entero, con los brazos en alto.
+    'panda': [dict(ox=-3, oy=-1, rot=6, hrot=3, lh=(12, 27), rh=(54, 30), ll=(0, -3)),
+              dict(ox=-5, oy=-1, rot=9, hrot=5, lh=(14, 24), rh=(56, 31), ll=(1, -5)),
+              dict(ox=-1, oy=-1, rot=3, sx=1.05, sy=0.94, lh=(11, 31), rh=(53, 31))],
+    # A la pata coja, cambiando de pata y con la lengua fuera.
+    'perro': [dict(oy=-1, rot=5, lh=(12, 45), rh=(53, 34), ll=(-2, -5)),
+              dict(oy=-6, rot=7, hrot=5, lh=(11, 40), rh=(54, 29), ll=(-3, -6), rl=(0, 1)),
+              dict(sx=1.06, sy=0.91, rot=2, lh=(14, 48), rh=(50, 48))],
+    # Tieso y de lado a lado, con las aletas abiertas.
+    'pinguino': [dict(rot=8, hrot=-3, lh=(8, 44), rh=(56, 40), ll=(-1, -4)),
+                 dict(rot=13, hrot=-4, ox=2, lh=(7, 40), rh=(57, 43), ll=(-2, -6)),
+                 dict(rot=5, lh=(9, 47), rh=(55, 47), ll=(0, -2))],
+    # Se agacha y salta abierta de patas.
+    'rana': [dict(sx=1.1, sy=0.84, lh=(12, 53), rh=(52, 53), rot=-3),
+             dict(oy=-7, sx=0.96, sy=1.05, rot=4, lh=(9, 30), rh=(55, 30), ll=(-4, -2), rl=(4, -2)),
+             dict(oy=-3, rot=6, hrot=4, lh=(9, 36), rh=(56, 30), ll=(-3, -1), rl=(3, -1))],
+    # El robot, a su ritmo: un brazo a cada esquina.
+    'tortuga': [dict(hdy=1.5, rot=3, lh=(10, 34), rh=(54, 51)),
+                dict(hdy=-1.5, rot=5, hrot=6, lh=(9, 31), rh=(55, 53), rl=(0, -3)),
+                dict(hdy=1, rot=2, hrot=3, lh=(11, 42), rh=(53, 42), rl=(0, -1))],
+    # De puntillas, como en el ballet.
+    'unicornio': [dict(oy=-1, sy=1.03, sx=0.98, rot=-4, hrot=5, lh=(21, 27), rh=(53, 40), rl=(4, -4), fx=[('sparkle', 7, 14, 0)]),
+                  dict(oy=-3, sy=1.05, sx=0.97, rot=-6, hrot=8, lh=(23, 25), rh=(56, 36), rl=(6, -6), fx=[('sparkle', 6, 11, 1)]),
+                  dict(sy=0.97, rot=-1, lh=(16, 36), rh=(48, 36), rl=(1, -1))],
+    # Se desliza de lado cruzando una pata, con la mano en el pecho.
+    'zorro': [dict(ox=-3, rot=6, hrot=-6, lh=(28, 45), rh=(55, 40), ll=(5, -1)),
+              dict(ox=0, rot=9, hrot=-9, oy=-1, lh=(29, 44), rh=(57, 35), ll=(8, -3)),
+              dict(ox=3, rot=3, hrot=-2, sx=1.03, sy=0.96, lh=(24, 47), rh=(52, 45), ll=(2, 0))],
+}
 
 
 def hojas(especie):
@@ -660,8 +729,14 @@ def hojas(especie):
     ojos, boca = {'perro': (parpadea, 'pant'), 'rana': ('happy', 'pant'), 'hamster': (parpadea, 'w'), 'pinguino': (parpadea, 'w'),
                   'ninfa': ('sleep', 'w'), 'zorro': ('happy', 'shout')}.get(especie, ('happy', 'w'))
     apagada = dict(apagada=True, **pena)
+    medio = [{'ox': 0, 'oy': 0, 'rot': 0, 'hrot': 0, 'lh': ABAJO_L, 'rh': ABAJO_R, **p} for p in PASOS[especie]]
+    cante = {'perro': 'pant', 'gatito': 'w', 'conejo': 'w', 'tortuga': 'w'}.get(especie, 'smile')
+    # Al cambiar de lado abre los ojos, para no pisar a la otra.
+    baile = [{**p, 'eyes': 'open' if i % 3 == 2 else 'happy', 'mouth': cante, 'blush': 'big'}
+             for i, p in enumerate(medio + [del_reves(p) for p in medio])]
     return {
         'feliz': feliz,
+        'baile': baile,
         'juntas': tira('juntas', ojos, boca, flip=especie == 'zorro', **alegre),
         'mimo_cabeza': tira('mimo_cabeza', 'happy', 'smile', **alegre),
         'mimo_barriga': tira('mimo_barriga', ['happy', 'happy', 'happy', 'happy', 'squeeze', 'happy'], 'shout', **alegre),
