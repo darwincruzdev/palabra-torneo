@@ -16,6 +16,7 @@ import {
   comidaDeLogro,
   logroPorId,
   logrosVisiblesDe,
+  pagaElLogro,
   pendientesPorCercania,
   resumenDeLogros,
   tieneElPrimero,
@@ -332,7 +333,15 @@ function Conseguido({
       </View>
       <View style={estilos.filaPie}>
         <Texto style={estilos.descripcion}>{logro.descripcion}</Texto>
-        {soyYo && <Texto style={estilos.comida}>🍎 {comidaDeLogro(logro)}</Texto>}
+        {/*
+          Los que ya estaban conseguidos antes de que la comida existiera no
+          pagan, así que enseñar su cifra en claro sería mentir.
+        */}
+        {soyYo && (
+          <Texto style={pagaElLogro(medida) ? estilos.comida : estilos.comidaApagada}>
+            🍎 {comidaDeLogro(logro)}
+          </Texto>
+        )}
       </View>
     </Tarjeta>
   );

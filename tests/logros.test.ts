@@ -3,7 +3,13 @@ import { describe, it } from 'node:test';
 import { AVATAR_POR_DEFECTO } from '../src/game/avatares';
 import { puntosDe } from '../src/game/evaluar';
 import { sumarDias } from '../src/game/fecha';
-import { COMIDA_POR_RAREZA, comidaDeLogro, comidaDeLogros } from '../src/game/logros';
+import {
+  COMIDA_POR_RAREZA,
+  PRIMER_DIA_DE_PAGA,
+  comidaDeLogro,
+  comidaDeLogros,
+  pagaElLogro,
+} from '../src/game/logros';
 import { TOPE_DESPENSA, adoptar, despensaDe } from '../src/game/mascotas';
 import {
   LOGROS,
@@ -1322,6 +1328,11 @@ describe('el giro de la pegatina', () => {
 });
 
 describe('la comida de los logros', () => {
+  /** El día de antes, para probar el filo del corte. */
+  function restarUnDia(fecha: string): string {
+    return sumarDias(fecha, -1);
+  }
+
   function medida(fecha: string | null): Medida {
     return { hechos: fecha ? 1 : 0, meta: 1, desbloqueado: !!fecha, fecha };
   }
@@ -1344,10 +1355,40 @@ describe('la comida de los logros', () => {
     const comun = LOGROS.find((l) => l.rareza === 'comun')!;
     const epico = LOGROS.find((l) => l.rareza === 'epico')!;
     const medido = new Map<string, Medida>([
-      [comun.id, medida('2026-03-01')],
-      [epico.id, medida('2026-05-09')],
+      [comun.id, medida('2027-03-01')],
+      [epico.id, medida('2027-05-09')],
     ]);
-    assert.deepEqual(comidaDeLogros(medido), { '2026-03-01': 2, '2026-05-09': 10 });
+    assert.deepEqual(comidaDeLogros(medido), { '2027-03-01': 2, '2027-05-09': 10 });
+  });
+
+  /**
+   * El estreno pagó de golpe los logros de meses atrás y llenó las despensas
+   * de toda la liga. Esto es lo que lo cierra: antes del corte, ni una.
+   */
+  it('lo conseguido antes del corte no paga nada', () => {
+    const comun = LOGROS.find((l) => l.rareza === 'comun')!;
+    const mitico = LOGROS.find((l) => l.rareza === 'mitico')!;
+    const medido = new Map<string, Medida>([
+      [comun.id, medida('2026-03-01')],
+      [mitico.id, medida(restarUnDia(PRIMER_DIA_DE_PAGA))],
+    ]);
+    assert.deepEqual(comidaDeLogros(medido), {});
+    // Ni aunque la mascota naciera después: no se arrastra al día de su alta.
+    assert.deepEqual(comidaDeLogros(medido, '2027-06-01'), {});
+  });
+
+  it('el primer día de la paga sí paga', () => {
+    const comun = LOGROS.find((l) => l.rareza === 'comun')!;
+    const medido = new Map<string, Medida>([[comun.id, medida(PRIMER_DIA_DE_PAGA)]]);
+    assert.deepEqual(comidaDeLogros(medido), { [PRIMER_DIA_DE_PAGA]: 2 });
+  });
+
+  it('pagaElLogro dice quién cobra', () => {
+    assert.equal(pagaElLogro(undefined), false);
+    assert.equal(pagaElLogro(medida(null)), false);
+    assert.equal(pagaElLogro(medida('2026-12-31')), false);
+    assert.equal(pagaElLogro(medida(PRIMER_DIA_DE_PAGA)), true);
+    assert.equal(pagaElLogro(medida('2027-07-07')), true);
   });
 
   it('lo que no está conseguido no paga', () => {
@@ -1357,36 +1398,36 @@ describe('la comida de los logros', () => {
 
   it('dos logros del mismo día suman', () => {
     const comunes = LOGROS.filter((l) => l.rareza === 'comun').slice(0, 2);
-    const medido = new Map(comunes.map((l) => [l.id, medida('2026-03-01')]));
-    assert.deepEqual(comidaDeLogros(medido), { '2026-03-01': 4 });
+    const medido = new Map(comunes.map((l) => [l.id, medida('2027-03-01')]));
+    assert.deepEqual(comidaDeLogros(medido), { '2027-03-01': 4 });
   });
 
   it('lo de antes de que naciera la mascota se cobra el día que nació', () => {
     const comun = LOGROS.find((l) => l.rareza === 'comun')!;
     const raro = LOGROS.find((l) => l.rareza === 'raro')!;
     const medido = new Map<string, Medida>([
-      [comun.id, medida('2026-01-05')],
-      [raro.id, medida('2026-09-09')],
+      [comun.id, medida('2027-01-05')],
+      [raro.id, medida('2027-09-09')],
     ]);
-    assert.deepEqual(comidaDeLogros(medido, '2026-06-01'), {
-      '2026-06-01': 2,
-      '2026-09-09': 5,
+    assert.deepEqual(comidaDeLogros(medido, '2027-06-01'), {
+      '2027-06-01': 2,
+      '2027-09-09': 5,
     });
   });
 
   it('entra en la despensa como una jornada más, con su tope', () => {
     // Todo junto el primer día: la despensa no se salta su techo por esto.
     const medido = new Map<string, Medida>(
-      LOGROS.map((l) => [l.id, medida('2020-01-01')])
+      LOGROS.map((l) => [l.id, medida(PRIMER_DIA_DE_PAGA)])
     );
-    const porDia = comidaDeLogros(medido, '2026-06-01');
+    const porDia = comidaDeLogros(medido, '2027-06-01');
     const total = Object.values(porDia).reduce((a, b) => a + b, 0);
     assert.ok(total > TOPE_DESPENSA, 'junto pagan más de lo que cabe');
-    const mascota = adoptar('panda', 'Tomate', Date.UTC(2026, 5, 1, 9), '2026-06-01');
+    const mascota = adoptar('panda', 'Tomate', Date.UTC(2027, 5, 1, 9), '2027-06-01');
     // El tope recorta lo que cruza la medianoche, así que el día del cobro se
     // tiene todo y al día siguiente queda la despensa llena y ni una más.
-    assert.equal(despensaDe(porDia, mascota, '2026-06-01'), total);
-    assert.equal(despensaDe(porDia, mascota, '2026-06-02'), TOPE_DESPENSA);
+    assert.equal(despensaDe(porDia, mascota, '2027-06-01'), total);
+    assert.equal(despensaDe(porDia, mascota, '2027-06-02'), TOPE_DESPENSA);
   });
 });
 

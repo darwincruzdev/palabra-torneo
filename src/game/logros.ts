@@ -168,6 +168,25 @@ export const COMIDA_POR_RAREZA: Record<Rareza, number> = {
   mitico: 50,
 };
 
+/**
+ * Desde cuándo pagan los logros.
+ *
+ * El día que esto se estrenó, cada cual tenía ya decenas de logros de meses
+ * atrás, y todos cobraron de golpe: despensas llenas sin jugar un día. La paga
+ * es para premiar lo que consigues, no para repartir un premio por el pasado,
+ * así que sólo cuentan los logros que caen a partir de esta fecha.
+ *
+ * Lo de antes no se cobra ni se devuelve: la despensa se calcula al vuelo, así
+ * que al poner esto la comida que nunca debió existir desaparece sola, y a
+ * quien ya la gastó `despensaDe` lo deja a cero, no en números rojos.
+ */
+export const PRIMER_DIA_DE_PAGA = '2027-01-01';
+
+/** ¿Paga este logro, o cayó antes de que la paga existiera? */
+export function pagaElLogro(medida: Medida | undefined): boolean {
+  return Boolean(medida?.desbloqueado && medida.fecha && medida.fecha >= PRIMER_DIA_DE_PAGA);
+}
+
 /** Lo que paga un logro, mire quien lo mire. */
 export function comidaDeLogro(logro: Logro): number {
   return COMIDA_POR_RAREZA[logro.rareza];
@@ -189,6 +208,8 @@ export function comidaDeLogros(
   for (const logro of LOGROS) {
     const medida = medido.get(logro.id);
     if (!medida?.desbloqueado || !medida.fecha) continue;
+    // Lo conseguido antes de que la paga existiera no cobra.
+    if (!pagaElLogro(medida)) continue;
     const fecha = desde && medida.fecha < desde ? desde : medida.fecha;
     porDia[fecha] = (porDia[fecha] ?? 0) + comidaDeLogro(logro);
   }
