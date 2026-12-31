@@ -37,7 +37,7 @@ import type {
   Ulti,
 } from '../tipos';
 import { comidaDePractica, jugadaParaCobro, type CobroPractica } from '../game/practica';
-import { esBaremoActual } from '../game/arcade';
+import { esBaremoActual, mejorDelMes } from '../game/arcade';
 import { fechaJuego } from '../game/fecha';
 import { jornadaSana } from '../game/jornadas';
 import { continua, type Jugada } from '../game/partida';
@@ -377,6 +377,66 @@ export async function guardarRecordArcade(
     cuerpo.arcadeAnterior = previa;
   }
   await setDoc(ref, cuerpo, { merge: true });
+}
+
+/* ------------------------------------------------------- arcade por meses */
+
+/** Donde vive la mejor ronda de alguien en un mes. */
+function refMarcaDelMes(uid: string, mes: string) {
+  return doc(baseDatos(), 'usuarios', uid, 'arcadeMeses', mes);
+}
+
+/** La mejor ronda que tiene apuntada esa persona en ese mes. */
+export async function leerMarcaDelMes(
+  uid: string,
+  mes: string
+): Promise<RecordArcade | null> {
+  const documento = await getDoc(refMarcaDelMes(uid, mes));
+  if (!documento.exists()) return null;
+  return comoRecordArcade(documento.data());
+}
+
+/**
+ * Apunta una ronda en su mes, si mejora lo que hubiera.
+ *
+ * Se lee antes de escribir porque la regla sólo deja mejorar: escribir una
+ * peor rebotaría, y lo que llega aquí puede venir de otro aparato donde la
+ * marca del mes era otra. Devuelve la que queda apuntada.
+ *
+ * Esto es lo que impide perder un mes. Hasta ahora sólo se guardaba el récord
+ * de siempre, así que la mejor ronda de diciembre dejaba de existir en cuanto
+ * alguien la batía en enero.
+ */
+export async function guardarMarcaDelMes(
+  uid: string,
+  mes: string,
+  record: RecordArcade
+): Promise<RecordArcade | null> {
+  const previa = await leerMarcaDelMes(uid, mes);
+  const mejor = mejorDelMes(record, previa);
+  if (!mejor) return previa;
+  await setDoc(refMarcaDelMes(uid, mes), mejor);
+  return mejor;
+}
+
+/**
+ * Las marcas de un mes de varias personas, para armar el ladder de una liga.
+ *
+ * Una lectura por miembro y mes. Quien no haya jugado ese mes no sale: no
+ * tiene documento, y no tenerlo es la forma de decir que no compitió.
+ */
+export async function leerMarcasDelMes(
+  uids: string[],
+  mes: string
+): Promise<Record<string, RecordArcade>> {
+  const marcas: Record<string, RecordArcade> = {};
+  await Promise.all(
+    uids.map(async (uid) => {
+      const suya = await leerMarcaDelMes(uid, mes).catch(() => null);
+      if (suya) marcas[uid] = suya;
+    })
+  );
+  return marcas;
 }
 
 /**
