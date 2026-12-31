@@ -13,6 +13,7 @@ import { fechaCorta } from '../game/fecha';
 import {
   LOGROS,
   MITICOS,
+  comidaDeLogro,
   logroPorId,
   logrosVisiblesDe,
   pendientesPorCercania,
@@ -141,6 +142,7 @@ export function PantallaLogros({ torneoId, volver }: Props) {
                       medida={medido.get(logro.id) as Medida}
                       uid={aQuienMiro as string}
                       numerada={tieneElPrimero(primeros, logro.id, aQuienMiro as string)}
+                      soyYo={soyYo}
                     />
                   ))}
                   {faltan.map((logro) => (
@@ -148,6 +150,7 @@ export function PantallaLogros({ torneoId, volver }: Props) {
                       key={logro.id}
                       logro={logro}
                       medida={medido.get(logro.id) as Medida}
+                      soyYo={soyYo}
                     />
                   ))}
                 </View>
@@ -306,11 +309,14 @@ function Conseguido({
   medida,
   uid,
   numerada,
+  soyYo,
 }: {
   logro: Logro;
   medida: Medida;
   uid: string;
   numerada: boolean;
+  /** La comida es de cada cual: en la pantalla de otro no pinta nada. */
+  soyYo: boolean;
 }) {
   return (
     <Tarjeta estilo={estilos.logro}>
@@ -324,12 +330,23 @@ function Conseguido({
         />
         {medida.fecha && <Texto style={estilos.fecha}>{fechaCorta(medida.fecha)}</Texto>}
       </View>
-      <Texto style={estilos.descripcion}>{logro.descripcion}</Texto>
+      <View style={estilos.filaPie}>
+        <Texto style={estilos.descripcion}>{logro.descripcion}</Texto>
+        {soyYo && <Texto style={estilos.comida}>🍎 {comidaDeLogro(logro)}</Texto>}
+      </View>
     </Tarjeta>
   );
 }
 
-function Pendiente({ logro, medida }: { logro: Logro; medida: Medida }) {
+function Pendiente({
+  logro,
+  medida,
+  soyYo,
+}: {
+  logro: Logro;
+  medida: Medida;
+  soyYo: boolean;
+}) {
   const secreto = logro.secreto === true;
   return (
     <Tarjeta estilo={[estilos.logro, estilos.apagado]}>
@@ -339,9 +356,12 @@ function Pendiente({ logro, medida }: { logro: Logro; medida: Medida }) {
           {secreto ? '???' : logro.texto}
         </Texto>
       </View>
-      <Texto style={estilos.descripcionApagada}>
-        {secreto ? logro.pista : logro.descripcion}
-      </Texto>
+      <View style={estilos.filaPie}>
+        <Texto style={estilos.descripcionApagada}>
+          {secreto ? logro.pista : logro.descripcion}
+        </Texto>
+        {soyYo && <Texto style={estilos.comidaApagada}>🍎 {comidaDeLogro(logro)}</Texto>}
+      </View>
       {/* Un secreto con barra de progreso dejaría de ser un secreto. */}
       {!secreto && medida.meta > 1 && (
         <>
@@ -359,6 +379,14 @@ function Pendiente({ logro, medida }: { logro: Logro; medida: Medida }) {
 }
 
 const estilos = StyleSheet.create({
+  filaPie: {
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: espaciado.sm,
+  },
+  comida: { color: colores.acento, fontSize: escala.micro },
+  comidaApagada: { color: colores.textoSuave, fontSize: escala.micro },
   pantalla: { flex: 1, backgroundColor: colores.fondo },
   contenido: { padding: espaciado.md, gap: espaciado.lg },
   jugadores: { flexDirection: 'row', flexWrap: 'wrap', gap: espaciado.xs },
