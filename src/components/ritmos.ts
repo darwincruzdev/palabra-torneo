@@ -73,6 +73,8 @@ export function ritmoDe(pose: EstadoSprite, hechura: Hechura, edad: Edad = 'adul
   }
   if (DE_DESCANSO.includes(pose) || DE_PENA.includes(pose)) return 'lento';
   if (DE_GRACIA.includes(pose)) return 'pausado';
+  // Al bailar, todas al mismo compás: si no, la pareja se descuadra.
+  if (pose === 'baile') return 'normal';
   // Fuera de su peso le falta fuelle hasta para respirar o poner caras.
   return hechura === 'normal' && edad !== 'vieja' ? 'normal' : 'pausado';
 }

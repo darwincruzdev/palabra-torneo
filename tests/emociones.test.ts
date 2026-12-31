@@ -21,7 +21,7 @@ const EDADES: Edad[] = ['cachorra', 'joven', 'adulta', 'vieja'];
 const VARIANTES: Variante[] = ['normal', 'flaco', 'enclenque', 'obeso'];
 const NUEVAS: EstadoSprite[] = [
   'feliz', 'juntas', 'mimo_cabeza', 'mimo_barriga', 'mimo_pies', 'triste_cabeza', 'triste_barriga', 'triste_pies',
-  'espera', 'suspiro', 'rincon',
+  'espera', 'suspiro', 'rincon', 'baile',
 ];
 const PENAS: EstadoSprite[] = ['espera', 'suspiro', 'rincon'];
 
@@ -151,6 +151,40 @@ describe('contenta', () => {
     assert.equal(veces(50, 90), 0);
     assert.equal(veces(90, 30), 0);
     assert.ok(veces(60, 70) > 0 && veces(60, 70) < veces(100, 70));
+  });
+
+  it('bailan dos, y sólo si las dos están bien cuidadas', () => {
+    const bicho = (uid: string, felicidad: number, humor: Humor = 'normal'): Candidata => ({
+      uid, felicidad, humor, punto: { x: 100, y: 200 }, durmiendo: false, ocupada: false, especie: 'zorro',
+    });
+    const veces = (a: Candidata, b: Candidata) => {
+      const dado = dadoDe(`baile${a.felicidad}-${b.felicidad}`);
+      let n = 0;
+      for (let i = 0; i < 1000; i += 1) if (queHacenJuntas(a, b, dado) === 'bailar') n += 1;
+      return n;
+    };
+    assert.equal(veces(bicho('a', 100), bicho('b', 58)), 0);
+    assert.equal(veces(bicho('a', 58), bicho('b', 100)), 0);
+    assert.equal(veces(bicho('a', 100, 'enferma'), bicho('b', 100)), 0);
+    assert.equal(veces(bicho('a', 100, 'hambrienta'), bicho('b', 100)), 0);
+    assert.ok(veces(bicho('a', 100), bicho('b', 60)) < veces(bicho('a', 100), bicho('b', 100)));
+    const mucho = veces(bicho('a', 100), bicho('b', 100));
+    assert.ok(mucho > 180 && mucho < 320, `${mucho}`);
+  });
+
+  it('bailan a la vez, al mismo compás y mirándose', () => {
+    for (const especie of ESPECIES) {
+      for (const edad of EDADES) {
+        const una = contexto({ uid: 'una', especie, edad, dado: dadoDe(`${especie}${edad}`) });
+        const otra = contexto({ uid: 'otra', especie: 'gatito', hechura: 'gordita', punto: { x: 230, y: 320 }, dado: dadoDe('otra') });
+        const escena = escenaDe('bailar', una, otra);
+        const bailes = (p: Paso[]) => p.flatMap((x) => (x.haz === 'pose' && x.pose === 'baile' ? [x] : []));
+        const [a, b] = [bailes(escena.una), bailes(escena.otra!)];
+        assert.equal(a.length, 2);
+        assert.deepEqual(a.map((x) => x.ms), b.map((x) => x.ms));
+        assert.ok(a.every((x) => x.mira === 'otra') && b.every((x) => x.mira === 'una'));
+      }
+    }
   });
 });
 

@@ -898,11 +898,15 @@ export type Interaccion =
   | 'enfadarse'
   /** Lo que hace su especie con una amiga: la hoja `juntas`. */
   | 'mimarse'
+  /** Las dos contentas: cada una su baile, a la vez. */
+  | 'bailar'
   /** Una al lado de la otra, viendo pasar el parque. */
   | 'sentarseJuntas';
 
 /** De los encuentros de una al 100, los que acaban en mimos. */
 const PARTE_MIMOS = 0.4;
+/** Y los de dos al 100 que acaban en baile. */
+const PARTE_BAILE = 0.25;
 
 /** Lo lejos que se fijan la una en la otra. */
 export const RADIO_ENCUENTRO = 120;
@@ -948,6 +952,10 @@ export function queHacenJuntas(
   // Enferma o hambrienta no está para correr detrás de nadie.
   const flojas = esFloja(una.humor) || esFloja(otra.humor);
   if (flojas) return dado() < 0.6 ? 'saludar' : null;
+
+  // Para bailar hacen falta dos bien cuidadas: manda la menos contenta.
+  const baile = Math.min(ganasDeFeliz(una.felicidad ?? 0), ganasDeFeliz(otra.felicidad ?? 0)) * PARTE_BAILE;
+  if (baile > 0 && dado() < baile) return 'bailar';
 
   // La que está contenta busca a otra que no esté hundida.
   const mimos = ganasDeFeliz(una.felicidad ?? 0) * PARTE_MIMOS;
@@ -1071,6 +1079,7 @@ export function iconoDe(
 ): Icono | null {
   if (accion === 'siesta' || accion === 'dormirJunto') return 'zzz';
   if (accion === 'jugarJuntas' || accion === 'mimarse') return 'corazon';
+  if (accion === 'bailar') return 'nota';
   if (accion === 'feliz' || accion === 'abandono') return null;
   if (accion === 'enfadarse') return 'enfado';
 

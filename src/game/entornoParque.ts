@@ -1,11 +1,12 @@
+import { encuadreDe } from './fondoParque';
 import { distancia, entre, dentroDelSuelo, type Punto, type Suelo } from './parque';
 
 /**
  * El sitio: dónde da el sol, dónde hay sombra, dónde crecen las plantas y por
  * dónde no se pisa.
  *
- * Todo sale del suelo, en proporción, así que en un móvil y en un monitor hay
- * lo mismo repartido igual. Como el resto del cerebro del parque, sin nada de
+ * El árbol, su sombra y las plantas están donde los tiene el dibujo del fondo,
+ * que son los mismos en los tres sitios; el sol va en proporción al suelo. Como el resto del cerebro del parque, sin nada de
  * React: la pantalla pinta lo que diga esto.
  */
 
@@ -19,25 +20,41 @@ export type Entorno = {
   plantas: Punto[];
 };
 
-const PLANTAS: readonly [number, number][] = [
-  [0.1, 0.24],
-  [0.5, 0.4],
-  [0.93, 0.56],
-  [0.16, 0.9],
-  [0.66, 0.84],
+/** De `assets/parque/fondos.py`, en píxeles del dibujo. */
+const ARBOL = [191, 95] as const;
+const SOMBRA = { x: 179, y: 142, rx: 50, ry: 18 };
+const PLANTAS: readonly (readonly [number, number])[] = [
+  [14, 128],
+  [66, 120],
+  [150, 122],
+  [30, 186],
+  [218, 208],
+  [232, 262],
+  [30, 290],
+  [196, 300],
+  [72, 262],
+  [222, 352],
+  [24, 372],
+  [190, 402],
+  [60, 436],
+  [228, 462],
 ];
 
 export function entornoDe(suelo: Suelo): Entorno {
   const ancho = suelo.x1 - suelo.x0;
   const alto = suelo.y1 - suelo.y0;
   const en = (fx: number, fy: number) => ({ x: suelo.x0 + ancho * fx, y: suelo.y0 + alto * fy });
-  const rSombra = Math.min(120, Math.max(40, ancho * 0.24));
+  const { pixel, x, y } = encuadreDe(suelo);
+  const pinta = (px: number, py: number) => ({ x: x + px * pixel, y: y + py * pixel });
   const rSol = Math.min(140, Math.max(44, ancho * 0.27));
   return {
     sol: { ...en(0.24, 0.6), rx: rSol, ry: rSol * 0.36 },
-    sombra: { ...en(0.78, 0.2), rx: rSombra, ry: rSombra * 0.36 },
-    arbol: en(0.84, -0.01),
-    plantas: PLANTAS.map(([fx, fy]) => en(fx, fy)),
+    sombra: { ...pinta(SOMBRA.x, SOMBRA.y), rx: SOMBRA.rx * pixel, ry: SOMBRA.ry * pixel },
+    arbol: pinta(...ARBOL),
+    // Las que quedan fuera, por los lados o por abajo, no se pueden ir a oler.
+    plantas: PLANTAS.map(([px, py]) => pinta(px, py)).filter(
+      (p) => p.x >= suelo.x0 && p.x <= suelo.x1 && p.y >= suelo.y0 && p.y <= suelo.y1
+    ),
   };
 }
 

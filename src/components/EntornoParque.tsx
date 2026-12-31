@@ -1,14 +1,19 @@
-import { memo, useEffect, useMemo, useRef } from 'react';
-import { Animated, Easing, Platform, StyleSheet, View } from 'react-native';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { Animated, Easing, Image, Platform, StyleSheet, View, type ImageSourcePropType } from 'react-native';
 import Svg, { Ellipse } from 'react-native-svg';
 import type { Entorno, Zona } from '../game/entornoParque';
+import { fechaJuego } from '../game/fecha';
+import { DIBUJO, encuadreDe, horaDelParque, sitioDeLaSemana, type HoraParque, type Sitio } from '../game/fondoParque';
 import type { Volador } from '../game/mundoParque';
 import { ESCALA, type Suelo } from '../game/parque';
+import { escalon } from './escalon';
+import { FONDOS, MEDIDA_NUBES, NUBES } from './fondosParque';
 import { Pixelado } from './Pixelado';
 
 /**
- * El sitio del parque: el árbol y su sombra, el claro donde da el sol, las
- * plantas, las hojas que caen y lo que cruza volando.
+ * El sitio del parque: el dibujo de fondo, que cambia cada semana y con la
+ * hora, las nubes, el claro donde da el sol, las hojas que caen y lo que cruza
+ * volando.
  *
  * Todo lo que se mueve es transformación y opacidad con el driver nativo, y
  * nada de aquí vuelve a pintarse mientras no cambie el tamaño. Dónde está cada
@@ -17,54 +22,12 @@ import { Pixelado } from './Pixelado';
  */
 const NATIVO = Platform.OS !== 'web';
 
-const ARBOL = [
-  '..........oooooooo..........',
-  '.......oooggggggggooo.......',
-  '.....oogghhhhgggggggggoo....',
-  '....ogghhhhhggggggggggggo...',
-  '...oghhhhggggggggghhgggggo..',
-  '..ogghhggggggggghhhhggggdo..',
-  '..oggggggggdggggghhgggggddo.',
-  '.oghhggggdddgggggggggggdddo.',
-  '.oghhhggggggggggggggdggdddo.',
-  'oggghhgggggggghhggggddgdddo.',
-  'oggggggggggghhhhggggggddddo.',
-  'oggggdggggggghhgggggggddddo.',
-  'ogggdddggggggggggggggddddo..',
-  '.oggddgggggdggggggddddddo...',
-  '.ooddddggdddgggddddddddo....',
-  '...oodddddddddddddddooo.....',
-  '.....ooooddddddooooo........',
-  '..........otttko............',
-  '..........otttko............',
-  '..........otttko............',
-  '..........otttko............',
-  '..........ottkko............',
-  '.........ottttkko...........',
-  '........ottootkkko..........',
-];
-const TINTAS_ARBOL = {
-  o: '#142012',
-  g: '#3F7A3A',
-  h: '#5C9C4A',
-  d: '#2C5A2E',
-  t: '#7A5233',
-  k: '#573822',
+/** Lo que cae del árbol de cada sitio. */
+const HOJAS: Record<Sitio, { filas: string[]; tintas: Record<string, string>; cuantas: number }> = {
+  prado: { filas: ['..hh', '.hvh', 'hvh.', 'hh..'], tintas: { h: '#4F8A3C', v: '#8CC75C' }, cuantas: 3 },
+  lago: { filas: ['...h', '..vh', '.vh.', 'vh..', 'h...'], tintas: { h: '#5A9549', v: '#A9D271' }, cuantas: 3 },
+  cerezos: { filas: ['.hh', 'hvh', 'vh.'], tintas: { h: '#EC96AD', v: '#FFDFE6' }, cuantas: 7 },
 };
-const PIXEL_ARBOL = 5;
-
-const FLORES = [
-  {
-    filas: ['..r...y..', '.rwr.ywy.', '..r...y..', '..v..vv..', '.vv.vv...', '..vvv.v..', '..vvvvv..'],
-    tintas: { r: '#E77A9B', y: '#F2C75C', w: '#FFF3DC', v: '#4E8A42' },
-  },
-  {
-    filas: ['....h....', '.h..h..h.', '.hv.v.vh.', '..vvvvv..', '.vvhvvvv.', 'vvvvvvhvv', '.dvvvvvd.'],
-    tintas: { h: '#79B45C', v: '#4A8240', d: '#35612F' },
-  },
-] as const;
-
-const HOJA = { filas: ['..hh', '.hvh', 'hvh.', 'hh..'], tintas: { h: '#B98A3C', v: '#DDB35A' } };
 
 const Mancha = memo(function Mancha({ zona, color, fuerza }: { zona: Zona; color: string; fuerza: number }) {
   // Tres pasos y no un degradado: el resto del parque también va a escalones.
@@ -90,41 +53,167 @@ const Mancha = memo(function Mancha({ zona, color, fuerza }: { zona: Zona; color
   );
 });
 
-/** Lo que no se mueve, detrás de todas. */
-export const FondoParque = memo(function FondoParque({
-  entorno,
-  noche,
+/** El claro donde da el sol; de noche, la luna. */
+const CLARO: Record<HoraParque, { color: string; fuerza: number }> = {
+  amanecer: { color: '#FFE3C4', fuerza: 0.07 },
+  dia: { color: '#FFF0A0', fuerza: 0.09 },
+  atardecer: { color: '#FFC98A', fuerza: 0.08 },
+  noche: { color: '#9DB8E0', fuerza: 0.05 },
+};
+
+/** Las nubes: cuál es, a qué altura del dibujo, cuánto tarda en cruzar y por dónde empieza. */
+const CRUZAN = [
+  { cual: 0, y: 6, dura: 150_000, desde: 0.62 },
+  { cual: 1, y: 28, dura: 210_000, desde: 0.2 },
+  { cual: 1, y: -22, dura: 260_000, desde: 0.45 },
+  { cual: 0, y: -46, dura: 190_000, desde: 0.08 },
+] as const;
+
+/** Lo que tardan en pasar los seis fotogramas del agua, las aspas y las ramas. */
+const VUELTA_MS = 2700;
+
+/** Los fotogramas de cada tira. */
+const CUADROS = 6;
+
+const pixelado = Platform.select({ web: { imageRendering: 'pixelated' } as object, default: {} }) as object;
+
+const Lamina = memo(function Lamina({
+  de,
+  x,
+  y,
+  ancho,
+  alto,
 }: {
-  entorno: Entorno;
-  noche: boolean;
+  de: ImageSourcePropType;
+  x: number;
+  y: number;
+  ancho: number;
+  alto: number;
 }) {
-  const ancho = ARBOL[0].length * PIXEL_ARBOL;
-  const alto = ARBOL.length * PIXEL_ARBOL;
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Mancha
-        zona={entorno.sol}
-        color={noche ? '#9DB8E0' : '#F6E27A'}
-        fuerza={noche ? 0.035 : 0.075}
-      />
-      <Mancha zona={entorno.sombra} color="#050A06" fuerza={0.13} />
-      <View style={{ position: 'absolute', left: entorno.arbol.x - ancho / 2, top: entorno.arbol.y - alto }}>
-        <Pixelado filas={ARBOL} tintas={TINTAS_ARBOL} pixel={PIXEL_ARBOL} />
-      </View>
-      {entorno.plantas.map((p, i) => {
-        const { filas, tintas } = FLORES[i % FLORES.length];
-        return (
-          <View key={i} style={{ position: 'absolute', left: p.x - 13, top: p.y - 20 }}>
-            <Pixelado filas={filas} tintas={tintas} pixel={3} />
-          </View>
-        );
-      })}
+    <Image
+      source={de}
+      style={[{ position: 'absolute', left: x, top: y, width: ancho, height: alto }, pixelado]}
+      resizeMode="stretch"
+      fadeDuration={0}
+    />
+  );
+});
+
+/** Un bucle parejo de 0 a 1, que se para cuando se deja de ver. */
+function useVueltas(dura: number) {
+  const t = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    const vueltas = Animated.loop(
+      Animated.timing(t, { toValue: 1, duration: dura, easing: Easing.linear, useNativeDriver: NATIVO })
+    );
+    vueltas.start();
+    return () => vueltas.stop();
+  }, [t, dura]);
+  return t;
+}
+
+const Nube = memo(function Nube({ n, hora, pixel, y0, ancho }: { n: number; hora: HoraParque; pixel: number; y0: number; ancho: number }) {
+  const { cual, y, dura, desde } = CRUZAN[n];
+  const t = useVueltas(dura);
+  const [w, h] = MEDIDA_NUBES[cual];
+  const x = useMemo(() => {
+    const sale = -w * pixel;
+    const largo = ancho - sale;
+    // Arranca a mitad de camino: si no, al entrar el cielo estaría vacío.
+    return t.interpolate({
+      inputRange: [0, 1 - desde, 1 - desde + 1e-6, 1],
+      outputRange: [sale + largo * desde, ancho, sale, sale + largo * desde],
+    });
+  }, [t, w, pixel, ancho, desde]);
+  return (
+    <Animated.View style={{ position: 'absolute', left: 0, top: y0 + y * pixel, transform: [{ translateX: x }] }}>
+      <Lamina de={NUBES[hora][cual]} x={0} y={0} ancho={w * pixel} alto={h * pixel} />
+    </Animated.View>
+  );
+});
+
+/** Lo que se mueve: una tira de fotogramas, uno debajo de otro, que salta de uno a otro. */
+const Tira = memo(function Tira({ de, x, y, ancho, alto }: { de: ImageSourcePropType; x: number; y: number; ancho: number; alto: number }) {
+  const t = useVueltas(VUELTA_MS);
+  const sube = useMemo(
+    () => t.interpolate(escalon(Array.from({ length: CUADROS }, (_, i) => -i * alto))),
+    [t, alto]
+  );
+  return (
+    <View style={{ position: 'absolute', left: x, top: y, width: ancho, height: alto, overflow: 'hidden' }}>
+      <Animated.View style={{ transform: [{ translateY: sube }] }}>
+        <Lamina de={de} x={0} y={0} ancho={ancho} alto={alto * CUADROS} />
+      </Animated.View>
     </View>
   );
 });
 
+/** El sitio entero, detrás de todas: cielo, nubes, lo quieto y lo que se mueve. */
+export const FondoParque = memo(function FondoParque({
+  entorno,
+  suelo,
+  sitio,
+  hora,
+}: {
+  entorno: Entorno;
+  suelo: Suelo;
+  sitio: Sitio;
+  hora: HoraParque;
+}) {
+  const { pixel, x, y } = useMemo(() => encuadreDe(suelo), [suelo]);
+  const { cielo, quieto, mueve, caja } = FONDOS[sitio][hora];
+  const ancho = DIBUJO.ancho * pixel;
+  const techo = y - DIBUJO.arriba * pixel;
+  const claro = CLARO[hora];
+  return (
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
+      <Lamina de={cielo} x={x} y={techo} ancho={ancho} alto={DIBUJO.cielo * pixel} />
+      {CRUZAN.map((_, n) => (
+        <Nube key={n} n={n} hora={hora} pixel={pixel} y0={y} ancho={suelo.x0 + suelo.x1} />
+      ))}
+      <Lamina de={quieto} x={x} y={techo} ancho={ancho} alto={(DIBUJO.arriba + DIBUJO.abajo) * pixel} />
+      <Tira
+        key={`${sitio}-${hora}`}
+        de={mueve}
+        x={x + caja[0] * pixel}
+        y={y + caja[1] * pixel}
+        ancho={caja[2] * pixel}
+        alto={caja[3] * pixel}
+      />
+      <Mancha zona={entorno.sol} color={claro.color} fuerza={claro.fuerza} />
+    </View>
+  );
+});
+
+/** El sitio y la hora de ahora, que cambian solos con la pantalla abierta. */
+export function useFondoDelParque(): { sitio: Sitio; hora: HoraParque } {
+  const ver = () => `${sitioDeLaSemana(fechaJuego())} ${horaDelParque(new Date())}`;
+  const [cual, setCual] = useState(ver);
+  useEffect(() => {
+    const cada = setInterval(() => setCual(ver()), 60_000);
+    return () => clearInterval(cada);
+  }, []);
+  const [sitio, hora] = cual.split(' ') as [Sitio, HoraParque];
+  return { sitio, hora };
+}
+
 /** Una hoja: cae meciéndose, se posa, se apaga y al rato cae otra. */
-function HojaSuelta({ x, desde, cae, dura, espera }: { x: number; desde: number; cae: number; dura: number; espera: number }) {
+function HojaSuelta({
+  sitio,
+  x,
+  desde,
+  cae,
+  dura,
+  espera,
+}: {
+  sitio: Sitio;
+  x: number;
+  desde: number;
+  cae: number;
+  dura: number;
+  espera: number;
+}) {
   const t = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     const vuelta = Animated.loop(
@@ -159,18 +248,37 @@ function HojaSuelta({ x, desde, cae, dura, espera }: { x: number; desde: number;
   );
   return (
     <Animated.View style={[{ position: 'absolute', left: x, top: desde }, estilo]}>
-      <Pixelado filas={HOJA.filas} tintas={HOJA.tintas} pixel={2} />
+      <Pixelado filas={HOJAS[sitio].filas} tintas={HOJAS[sitio].tintas} pixel={2} />
     </Animated.View>
   );
 }
 
-export const HojasSueltas = memo(function HojasSueltas({ entorno }: { entorno: Entorno }) {
+/** De dónde sale cada una, desde el pie del árbol, y a qué altura de la sombra cae. */
+const CAEN = [
+  { dx: -30, sube: 60, cae: 0, dura: 7400, espera: 3200 },
+  { dx: 26, sube: 70, cae: 18, dura: 8600, espera: 7100 },
+  { dx: -8, sube: 50, cae: -10, dura: 6800, espera: 11300 },
+  { dx: -46, sube: 74, cae: 26, dura: 9200, espera: 900 },
+  { dx: 12, sube: 82, cae: 34, dura: 9800, espera: 4600 },
+  { dx: -20, sube: 66, cae: 44, dura: 10400, espera: 2100 },
+  { dx: 40, sube: 58, cae: 8, dura: 7900, espera: 5700 },
+] as const;
+
+export const HojasSueltas = memo(function HojasSueltas({ entorno, sitio }: { entorno: Entorno; sitio: Sitio }) {
   const { arbol, sombra } = entorno;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <HojaSuelta x={arbol.x - 30} desde={arbol.y - 60} cae={sombra.y - arbol.y + 60} dura={7400} espera={3200} />
-      <HojaSuelta x={arbol.x + 26} desde={arbol.y - 70} cae={sombra.y - arbol.y + 88} dura={8600} espera={7100} />
-      <HojaSuelta x={arbol.x - 8} desde={arbol.y - 50} cae={sombra.y - arbol.y + 40} dura={6800} espera={11300} />
+      {CAEN.slice(0, HOJAS[sitio].cuantas).map(({ dx, sube, cae, dura, espera }) => (
+        <HojaSuelta
+          key={dx}
+          sitio={sitio}
+          x={arbol.x + dx}
+          desde={arbol.y - sube}
+          cae={sombra.y - arbol.y + sube + cae}
+          dura={dura}
+          espera={espera}
+        />
+      ))}
     </View>
   );
 });
