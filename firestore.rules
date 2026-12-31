@@ -229,6 +229,62 @@ service cloud.firestore {
 
         allow update, delete: if false;
       }
+
+      // La mejor ronda de arcade de cada mes: `arcadeMeses/{mes}`.
+      //
+      // Va aparte de `arcade`, que es el récord de siempre, porque son dos
+      // carreras distintas: una ronda puede ser la mejor de enero sin
+      // acercarse al récord del año, y es la del mes la que puntúa en el
+      // ladder de cada liga. Sin esto, la mejor ronda de diciembre dejaba de
+      // existir en cuanto alguien la batía en enero.
+      //
+      // Lo lee cualquiera con sesión, igual que el documento de usuario: es de
+      // donde cada liga saca el ranking de sus miembros, sin colección nueva ni
+      // permisos de más.
+      //
+      // Lo que aquí **no** se puede comprobar es que la ronda se jugara de
+      // verdad. La diaria se contrasta contra su partida; una ronda de arcade
+      // no deja partida contra la que contrastarla, y evaluar cinco palabras
+      // contra la solución no cabe en mil expresiones. Lo que se cierra es la
+      // forma, el techo de una ronda —cinco palabras a la primera y en el
+      // acto, 250 puntos—, que la fecha caiga dentro del mes y no en el
+      // futuro, y que la marca sólo pueda mejorar.
+      match /arcadeMeses/{mes} {
+        function marcaCreible() {
+          let d = request.resource.data;
+          return d.keys().hasOnly(
+                   ['puntos', 'total', 'segundos', 'acertadas', 'intentos',
+                    'fecha', 'baremo', 'palabras'])
+            && d.baremo == 2
+            && d.puntos is int && d.puntos >= 0 && d.puntos <= 250
+            && d.get('total', d.puntos) == d.puntos
+            && d.segundos is int && d.segundos >= 1
+            && d.acertadas is int && d.acertadas >= 0 && d.acertadas <= 5
+            && d.intentos is int && d.intentos >= 0 && d.intentos <= 30
+            && d.fecha is string
+            && d.fecha.matches('^' + mes + '-[0-9]{2}$')
+            && d.fecha <= calendario().hoy
+            && d.get('palabras', []) is list
+            && d.get('palabras', []).size() <= 5;
+        }
+
+        // Sólo hacia arriba, y con el mismo desempate que la app: a igualdad
+        // de puntos manda el reloj. Si se pudiera empeorar, bastaría con
+        // bajarse la marca el día 31 para dejarle el premio a otro.
+        function mejora() {
+          return resource == null
+            || request.resource.data.puntos > resource.data.puntos
+            || (request.resource.data.puntos == resource.data.puntos
+                && request.resource.data.segundos <= resource.data.segundos);
+        }
+
+        allow read: if conSesion();
+        allow create, update: if conSesion() && request.auth.uid == uid
+          && mes.matches('^[0-9]{4}-[0-9]{2}$')
+          && marcaCreible()
+          && mejora();
+        allow delete: if false;
+      }
     }
 
     // Invitaciones. Cualquiera con sesión puede resolver un código, que es lo

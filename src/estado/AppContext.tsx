@@ -40,7 +40,7 @@ import {
   ultisQueLeQuedan,
   type UltiLanzada,
 } from '../game/ulti';
-import { esBaremoActual, esMejor } from '../game/arcade';
+import { esBaremoActual, esMejor, mejorDelMes, mesDeMarca } from '../game/arcade';
 import {
   cobroQueManda,
   comidaDePractica,
@@ -99,9 +99,11 @@ import {
   cargarPerfilLocal,
   cargarCobrosPractica,
   cargarPartida,
+  cargarMarcasDelMes,
   cargarRecordArcade,
   cargarRecordArcadeAnterior,
   guardarCobrosPractica,
+  guardarMarcasDelMes,
   guardarRecordArcadeAnterior,
   guardarRecordArcadeLocal,
   guardarPerfilLocal,
@@ -406,6 +408,8 @@ type Estado = {
   guardarRecordArcade: (marca: RecordArcade) => void;
   /** La marca de otra persona del torneo, para poder mirarla. */
   recordArcadeDe: (uid: string) => Promise<RecordArcade | null>;
+  /** Mi mejor ronda de cada mes, mes -> marca. Es lo que puntúa en el ladder. */
+  marcasDelMes: Record<string, RecordArcade>;
   crearTorneo: (nombre: string) => Promise<Torneo>;
   unirsePorCodigo: (codigo: string) => Promise<Torneo | null>;
   salir: (torneoId: string) => Promise<void>;
@@ -490,6 +494,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const uid = sesion.usuario?.uid ?? (MAQUETA_ACTIVA ? UID_MAQUETA : null);
   const [recordArcade, setRecordArcade] = useState<RecordArcade | null>(null);
   const [recordArcadeAnterior, setRecordArcadeAnterior] = useState<RecordArcade | null>(null);
+  const [marcasDelMes, setMarcasDelMes] = useState<Record<string, RecordArcade>>({});
   const [cobrosPractica, setCobrosPractica] = useState<Record<string, CobroPractica>>({});
   const [nombre, setNombre] = useState('');
   const [avatar, setAvatar] = useState<Avatar>(() => normalizarAvatar(null));
@@ -579,6 +584,9 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     });
     cargarRecordArcadeAnterior().then((guardado) => {
       if (guardado) setRecordArcadeAnterior((previa) => previa ?? guardado);
+    });
+    cargarMarcasDelMes().then((guardadas) => {
+      setMarcasDelMes((previas) => ({ ...guardadas, ...previas }));
     });
     cargarCobrosPractica().then((guardados) => {
       setCobrosPractica((previo) => ({ ...guardados, ...previo }));
@@ -1280,8 +1288,50 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
    * buena. Va al móvil y, si hay cuenta, al documento de usuario, que es de
    * donde lo leen los demás desde la clasificación.
    */
+  /**
+   * Apunta una ronda en el mes en que se jugó, si mejora la de ese mes.
+   *
+   * Va aparte del récord porque son dos carreras: una ronda puede ser la mejor
+   * de enero sin acercarse al récord del año, y es la del mes la que puntúa en
+   * el ladder de la liga. Por eso se llama con **todas** las rondas, no sólo
+   * con las que baten el récord.
+   *
+   * Lo del servidor se lee antes de escribir —lo hace `guardarMarcaDelMes`—,
+   * así que abrir desde otro aparato no puede pisar una marca mejor.
+   */
+  const apuntarEnSuMes = useCallback(
+    (marca: RecordArcade) => {
+      setMarcasDelMes((previas) => {
+        const mes = mesDeMarca(marca);
+        const mejor = mejorDelMes(marca, previas[mes] ?? null);
+        if (!mejor) return previas;
+        const juntas = { ...previas, [mes]: mejor };
+        guardarMarcasDelMes(juntas);
+        if (uid && datos.hayFirebase) {
+          datos.guardarMarcaDelMes(uid, mes, mejor).catch(() => {});
+        }
+        return juntas;
+      });
+    },
+    [uid]
+  );
+
+  /**
+   * El récord de siempre también cuenta para su mes.
+   *
+   * Es lo que recupera un mes ya jugado: quien hizo su mejor ronda en
+   * diciembre y no vuelve a batirla, al abrir la app deja apuntado diciembre
+   * sin tener que jugar nada. Pasa por el mismo sitio que una ronda nueva, así
+   * que no puede apuntar nada peor de lo que ya hubiera.
+   */
+  useEffect(() => {
+    if (!recordArcade || !esBaremoActual(recordArcade)) return;
+    apuntarEnSuMes(recordArcade);
+  }, [recordArcade, apuntarEnSuMes]);
+
   const guardarRecord = useCallback(
     (marca: RecordArcade) => {
+      apuntarEnSuMes(marca);
       setRecordArcade((previa) => {
         if (previa && !esBaremoActual(previa) && esBaremoActual(marca)) {
           setRecordArcadeAnterior(previa);
@@ -1294,7 +1344,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         return marca;
       });
     },
-    [uid]
+    [uid, apuntarEnSuMes]
   );
   const recordArcadeDe = useCallback(async (otro: string) => {
     if (!datos.hayFirebase) return null;
@@ -2177,6 +2227,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     recordArcadeAnterior,
     guardarRecordArcade: guardarRecord,
     recordArcadeDe,
+    marcasDelMes,
     crearTorneo,
     unirsePorCodigo,
     salir,

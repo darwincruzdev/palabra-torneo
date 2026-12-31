@@ -199,6 +199,28 @@ export function guardarRecordArcadeLocal(record: RecordArcade): Promise<void> {
   return escribirJson(CLAVE_ARCADE, record);
 }
 
+const CLAVE_ARCADE_MESES = 'pt:arcade-meses';
+
+/**
+ * La mejor ronda de cada mes, mes -> marca.
+ *
+ * Es lo que puntúa en el ladder de cada liga, y va aparte del récord de
+ * siempre porque son dos carreras distintas: una ronda puede ser la mejor de
+ * enero sin acercarse al récord del año.
+ *
+ * Aquí se guarda una copia de lo que va al servidor para que la marca propia
+ * del mes se vea sin esperar a la red, igual que con el récord.
+ */
+export function cargarMarcasDelMes(): Promise<Record<string, RecordArcade>> {
+  return leerJson<Record<string, RecordArcade>>(CLAVE_ARCADE_MESES).then((g) => g ?? {});
+}
+
+export function guardarMarcasDelMes(
+  marcas: Record<string, RecordArcade>
+): Promise<void> {
+  return escribirJson(CLAVE_ARCADE_MESES, marcas);
+}
+
 const CLAVE_ARCADE_ANTERIOR = 'pt:arcade-anterior';
 
 /** La marca del baremo viejo, guardada aparte para no perderla. */
