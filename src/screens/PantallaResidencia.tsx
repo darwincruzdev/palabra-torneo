@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CabeceraTorneo } from '../components/CabeceraTorneo';
 import { Texto } from '../components/Texto';
 import { Boton, Sutil, Tarjeta } from '../components/ui';
-import { FondoParque } from '../components/EntornoParque';
+import { FondoParque, useFondoDelParque } from '../components/EntornoParque';
 import { VistaMascota } from '../components/VistaMascota';
 import { precargarHojas } from '../components/precargaHojas';
 import type { EstadoSprite } from '../components/hojasMascota';
@@ -75,16 +75,23 @@ export function PantallaResidencia({ torneoId, volver }: Props) {
   const [medidas, setMedidas] = useState({ ancho: 0, alto: 0 });
 
   const alto = Math.max(220, Math.min(340, ventana.height - insets.top - 420));
-  const entorno = useMemo(
-    () =>
-      entornoDe({
-        x0: LADO * 0.6,
-        x1: Math.max(LADO * 0.6 + 1, medidas.ancho - LADO * 0.6),
-        y0: medidas.alto * 0.3,
-        y1: Math.max(medidas.alto * 0.3 + 1, medidas.alto - 8),
-      }),
+  /**
+   * El mismo suelo y el mismo fondo que el parque.
+   *
+   * La residencia está al lado, así que comparte sitio y hora: si en el parque
+   * está anocheciendo, aquí también. Lo que cambia es quién vive en ella.
+   */
+  const suelo = useMemo(
+    () => ({
+      x0: LADO * 0.6,
+      x1: Math.max(LADO * 0.6 + 1, medidas.ancho - LADO * 0.6),
+      y0: medidas.alto * 0.3,
+      y1: Math.max(medidas.alto * 0.3 + 1, medidas.alto - 8),
+    }),
     [medidas]
   );
+  const entorno = useMemo(() => entornoDe(suelo), [suelo]);
+  const { sitio, hora } = useFondoDelParque();
 
   const elegida = vecinas.find(({ jubilada }) => clave(jubilada) === mirando) ?? null;
 
@@ -126,9 +133,9 @@ export function PantallaResidencia({ torneoId, volver }: Props) {
             })
           }
         >
-          <View style={estilos.cielo} />
-          <View style={estilos.hierba} />
-          {medidas.ancho > 0 && <FondoParque entorno={entorno} noche={false} />}
+          {medidas.ancho > 0 && (
+            <FondoParque entorno={entorno} suelo={suelo} sitio={sitio} hora={hora} />
+          )}
 
           {vecinas.length === 0 && (
             <View style={estilos.vacio}>
@@ -264,34 +271,31 @@ const estilos = StyleSheet.create({
     borderColor: colores.borde,
     justifyContent: 'flex-end',
   },
-  cielo: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    height: '27%',
-    backgroundColor: '#3A4A6B',
-  },
-  hierba: {
-    position: 'absolute',
-    bottom: 0,
-    left: 0,
-    right: 0,
-    height: '75%',
-    backgroundColor: '#24351F',
-  },
   vacio: {
     ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
     padding: espaciado.lg,
   },
-  fila: { alignItems: 'flex-end', gap: espaciado.md, padding: espaciado.sm },
+  fila: {
+    alignItems: 'flex-end',
+    gap: espaciado.md,
+    paddingHorizontal: espaciado.sm,
+    paddingBottom: espaciado.md,
+  },
   sitio: { alignItems: 'center', width: LADO },
+  // Igual que el cartel del parque: el fondo pintado es claro a mediodía y
+  // sin pastilla el nombre se pierde encima de él.
   nombre: {
     color: colores.texto,
     fontFamily: fuentes.cuerpoFuerte,
     fontSize: escala.micro,
+    backgroundColor: 'rgba(10,13,18,0.66)',
+    paddingHorizontal: 5,
+    paddingVertical: 1,
+    borderRadius: radio.pastilla,
+    textAlign: 'center',
+    maxWidth: LADO,
   },
   rotulo: {
     color: colores.texto,
