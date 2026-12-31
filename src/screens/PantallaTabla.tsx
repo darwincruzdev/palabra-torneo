@@ -38,6 +38,8 @@ import {
   trofeosDeResumenes,
   trofeosPorJugador,
 } from '../game/clasificacion';
+import { PLAZAS_CON_PREMIO, premioDe } from '../game/ladder';
+import { PALABRAS_POR_RONDA, reloj } from '../game/arcade';
 import { PUNTOS_POR_FALTA, PUNTOS_POR_INTENTO } from '../game/constantes';
 import { fechaJuego, fechaLarga } from '../game/fecha';
 import { colorDeTorneo } from '../game/emblema';
@@ -69,7 +71,7 @@ type Props = {
   arsenalInicial?: boolean;
 };
 
-type Vista = 'mes' | 'hoy' | 'palmares';
+type Vista = 'mes' | 'hoy' | 'arcade' | 'palmares';
 
 /**
  * Lo que mide la pegatina del día en la tabla.
@@ -104,6 +106,7 @@ export function PantallaTabla({
     suerteDe,
     sprayDe,
     decidirDesempate,
+    ladderDe,
     copas,
     titulo: mioTitulo,
   } = useApp();
@@ -147,6 +150,8 @@ export function PantallaTabla({
         : { uids: [], trofeos: 0, criterio: 'empate' as const },
     [torneo, dias, trofeos, mes]
   );
+  const ladderDelMes = ladderDe(torneoId, mes);
+  const ladderAnterior = ladderDe(torneoId, mesAnterior(mes));
   const anterior = misResumenes.find((r) => r.mes === mesAnterior(mes));
   const jornadaHoy = dias.find((d) => d.fecha === hoy);
   const yaJugue = Boolean(uid && jornadaHoy?.resultados?.[uid]);
@@ -212,6 +217,7 @@ export function PantallaTabla({
           [
             ['mes', 'Mes'],
             ['hoy', 'Hoy'],
+            ['arcade', 'Arcade'],
             ['palmares', 'Palmarés'],
           ] as const
         ).map(([id, etiqueta]) => (
@@ -458,6 +464,70 @@ export function PantallaTabla({
           </Tarjeta>
         )}
 
+        {vista === 'arcade' && (
+          <>
+            <Tarjeta>
+              <Texto style={estilos.nombre}>Arcade de {mesLargo(mes)}</Texto>
+              <Sutil>
+                Compite tu mejor ronda del mes. Al cerrarse, el 1.º se lleva{' '}
+                {premioDe(1)} de comida, el 2.º {premioDe(2)}, y así hasta el{' '}
+                {PLAZAS_CON_PREMIO}.º.
+              </Sutil>
+              {ladderDelMes.length === 0 ? (
+                <Sutil>Este mes todavía no ha jugado nadie.</Sutil>
+              ) : (
+                ladderDelMes.map((fila) => (
+                  <View
+                    key={fila.uid}
+                    style={[estilos.filaLadder, fila.uid === uid && estilos.filaTu]}
+                  >
+                    <Texto style={estilos.puestoLadder}>{fila.puesto}.º</Texto>
+                    <Avatar
+                      avatar={normalizarAvatar(torneo.perfiles?.[fila.uid]?.avatar)}
+                      lado={24}
+                    />
+                    <View style={estilos.quienLadder}>
+                      <Texto style={estilos.nombre} numberOfLines={1}>
+                        {nombreDe(fila.uid)}
+                        {fila.uid === uid ? ' (tú)' : ''}
+                      </Texto>
+                      <Texto style={estilos.detalle}>
+                        {fila.marca.acertadas}/{PALABRAS_POR_RONDA} · {reloj(fila.marca.segundos)}
+                      </Texto>
+                    </View>
+                    <View style={estilos.puntos}>
+                      <Texto style={estilos.cifra}>{fila.total}</Texto>
+                      {fila.premio > 0 && (
+                        <Texto style={estilos.detalle}>🍎 {fila.premio}</Texto>
+                      )}
+                    </View>
+                  </View>
+                ))
+              )}
+            </Tarjeta>
+
+            {ladderAnterior.length > 0 && (
+              <Tarjeta>
+                <Texto style={estilos.nombre}>{mesLargo(mesAnterior(mes))}</Texto>
+                <Sutil>Ya cerrado. La comida está en la despensa de esta liga.</Sutil>
+                {ladderAnterior.map((fila) => (
+                  <View key={fila.uid} style={estilos.filaLadder}>
+                    <Texto style={estilos.puestoLadder}>{fila.puesto}.º</Texto>
+                    <View style={estilos.quienLadder}>
+                      <Texto style={estilos.nombre} numberOfLines={1}>
+                        {nombreDe(fila.uid)}
+                        {fila.uid === uid ? ' (tú)' : ''}
+                      </Texto>
+                    </View>
+                    <Texto style={estilos.cifraPequena}>{fila.total}</Texto>
+                    {fila.premio > 0 && <Texto style={estilos.detalle}>🍎 {fila.premio}</Texto>}
+                  </View>
+                ))}
+              </Tarjeta>
+            )}
+          </>
+        )}
+
         {vista === 'palmares' && (
           <>
             {campeonato.uids.length > 0 && (
@@ -585,6 +655,26 @@ const estilos = StyleSheet.create({
     borderRadius: 12,
   },
   filaTu: { backgroundColor: colores.superficie },
+  filaLadder: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: espaciado.sm,
+    paddingVertical: 4,
+    paddingHorizontal: 4,
+    borderRadius: 8,
+  },
+  puestoLadder: {
+    color: colores.textoSuave,
+    fontFamily: fuentes.titularNegro,
+    fontSize: escala.normal,
+    minWidth: 26,
+  },
+  quienLadder: { flex: 1 },
+  cifraPequena: {
+    color: colores.texto,
+    fontFamily: fuentes.titularNegro,
+    fontSize: escala.normal,
+  },
   lineaNombre: { flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' },
   nombre: {
     color: colores.texto,

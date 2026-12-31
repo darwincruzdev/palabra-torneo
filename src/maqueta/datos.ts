@@ -75,6 +75,8 @@ export function construirMaqueta(hoy: string): {
   visitas: Record<string, VisitaGuardada[]>;
   activoId: string;
   record: RecordArcade;
+  /** liga -> mes -> las marcas de arcade de ese mes, para ver el ladder. */
+  marcasArcade: Record<string, Record<string, Record<string, RecordArcade>>>;
 } {
   const familia = 'familia-cruz';
   const curro = 'los-del-curro';
@@ -173,6 +175,8 @@ export function construirMaqueta(hoy: string): {
     mes: mesPasado,
     jornadas: 28,
     ganadores: ['lucia'],
+    plata: ['darwin'],
+    bronce: ['mama'],
     filas: [
       {
         uid: 'lucia',
@@ -444,6 +448,36 @@ export function construirMaqueta(hoy: string): {
     visita('mama', 'jugar', 75),
   ];
 
+  /**
+   * Marcas de arcade de mentira para ver el ladder.
+   *
+   * Una por jugador, con puntuaciones separadas para que los puestos se
+   * distingan, y un empate abajo del todo para ver un puesto compartido.
+   */
+  function marcasDelLadder(fecha: string, resta = 0): Record<string, RecordArcade> {
+    const puntos: Record<string, number> = {
+      lucia: 212 - resta,
+      darwin: 168 - resta,
+      papa: 140 - resta,
+      carmen: 96 - resta,
+      mama: 96 - resta,
+    };
+    return Object.fromEntries(
+      Object.entries(puntos).map(([uid, total], i) => [
+        uid,
+        {
+          puntos: total,
+          total,
+          baremo: 2,
+          segundos: 120 + i * 18,
+          acertadas: total > 150 ? 5 : 4,
+          intentos: 14 + i,
+          fecha,
+        } satisfies RecordArcade,
+      ])
+    );
+  }
+
   return {
     estilos: { [familia]: {}, [curro]: {}, [padel]: {} },
     nombre: 'Darwin',
@@ -470,6 +504,14 @@ export function construirMaqueta(hoy: string): {
       acertadas: 5,
       intentos: 18,
       fecha: primerDiaDelMes(mesDe(hoy)),
+    },
+    marcasArcade: {
+      [familia]: {
+        [mesDe(hoy)]: marcasDelLadder(primerDiaDelMes(mesDe(hoy))),
+        [mesPasado]: marcasDelLadder(`${mesPasado}-14`, 20),
+      },
+      [curro]: {},
+      [padel]: {},
     },
   };
 }

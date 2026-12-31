@@ -14,7 +14,10 @@ import {
   textoMultiplicador,
   totalDe,
 } from '../game/arcade';
+import { useApp } from '../estado/AppContext';
 import { useArcade } from '../estado/useArcade';
+import { fechaJuego } from '../game/fecha';
+import { mesDe, mesLargo } from '../game/temporada';
 import { useTecladoFisico } from '../estado/useTecladoFisico';
 import { colores, espaciado, fuentes, radio, texto as escala } from '../tema';
 
@@ -31,6 +34,9 @@ type Props = {
 export function PantallaArcade({ volver }: Props) {
   const insets = useSafeAreaInsets();
   const arcade = useArcade();
+  const { marcasDelMes } = useApp();
+  const mes = mesDe(fechaJuego());
+  const delMes = marcasDelMes[mes] ?? null;
   const [hueco, setHueco] = useState({ ancho: 300, alto: 380 });
 
   const enfocada = useIsFocused();
@@ -185,6 +191,16 @@ export function PantallaArcade({ volver }: Props) {
           <Texto style={estilos.comentario}>
             {comentarioDeRonda(arcade.marca, arcade.aBatir)}
           </Texto>
+
+          {delMes && (
+            <View style={estilos.previa}>
+              <Texto style={estilos.etiquetaPrevia}>Tu mejor ronda de {mesLargo(mes)}</Texto>
+              <Texto style={estilos.textoPrevia}>
+                {totalDe(delMes)} puntos. Es la que compite en el ladder de tus ligas, y
+                al cerrarse el mes paga comida.
+              </Texto>
+            </View>
+          )}
 
           {arcade.aBatir && arcade.aBatir.baremo === 2 && (
             <View style={estilos.previa}>

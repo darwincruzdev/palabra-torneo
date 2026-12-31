@@ -42,6 +42,12 @@ import {
 } from '../game/ulti';
 import { esBaremoActual, esMejor, mejorDelMes, mesDeMarca } from '../game/arcade';
 import {
+  LADDER_DESDE,
+  comidaDelLadder,
+  ladder,
+  type FilaLadder,
+} from '../game/ladder';
+import {
   cobroQueManda,
   comidaDePractica,
   conPractica,
@@ -73,6 +79,7 @@ import {
   type BalaResuelta,
 } from '../game/balas';
 import {
+  mesCerrado,
   mesDe,
   mesSiguiente,
   primerDiaDelMes,
@@ -410,6 +417,13 @@ type Estado = {
   recordArcadeDe: (uid: string) => Promise<RecordArcade | null>;
   /** Mi mejor ronda de cada mes, mes -> marca. Es lo que puntúa en el ladder. */
   marcasDelMes: Record<string, RecordArcade>;
+  /**
+   * El ladder de arcade de una liga en un mes, ya ordenado.
+   *
+   * Se llena al llamar a `cargarResumenes`, igual que los resúmenes: sale de
+   * una lectura por miembro y mes, y por eso no se pide en cada pintado.
+   */
+  ladderDe: (torneoId: string, mes: string) => FilaLadder[];
   crearTorneo: (nombre: string) => Promise<Torneo>;
   unirsePorCodigo: (codigo: string) => Promise<Torneo | null>;
   salir: (torneoId: string) => Promise<void>;
@@ -495,6 +509,10 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const [recordArcade, setRecordArcade] = useState<RecordArcade | null>(null);
   const [recordArcadeAnterior, setRecordArcadeAnterior] = useState<RecordArcade | null>(null);
   const [marcasDelMes, setMarcasDelMes] = useState<Record<string, RecordArcade>>({});
+  /** liga -> mes -> ladder ya ordenado. */
+  const [ladders, setLadders] = useState<Record<string, Record<string, FilaLadder[]>>>({});
+  /** Lo que ha pagado el ladder de cada liga, fecha -> comida. */
+  const [premiosLadder, setPremiosLadder] = useState<Record<string, Record<string, number>>>({});
   const [cobrosPractica, setCobrosPractica] = useState<Record<string, CobroPractica>>({});
   const [nombre, setNombre] = useState('');
   const [avatar, setAvatar] = useState<Avatar>(() => normalizarAvatar(null));
@@ -679,6 +697,23 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       )
     );
     setRecordArcade(inventados.record);
+    /**
+     * Los ladders de la maqueta, armados con la misma función que los de
+     * verdad: así lo que se ve en la maqueta es lo que se verá en la app.
+     */
+    setLadders(
+      Object.fromEntries(
+        inventados.torneos.map((torneo) => [
+          torneo.id,
+          Object.fromEntries(
+            Object.entries(inventados.marcasArcade[torneo.id] ?? {}).map(([mes, marcas]) => [
+              mes,
+              ladder(marcas, torneo.miembros),
+            ])
+          ),
+        ])
+      )
+    );
   }, [sesion.usuario]);
   // Los cobros de La diaria: en el servidor si hay cuenta, y si no en el móvil.
   useEffect(() => {
@@ -812,6 +847,37 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
             ...previo,
             [torneoId]: misPartidas(torneoId, historial, uid),
           }));
+        }
+        /**
+         * Los ladders de arcade de esta liga, y lo que han pagado.
+         *
+         * Una lectura por miembro y mes, aquí y no en cada pintado: es el
+         * mismo trato que el historial, que ya se trae entero una vez.
+         *
+         * Sólo los meses con ladder (`LADDER_DESDE`): antes de diciembre de
+         * 2026 nadie apuntaba su marca por meses y pedir esos documentos sería
+         * pedir nada.
+         */
+        const mesesDelLadder = [
+          mesDe(hoy),
+          ...resumirMeses(torneo, historial, hoy).map((r) => r.mes),
+        ].filter((mes, i, todos) => mes >= LADDER_DESDE && todos.indexOf(mes) === i);
+        const suyos: Record<string, FilaLadder[]> = {};
+        for (const mes of mesesDelLadder) {
+          const marcas = await datos.leerMarcasDelMes(torneo.miembros, mes).catch(() => ({}));
+          suyos[mes] = ladder(marcas, torneo.miembros);
+        }
+        setLadders((previo) => ({ ...previo, [torneoId]: suyos }));
+        if (uid) {
+          /** Lo que me pagó cada mes ya cerrado, con la fecha del día 1. */
+          const pagado: Record<string, number> = {};
+          for (const [mes, filas] of Object.entries(suyos)) {
+            if (!mesCerrado(mes, hoy)) continue;
+            for (const [fecha, comida] of Object.entries(comidaDelLadder(mes, filas, uid))) {
+              pagado[fecha] = (pagado[fecha] ?? 0) + comida;
+            }
+          }
+          setPremiosLadder((previo) => ({ ...previo, [torneoId]: pagado }));
         }
       } catch {
         // Sin historial se sigue jugando: la temporada en curso no depende de él.
@@ -1310,10 +1376,29 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         if (uid && datos.hayFirebase) {
           datos.guardarMarcaDelMes(uid, mes, mejor).catch(() => {});
         }
+        /**
+         * Y en el ladder ya cargado, para no tener que recargar la pantalla.
+         *
+         * Se rehace con la misma función que lo armó: mi marca cambia, el
+         * orden se vuelve a calcular y los puestos de los demás salen solos.
+         */
+        if (uid) {
+          setLadders((antes) => {
+            const puestas = { ...antes };
+            for (const torneo of torneos) {
+              const suyos = puestas[torneo.id];
+              if (!suyos || !(mes in suyos)) continue;
+              const marcas = Object.fromEntries(suyos[mes].map((f) => [f.uid, f.marca]));
+              marcas[uid] = mejor;
+              puestas[torneo.id] = { ...suyos, [mes]: ladder(marcas, torneo.miembros) };
+            }
+            return puestas;
+          });
+        }
         return juntas;
       });
     },
-    [uid]
+    [uid, torneos]
   );
 
   /**
@@ -1345,6 +1430,16 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       });
     },
     [uid, apuntarEnSuMes]
+  );
+  /**
+   * El ladder de una liga en un mes.
+   *
+   * Vacío mientras no se hayan cargado los resúmenes de esa liga, igual que el
+   * palmarés: no se pide nada aquí dentro.
+   */
+  const ladderDe = useCallback(
+    (torneoId: string, mes: string) => ladders[torneoId]?.[mes] ?? [],
+    [ladders]
   );
   const recordArcadeDe = useCallback(async (otro: string) => {
     if (!datos.hayFirebase) return null;
@@ -1514,16 +1609,27 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       if (!uid) return 0;
       const bicho = mascotas[torneoId]?.[uid];
       if (!bicho) return 0;
+      /**
+       * Lo que dieron las jornadas, La diaria y el ladder de arcade.
+       *
+       * Los premios del ladder van fechados el día 1 del mes siguiente, así
+       * que entran en la despensa como una jornada más y pasan por el mismo
+       * tope: no son una bolsa aparte que se pueda guardar para siempre.
+       */
+      const deLasJornadas = {
+        ...(ganadoViejo[torneoId] ?? {}),
+        ...ganadoPorDia(jornadas[torneoId] ?? [], uid),
+      };
+      for (const [fecha, comida] of Object.entries(premiosLadder[torneoId] ?? {})) {
+        deLasJornadas[fecha] = (deLasJornadas[fecha] ?? 0) + comida;
+      }
       const ganado = conPractica(
-        {
-          ...(ganadoViejo[torneoId] ?? {}),
-          ...ganadoPorDia(jornadas[torneoId] ?? [], uid),
-        },
+        deLasJornadas,
         practicaPorDia(Object.values(cobrosPractica))
       );
       return despensaDe(ganado, alDia(bicho, hoy), hoy);
     },
-    [uid, mascotas, jornadas, ganadoViejo, hoy, cobrosPractica]
+    [uid, mascotas, jornadas, ganadoViejo, premiosLadder, hoy, cobrosPractica]
   );
   const cobroPracticaDe = useCallback(
     (fecha: string) => cobrosPractica[fecha] ?? null,
@@ -2228,6 +2334,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     guardarRecordArcade: guardarRecord,
     recordArcadeDe,
     marcasDelMes,
+    ladderDe,
     crearTorneo,
     unirsePorCodigo,
     salir,
