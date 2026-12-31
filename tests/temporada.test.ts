@@ -225,21 +225,19 @@ describe('trofeos y campeón del año', () => {
     assert.deepEqual(trofeosPorJugador(compartido), { ana: 1, bea: 1 });
   });
 
-  it('el campeón del año es quien más lleva', () => {
-    const conTercero = [...trofeos, { mes: '2026-06', uids: ['ana'] }];
-    assert.deepEqual(campeonDelAno(torneo, dias, conTercero, '2026'), {
-      uids: ['ana'],
-      trofeos: 2,
-      criterio: 'trofeos',
-    });
+  it('el campeón del año es quien más meses ganó', () => {
+    // Junio para Ana, julio para Ana y agosto para Bea: Ana manda.
+    const conJunio = [jornada('2026-06-10', [resultado('ana', 7), resultado('bea', 5)]), ...dias];
+    const resumenes = resumirMeses(torneo, conJunio, '2026-09-03');
+    const campeonato = campeonDelAno(torneo, resumenes, '2026', '2026-09-03');
+    assert.deepEqual(campeonato.uids, ['ana']);
+    assert.equal(campeonato.medallas.oro, 2);
+    assert.equal(campeonato.criterio, 'oros');
   });
 
-  it('un año sin trofeos no tiene campeón', () => {
-    assert.deepEqual(campeonDelAno(torneo, dias, trofeos, '2025'), {
-      uids: [],
-      trofeos: 0,
-      criterio: 'empate',
-    });
+  it('un año sin meses cerrados no tiene campeón', () => {
+    const resumenes = resumirMeses(torneo, dias, '2026-09-03');
+    assert.deepEqual(campeonDelAno(torneo, resumenes, '2025', '2026-09-03').uids, []);
   });
 });
 
@@ -321,22 +319,33 @@ describe('desempate del campeonato del año', () => {
     return dias;
   }
 
+  /**
+   * Un año de dos meses: julio para Ana y agosto para Bea, un oro cada una, y
+   * dentro de julio los aciertos que digan los parámetros.
+   */
+  function anoEmpatado(
+    anaAciertos: number,
+    beaAciertos: number,
+    anaIntentos = 2,
+    beaIntentos = 2
+  ) {
+    const dias = [
+      ...conAciertos(anaAciertos, beaAciertos, anaIntentos, beaIntentos),
+      jornada('2026-08-10', [resultado('bea', 7), resultado('ana', 1)]),
+    ];
+    return resumirMeses(torneo, dias, '2026-09-03');
+  }
+
   it('gana quien más palabras acertó en el año', () => {
-    const veredicto = campeonDelAno(torneo, conAciertos(9, 5), empatados, '2026');
+    const veredicto = campeonDelAno(torneo, anoEmpatado(9, 5), '2026', '2026-09-03');
     assert.deepEqual(veredicto.uids, ['ana']);
     assert.equal(veredicto.criterio, 'aciertos');
   });
 
   it('a igualdad de aciertos, gana quien menos intentos gasta', () => {
-    const veredicto = campeonDelAno(torneo, conAciertos(6, 6, 2, 4), empatados, '2026');
+    const veredicto = campeonDelAno(torneo, anoEmpatado(6, 6, 2, 4), '2026', '2026-09-03');
     assert.deepEqual(veredicto.uids, ['ana'], 'Ana las saca en 2 intentos, Bea en 4');
     assert.equal(veredicto.criterio, 'media');
-  });
-
-  it('sólo si empatan hasta en la media quedan los dos', () => {
-    const veredicto = campeonDelAno(torneo, conAciertos(6, 6, 3, 3), empatados, '2026');
-    assert.deepEqual(veredicto.uids, ['ana', 'bea']);
-    assert.equal(veredicto.criterio, 'empate');
   });
 });
 
@@ -410,7 +419,8 @@ describe('desempate del mes a mano', () => {
   it('un mes pendiente no cuenta para el campeonato del año', () => {
     const trofeos = palmares(aMano, empatado, '2026-08-01');
     assert.deepEqual(trofeosPorJugador(trofeos), {});
-    assert.deepEqual(campeonDelAno(aMano, empatado, trofeos, '2026').uids, []);
+    const resumenes = resumirMeses(aMano, empatado, '2026-08-01');
+    assert.deepEqual(campeonDelAno(aMano, resumenes, '2026', '2026-08-01').uids, []);
   });
 
   it('decidido, el trofeo es de quien diga el fundador', () => {

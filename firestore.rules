@@ -91,12 +91,18 @@ service cloud.firestore {
     // título, o sea casi todos— y en estas reglas un `in` sobre algo que no es
     // una cadena no da falso: da error, y un error aquí deniega. Se quedó medio
     // torneo sin poder guardar el perfil por esto.
+    // Los de campeón van por año (`campeon2026`) y no por lista: hay uno nuevo
+    // cada 1 de enero, y una lista aquí obligaría a desplegar reglas esa noche
+    // o a dejar sin título a quien acaba de ganar el año. Que el año sea suyo
+    // no lo puede comprobar el servidor —hace falta el palmarés entero de sus
+    // ligas—, igual que no puede comprobar las copas: se comprueba al pintarlo.
     function tituloCreible() {
       return !('titulo' in request.resource.data)
         || request.resource.data.titulo == null
         || (request.resource.data.titulo is string
-            && request.resource.data.titulo in
-                 ['leyenda', 'senor', 'azote', 'emperador', 'indiscutible']);
+            && (request.resource.data.titulo in
+                  ['leyenda', 'senor', 'azote', 'emperador', 'indiscutible']
+                || request.resource.data.titulo.matches('^campeon[0-9]{4}$')));
     }
 
     // El índice no se acota por arriba a propósito: la lista de avatares crece
@@ -451,13 +457,30 @@ service cloud.firestore {
                   && despues[manana].values().hasOnly([true, false])));
       }
 
-      // El fundador pone el nombre, decide las normas y resuelve los empates.
-      // Ni la semilla, ni el código, ni la fecha de inicio, ni las
-      // puntuaciones se tocan desde ningún sitio.
+      // Quién gana un año que acabó en empate absoluto. Que ese uid empatara
+      // de verdad no se comprueba aquí —hace falta el palmarés del año
+      // entero—, sino al calcular el campeonato: un nombre que no empató no le
+      // da el título a nadie. Lo que sí se cierra es la forma, para que esto no
+      // se convierta en un cajón donde meter cualquier cosa.
+      function campeonesCreibles() {
+        let antes = resource.data.get('campeones', {});
+        let despues = request.resource.data.get('campeones', {});
+        return despues is map
+          // Un año cada vez: así un descuido no puede reescribir el palmarés
+          // entero de una tacada.
+          && despues.diff(antes).affectedKeys().size() == 1
+          // Y sólo se puede señalar a alguien que esté en la liga.
+          && despues.values().hasOnly(resource.data.get('miembros', []));
+      }
+
+      // El fundador pone el nombre, decide las normas y resuelve los empates,
+      // los del mes y el del año. Ni la semilla, ni el código, ni la fecha de
+      // inicio, ni las puntuaciones se tocan desde ningún sitio.
       function fundar() {
         return resource.data.propietario == request.auth.uid
-          && camposTocados().hasOnly(['nombre', 'cambiosReglas', 'desempates'])
-          && (!camposTocados().hasAny(['cambiosReglas']) || normasDesde(calendario().manana));
+          && camposTocados().hasOnly(['nombre', 'cambiosReglas', 'desempates', 'campeones'])
+          && (!camposTocados().hasAny(['cambiosReglas']) || normasDesde(calendario().manana))
+          && (!camposTocados().hasAny(['campeones']) || campeonesCreibles());
       }
 
       allow update: if conSesion()

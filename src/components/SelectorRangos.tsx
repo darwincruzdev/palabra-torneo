@@ -9,7 +9,12 @@ import {
   type Avatar as DatosAvatar,
   type AvatarEspecial,
 } from '../game/avatares';
-import { TITULOS, marcoDe, type Titulo } from '../game/rangos';
+import {
+  COPAS_MAXIMAS,
+  marcoDe,
+  titulosDesbloqueados,
+  type Titulo,
+} from '../game/rangos';
 import { colores, espaciado, fuentes, radio, texto as escala } from '../tema';
 
 type Props = {
@@ -17,6 +22,8 @@ type Props = {
   /** El avatar puesto ahora mismo, para marcar cuál está elegido. */
   avatar: DatosAvatar;
   titulo: string | null;
+  /** Los años ganados: los títulos de campeón no van por copas. */
+  campeonatos?: string[];
   onElegirAvatar: (avatar: DatosAvatar) => void;
   onElegirTitulo: (id: string | null) => void;
 };
@@ -44,6 +51,7 @@ export function SelectorRangos({
   copas,
   avatar,
   titulo,
+  campeonatos = [],
   onElegirAvatar,
   onElegirTitulo,
 }: Props) {
@@ -115,7 +123,7 @@ export function SelectorRangos({
         <Texto style={estilos.pie}>
           Llevas el más alto salvo que elijas otro. Se ve junto a tu nombre en la tabla.
         </Texto>
-        {TITULOS.map((suyo) => (
+        {titulosDesbloqueados(COPAS_MAXIMAS, campeonatos).map((suyo) => (
           <FilaTitulo
             key={suyo.id}
             titulo={suyo}
@@ -191,7 +199,9 @@ function FilaTitulo({
   elegido: boolean;
   onElegir: () => void;
 }) {
-  const abierto = copas >= titulo.copas;
+  // Los de campeón ya vienen filtrados: si está en la lista, es suyo. Los de
+  // copas se enseñan todos, con candado hasta que llega.
+  const abierto = !!titulo.campeon || copas >= titulo.copas;
 
   if (!abierto) {
     return (
@@ -215,7 +225,7 @@ function FilaTitulo({
     >
       <EtiquetaTitulo titulo={titulo} />
       <View style={estilos.derecha}>
-        {marcoDe(titulo.copas) === 'oro' && (
+        {(titulo.campeon || marcoDe(titulo.copas) === 'oro') && (
           <Texto style={estilos.extra}>marco de oro</Texto>
         )}
         {elegido && <Texto style={estilos.puesto}>PUESTO</Texto>}

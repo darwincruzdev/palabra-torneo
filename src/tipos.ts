@@ -214,6 +214,14 @@ export type Torneo = {
    * una puerta para repartir trofeos a dedo: sólo para elegir entre iguales.
    */
   desempates?: Record<string, string>;
+  /**
+   * año -> quién gana el campeonato, cuando el año acaba en empate absoluto.
+   *
+   * Sólo se hace caso si ese uid está entre los que empataron de verdad, igual
+   * que con `desempates`. No es una puerta para repartir títulos a dedo: sólo
+   * para elegir entre iguales cuando el duelo se juega fuera del juego.
+   */
+  campeones?: Record<string, string>;
   /** Las jornadas anteriores a esta fecha no puntúan. */
   fechaInicio: string;
   creado: number;

@@ -497,22 +497,27 @@ export function puntosDeVitrina(medallas: Medallas | undefined): number {
   );
 }
 
-/** Lo que ha hecho cada uno en todo un año, para desempatar el campeonato. */
+/**
+ * Lo que ha hecho cada uno en todo un año, para desempatar el campeonato.
+ *
+ * Sale de los resúmenes y no del historial: un mes cerrado ya trae su tabla
+ * con los aciertos y los intentos de cada uno, así que sumar los meses del año
+ * da lo mismo que recorrer los trescientos sesenta y cinco días, sin tener que
+ * guardarlos.
+ */
 export function resumenDelAno(
-  torneo: Torneo,
-  dias: DiaTorneo[],
+  resumenes: ResumenMes[],
   ano: string
 ): Record<string, { aciertos: number; mediaIntentos: number | null }> {
   const cuenta: Record<string, { aciertos: number; intentos: number }> = {};
 
-  for (const dia of dias) {
-    if (dia.fecha < torneo.fechaInicio) continue;
-    if (anoDe(mesDe(dia.fecha)) !== ano) continue;
-    for (const [uid, r] of Object.entries(dia.resultados ?? {})) {
-      if (!r.acertada) continue;
-      const suyo = (cuenta[uid] ??= { aciertos: 0, intentos: 0 });
-      suyo.aciertos += 1;
-      suyo.intentos += r.intentos;
+  for (const resumen of resumenes) {
+    if (anoDe(resumen.mes) !== ano) continue;
+    for (const fila of resumen.filas) {
+      if (fila.aciertos === 0) continue;
+      const suyo = (cuenta[fila.uid] ??= { aciertos: 0, intentos: 0 });
+      suyo.aciertos += fila.aciertos;
+      suyo.intentos += fila.intentosTotales;
     }
   }
 
@@ -525,66 +530,137 @@ export function resumenDelAno(
 }
 
 /** Cómo se decidió el campeonato, para poder explicarlo en pantalla. */
-export type CriterioCampeonato = 'trofeos' | 'aciertos' | 'media' | 'empate';
+export type CriterioCampeonato =
+  | 'oros'
+  | 'platas'
+  | 'bronces'
+  | 'aciertos'
+  | 'media'
+  /** Lo decidió el fundador tras un duelo fuera del juego. */
+  | 'mano'
+  | 'empate';
 
 export type Campeonato = {
+  ano: string;
   /** Normalmente uno. Más de uno sólo si empatan hasta en el último criterio. */
   uids: string[];
-  trofeos: number;
+  /** Las medallas del año de quien manda. */
+  medallas: Medallas;
   criterio: CriterioCampeonato;
+  /**
+   * El año acabó en empate absoluto y nadie ha dicho quién gana.
+   *
+   * Sólo se marca en los años ya cerrados: en el que está en curso no hay nada
+   * que decidir todavía, que quedan meses por jugar.
+   */
+  pendiente?: boolean;
 };
+
+/** Un campeonato que no es de nadie. */
+function sinCampeon(ano: string): Campeonato {
+  return { ano, uids: [], medallas: { ...SIN_MEDALLAS }, criterio: 'empate' };
+}
 
 /**
  * Quién gana el año.
  *
- * Manda el número de trofeos. Si hay empate se mira todo el año, no un mes
- * suelto: primero quién acertó más palabras y luego quién las sacó en menos
- * intentos. Es el mismo orden con el que la tabla mensual rompe empates, sólo
- * que sobre los doce meses.
+ * Manda el oro: más meses ganados. Si empatan, más platas; luego más bronces.
+ * Y si siguen empatados se mira todo el año y no un mes suelto: primero quién
+ * acertó más palabras y luego quién las sacó en menos intentos.
  *
  * Lo que no se hace es desempatar por orden alfabético, que es lo que hace la
  * tabla del día como último recurso: para un puesto del día vale, para el
  * campeonato del año sería una tomadura de pelo. Si empatan hasta en la media,
- * son campeones los dos.
+ * el año queda pendiente de que el fundador diga quién lo gana —se resuelve
+ * con un duelo fuera del juego, como los meses— y mientras tanto no es de
+ * nadie.
+ *
+ * El fundador sólo puede señalar a alguien que empató de verdad. Es la
+ * diferencia entre elegir entre iguales y repartir títulos a dedo: aunque
+ * alguien escribiera otro uid en la base de datos, aquí no colaría.
  */
 export function campeonDelAno(
   torneo: Torneo,
-  dias: DiaTorneo[],
-  trofeos: Trofeo[],
-  ano: string
+  resumenes: ResumenMes[],
+  ano: string,
+  hoy: string = fechaJuego()
 ): Campeonato {
-  const delAno = trofeos.filter((t) => anoDe(t.mes) === ano);
-  const cuenta = trofeosPorJugador(delAno);
-  const mejor = Math.max(0, ...Object.values(cuenta));
-  if (mejor === 0) return { uids: [], trofeos: 0, criterio: 'empate' };
+  const delAno = podiosDeResumenes(resumenes).filter((p) => anoDe(p.mes) === ano);
+  const medallas = medallasPorJugador(delAno);
+  const candidatos = Object.keys(medallas);
+  if (candidatos.length === 0) return sinCampeon(ano);
 
-  const empatados = Object.keys(cuenta).filter((uid) => cuenta[uid] === mejor);
-  if (empatados.length === 1) {
-    return { uids: empatados, trofeos: mejor, criterio: 'trofeos' };
+  /** Se van quitando candidatos con cada criterio, en orden. */
+  const mejoresPor = (
+    quienes: string[],
+    valor: (uid: string) => number
+  ): string[] => {
+    const mejor = Math.max(...quienes.map(valor));
+    return quienes.filter((uid) => valor(uid) === mejor);
+  };
+
+  const metales: (keyof Medallas)[] = ['oro', 'plata', 'bronce'];
+  const criterios: CriterioCampeonato[] = ['oros', 'platas', 'bronces'];
+  let enLiza = candidatos;
+  for (let i = 0; i < metales.length; i += 1) {
+    enLiza = mejoresPor(enLiza, (uid) => medallas[uid][metales[i]]);
+    if (enLiza.length === 1) {
+      return { ano, uids: enLiza, medallas: medallas[enLiza[0]], criterio: criterios[i] };
+    }
   }
 
-  const resumen = resumenDelAno(torneo, dias, ano);
-
-  const masAciertos = Math.max(...empatados.map((uid) => resumen[uid]?.aciertos ?? 0));
-  const porAciertos = empatados.filter(
-    (uid) => (resumen[uid]?.aciertos ?? 0) === masAciertos
-  );
-  if (porAciertos.length === 1) {
-    return { uids: porAciertos, trofeos: mejor, criterio: 'aciertos' };
+  const delAnoEntero = resumenDelAno(resumenes, ano);
+  enLiza = mejoresPor(enLiza, (uid) => delAnoEntero[uid]?.aciertos ?? 0);
+  if (enLiza.length === 1) {
+    return { ano, uids: enLiza, medallas: medallas[enLiza[0]], criterio: 'aciertos' };
   }
 
-  const medias = porAciertos.map((uid) => resumen[uid]?.mediaIntentos ?? Infinity);
-  const mejorMedia = Math.min(...medias);
-  const porMedia = porAciertos.filter(
-    (uid) => (resumen[uid]?.mediaIntentos ?? Infinity) === mejorMedia
-  );
-  if (porMedia.length === 1) {
-    return { uids: porMedia, trofeos: mejor, criterio: 'media' };
+  // Menos media es mejor, y quien no acertó nada no gana por aquí.
+  enLiza = mejoresPor(enLiza, (uid) => -(delAnoEntero[uid]?.mediaIntentos ?? Infinity));
+  if (enLiza.length === 1) {
+    return { ano, uids: enLiza, medallas: medallas[enLiza[0]], criterio: 'media' };
   }
 
-  return { uids: porMedia.sort(), trofeos: mejor, criterio: 'empate' };
+  const empatados = enLiza.sort();
+  const elegido = torneo.campeones?.[ano];
+  if (elegido && empatados.includes(elegido)) {
+    return { ano, uids: [elegido], medallas: medallas[elegido], criterio: 'mano' };
+  }
+
+  return {
+    ano,
+    uids: empatados,
+    medallas: medallas[empatados[0]],
+    criterio: 'empate',
+    // En el año en curso no hay nada que decidir: quedan meses por jugar.
+    ...(ano < anoDe(mesDe(hoy)) ? { pendiente: true } : {}),
+  };
 }
 
+/**
+ * Los años ya cerrados que ganó alguien en esta liga.
+ *
+ * De aquí sale el título de campeón, que se luce para siempre. El año en curso
+ * no cuenta: quien manda hoy puede no mandar el 31 de diciembre.
+ */
+export function campeonatosDe(
+  torneo: Torneo,
+  resumenes: ResumenMes[],
+  uid: string,
+  hoy: string = fechaJuego()
+): string[] {
+  const anos = new Set(resumenes.map((r) => anoDe(r.mes)));
+  const esteAno = anoDe(mesDe(hoy));
+  return [...anos]
+    .filter((ano) => ano < esteAno)
+    .filter((ano) => campeonDelAno(torneo, resumenes, ano, hoy).uids.includes(uid))
+    .sort();
+}
+
+/** ¿Puede esta persona asignar a mano el campeón de un año? */
+export function puedeDecidirCampeon(torneo: Torneo, uid: string | null): boolean {
+  return puedeDesempatar(torneo, uid);
+}
 
 /**
  * Los meses ya cerrados, reducidos a cómo quedaron.

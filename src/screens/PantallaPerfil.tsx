@@ -53,6 +53,7 @@ export function PantallaPerfil({ irANormas, irALogros, irATorneo, abrirRangos }:
     borrarCuenta,
     titulo,
     copas,
+    campeonatos,
   } = useApp();
   const [editando, setEditando] = useState(false);
   const [borradorNombre, setBorradorNombre] = useState(nombre);
@@ -82,7 +83,7 @@ export function PantallaPerfil({ irANormas, irALogros, irATorneo, abrirRangos }:
   }, [abrirRangos, altoRangos]);
 
   /** Lo que de verdad lleva puesto, por si guardó algo que ya no le toca. */
-  const mio = eleccionValida(copas, { avatar, titulo });
+  const mio = eleccionValida(copas, { avatar, titulo }, campeonatos);
 
   useEffect(() => setBorradorNombre(nombre), [nombre]);
   useEffect(() => setBorradorAvatar(avatar), [avatar]);
@@ -225,6 +226,7 @@ export function PantallaPerfil({ irANormas, irALogros, irATorneo, abrirRangos }:
         <Tarjeta>
           <SelectorRangos
             copas={copas}
+            campeonatos={campeonatos}
             avatar={mio.avatar}
             titulo={mio.titulo?.id ?? null}
             onElegirAvatar={(nuevo) => cambiarPerfil(nombre, nuevo)}

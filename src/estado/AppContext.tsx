@@ -28,7 +28,9 @@ import {
   trofeosDeResumenes,
   trofeosPorJugador,
   aplicarDesempate,
+  campeonatosDe,
   puedeDesempatar,
+  puedeDecidirCampeon,
 } from '../game/clasificacion';
 import { misPartidas } from '../game/estadisticas';
 import {
@@ -427,6 +429,16 @@ type Estado = {
   crearTorneo: (nombre: string) => Promise<Torneo>;
   unirsePorCodigo: (codigo: string) => Promise<Torneo | null>;
   salir: (torneoId: string) => Promise<void>;
+  /** El fundador decide quién gana un año que acabó en empate absoluto. */
+  decidirCampeon: (torneoId: string, ano: string, jugador: string) => Promise<void>;
+  /**
+   * Los años que he ganado, en cualquiera de mis ligas.
+   *
+   * De aquí sale el título de campeón, que se luce para siempre. Sale de los
+   * resúmenes, así que mientras no estén cargados llega corto, igual que las
+   * copas.
+   */
+  campeonatos: string[];
   /** El fundador decide quién gana un mes empatado. */
   decidirDesempate: (torneoId: string, mes: string, jugador: string) => Promise<void>;
   publicar: (
@@ -1210,6 +1222,24 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     );
   }, [torneos, resumenes, uid]);
   /**
+   * Los años que he ganado, en cualquiera de mis ligas.
+   *
+   * El título de campeón se luce para siempre, así que lo que cuenta es haber
+   * ganado un año en algún sitio: no se pierde al salirse de la liga donde se
+   * ganó... mientras se siga dentro, que es de donde sale el historial. Es el
+   * mismo trato que las copas.
+   */
+  const campeonatos = useMemo(() => {
+    if (!uid) return [];
+    const anos = new Set<string>();
+    for (const torneo of torneos) {
+      for (const ano of campeonatosDe(torneo, resumenes[torneo.id] ?? [], uid, hoy)) {
+        anos.add(ano);
+      }
+    }
+    return [...anos].sort();
+  }, [torneos, resumenes, uid, hoy]);
+  /**
    * ¿Está el historial de todos sus torneos, o faltan por cargar?
    *
    * Importa más de lo que parece. Mientras falte alguno, `copas` se queda corto,
@@ -1492,6 +1522,24 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         if (!lista) return previo;
         return { ...previo, [torneoId]: aplicarDesempate(lista, mes, jugador) };
       });
+    },
+    [uid, torneos]
+  );
+  /**
+   * El fundador dice quién gana un año que acabó en empate absoluto.
+   *
+   * El torneo se guarda entero en memoria y llega por la escucha, así que no
+   * hace falta adelantar nada a mano: en cuanto Firestore conteste, el campo
+   * `campeones` llega y el campeonato se recalcula solo.
+   */
+  const decidirCampeon = useCallback(
+    async (torneoId: string, ano: string, jugador: string) => {
+      if (!uid || !datos.hayFirebase) throw new Error('Hay que entrar con Google');
+      const torneo = torneos.find((t) => t.id === torneoId);
+      if (torneo && !puedeDecidirCampeon(torneo, uid)) {
+        throw new Error('Esto lo decide quien fundó el torneo');
+      }
+      await datos.guardarCampeon(torneoId, ano, jugador);
     },
     [uid, torneos]
   );
@@ -2339,6 +2387,8 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     unirsePorCodigo,
     salir,
     decidirDesempate,
+    decidirCampeon,
+    campeonatos,
     publicar,
     logrosDe,
     primerosDe,

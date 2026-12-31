@@ -723,6 +723,23 @@ export async function guardarDesempate(
 }
 
 /**
+ * Quién gana el campeonato de un año que acabó en empate absoluto.
+ *
+ * Mismo trato que el desempate de un mes: aquí no se comprueba nada, porque
+ * la comprobación de que ese uid empató de verdad vive en `campeonDelAno`.
+ * Escribir un nombre que no empató no le da el título a nadie.
+ */
+export async function guardarCampeon(
+  torneoId: string,
+  ano: string,
+  uid: string
+): Promise<void> {
+  await updateDoc(doc(baseDatos(), 'torneos', torneoId), {
+    [`campeones.${ano}`]: uid,
+  });
+}
+
+/**
  * Cambiar las normas de la casa a partir de un día. Sólo lo deja hacer el
  * fundador, y sólo para mañana. Con `null` se quita el cambio pendiente.
  */

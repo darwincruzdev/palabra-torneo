@@ -452,6 +452,21 @@ describe('5 · el fundador y sus normas', () => {
     await rebota(updateDoc(liga(como('ana')), { semilla: 'otra' }));
   });
 
+  it('el campeón del año lo apunta el fundador, de uno en uno', async () => {
+    const mia = liga(como('ana'));
+    await pasa(updateDoc(mia, { 'campeones.2026': 'bea' }));
+    // Rectificar vale: el duelo puede repetirse.
+    await pasa(updateDoc(mia, { 'campeones.2026': 'ana' }));
+    // De dos en dos no: un descuido no puede reescribir el palmarés entero.
+    await rebota(updateDoc(mia, { campeones: { '2024': 'ana', '2025': 'bea' } }));
+    // Ni señalando a alguien que no está en la liga.
+    await rebota(updateDoc(mia, { 'campeones.2026': 'forastero' }));
+  });
+
+  it('el campeón del año no lo apunta cualquiera', async () => {
+    await rebota(updateDoc(liga(como('bea')), { 'campeones.2026': 'bea' }));
+  });
+
   it('en una liga vieja, sin normas guardadas, también', async () => {
     await sembrar(real, (db) => updateDoc(liga(db), { reglas: deleteField() }));
     await pasa(

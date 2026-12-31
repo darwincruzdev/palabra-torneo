@@ -26,6 +26,13 @@ export type Titulo = {
   id: string;
   nombre: string;
   copas: number;
+  /**
+   * El año ganado, si es un título de campeón.
+   *
+   * Los de campeón no van por copas: se ganan quedando primero del año en una
+   * liga y no se pierden nunca, ni cuando el palmarés vuelve a cero en enero.
+   */
+  campeon?: string;
 };
 
 /**
@@ -42,6 +49,25 @@ export const TITULOS: readonly Titulo[] = [
   { id: 'emperador', nombre: 'Emperador del Torneo', copas: 6 },
   { id: 'indiscutible', nombre: 'Indiscutible Campeón del Mundo', copas: 7 },
 ] as const;
+
+/* ------------------------------------------------------- campeón del año */
+
+/** Cómo se llama el título de un año ganado: `campeon2026`. */
+export function idDeCampeon(ano: string): string {
+  return `campeon${ano}`;
+}
+
+/** El título de campeón de un año. */
+export function tituloDeCampeon(ano: string): Titulo {
+  return { id: idDeCampeon(ano), nombre: `Campeón ${ano}`, copas: 0, campeon: ano };
+}
+
+/** El año de un título de campeón, o null si no lo es. */
+export function anoDeCampeon(id: string | undefined | null): string | null {
+  if (!id) return null;
+  const encaja = /^campeon(\d{4})$/.exec(id);
+  return encaja ? encaja[1] : null;
+}
 
 /** Las copas del título más alto: a partir de ahí ya no se desbloquea nada. */
 export const COPAS_MAXIMAS = TITULOS[TITULOS.length - 1].copas;
@@ -72,7 +98,11 @@ export function marcoDe(copas: number): Marco {
  */
 export function marcoDeTitulo(id: string | undefined | null): Marco {
   const titulo = tituloPorId(id);
-  return titulo ? marcoDe(titulo.copas) : null;
+  if (!titulo) return null;
+  // Ganar un año es lo más alto que hay: marco de oro, cuente las copas que
+  // cuente quien lo lleva.
+  if (titulo.campeon) return 'oro';
+  return marcoDe(titulo.copas);
 }
 
 /** Los avatares especiales que ya ha ganado. */
@@ -87,9 +117,17 @@ export function puedeLlevarEspecial(copas: number, indice: number | undefined): 
   return !!especial && copas >= especial.copas;
 }
 
-/** Los títulos que ya ha ganado, de menos a más. */
-export function titulosDesbloqueados(copas: number): Titulo[] {
-  return TITULOS.filter((t) => copas >= t.copas);
+/**
+ * Los títulos que ya ha ganado, de menos a más, con los de campeón al final.
+ *
+ * Los años van los últimos porque son lo más alto: ganar 2026 no se pierde ni
+ * se supera con copas.
+ */
+export function titulosDesbloqueados(copas: number, campeonatos: string[] = []): Titulo[] {
+  return [
+    ...TITULOS.filter((t) => copas >= t.copas),
+    ...[...campeonatos].sort().map(tituloDeCampeon),
+  ];
 }
 
 /**
@@ -99,20 +137,31 @@ export function titulosDesbloqueados(copas: number): Titulo[] {
  * subir de rango. Quedarse con uno de los viejos es una decisión suya, y por
  * eso hay que elegirlo a mano.
  */
-export function tituloPorDefecto(copas: number): Titulo | null {
-  const suyos = titulosDesbloqueados(copas);
+export function tituloPorDefecto(copas: number, campeonatos: string[] = []): Titulo | null {
+  const suyos = titulosDesbloqueados(copas, campeonatos);
   return suyos.length > 0 ? suyos[suyos.length - 1] : null;
 }
 
 /** ¿Le corresponde este título? */
-export function puedeLlevarTitulo(copas: number, id: string | undefined): boolean {
+export function puedeLlevarTitulo(
+  copas: number,
+  id: string | undefined,
+  campeonatos: string[] = []
+): boolean {
   if (!id) return true;
-  return titulosDesbloqueados(copas).some((t) => t.id === id);
+  return titulosDesbloqueados(copas, campeonatos).some((t) => t.id === id);
 }
 
-/** Busca un título por su id, mire quien lo mire. */
+/**
+ * Busca un título por su id, mire quien lo mire.
+ *
+ * Los de campeón no están en la lista: hay uno por año y se fabrican al
+ * vuelo. Así el título de 2027 funciona sin tocar nada el 1 de enero.
+ */
 export function tituloPorId(id: string | undefined | null): Titulo | null {
   if (!id) return null;
+  const ano = anoDeCampeon(id);
+  if (ano) return tituloDeCampeon(ano);
   return TITULOS.find((t) => t.id === id) ?? null;
 }
 
@@ -141,14 +190,20 @@ export type EleccionValida = {
  * pero se ha puesto un avatar que no, se le respeta el título. Son dos premios
  * distintos y no hay razón para quitarle el que sí ganó.
  */
-export function eleccionValida(copas: number, elegido: Eleccion): EleccionValida {
+export function eleccionValida(
+  copas: number,
+  elegido: Eleccion,
+  campeonatos: string[] = []
+): EleccionValida {
   const avatar: Avatar = puedeLlevarEspecial(copas, elegido.avatar.especial)
     ? elegido.avatar
     : { color: elegido.avatar.color, patron: elegido.avatar.patron };
 
   const pedido = tituloPorId(elegido.titulo);
   const titulo =
-    pedido && puedeLlevarTitulo(copas, pedido.id) ? pedido : tituloPorDefecto(copas);
+    pedido && puedeLlevarTitulo(copas, pedido.id, campeonatos)
+      ? pedido
+      : tituloPorDefecto(copas, campeonatos);
 
   return { avatar, titulo };
 }

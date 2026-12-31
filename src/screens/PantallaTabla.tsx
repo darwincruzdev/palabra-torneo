@@ -25,6 +25,7 @@ import { nivelDeBrillo } from '../game/puesto';
 import { normalizarAccesorios } from '../game/accesorios';
 import { normalizarColores } from '../game/colores';
 import { Aura } from '../components/VistaMascota';
+import { CampeonDelAno } from '../components/CampeonDelAno';
 import { Medallero, Podio } from '../components/Podio';
 import {
   campeonDelAno,
@@ -32,6 +33,7 @@ import {
   liderDestacado,
   empatesPendientes,
   medallasPorJugador,
+  puedeDecidirCampeon,
   podiosDeResumenes,
   puedeDesempatar,
   puntosDeVitrina,
@@ -106,6 +108,8 @@ export function PantallaTabla({
     suerteDe,
     sprayDe,
     decidirDesempate,
+    decidirCampeon,
+    campeonatos: misCampeonatos,
     ladderDe,
     copas,
     titulo: mioTitulo,
@@ -143,13 +147,22 @@ export function PantallaTabla({
   );
   /** Meses cerrados en empate que esperan al fundador. */
   const pendientes = useMemo(() => empatesPendientes(misResumenes), [misResumenes]);
-  const campeonato = useMemo(
-    () =>
-      torneo
-        ? campeonDelAno(torneo, dias, trofeos, anoDe(mes))
-        : { uids: [], trofeos: 0, criterio: 'empate' as const },
-    [torneo, dias, trofeos, mes]
-  );
+  /**
+   * El campeonato de cada año con meses cerrados, del más nuevo al más viejo.
+   *
+   * El del año en curso es un marcador de cómo va; los de los años cerrados
+   * son títulos, y uno puede estar esperando a que el fundador lo decida.
+   */
+  const campeonatos = useMemo(() => {
+    if (!torneo) return [];
+    const anos = new Set(misResumenes.map((r) => anoDe(r.mes)));
+    anos.add(anoDe(mes));
+    return [...anos]
+      .sort((a, b) => b.localeCompare(a))
+      .map((ano) => campeonDelAno(torneo, misResumenes, ano, hoy))
+      .filter((c) => c.uids.length > 0);
+  }, [torneo, misResumenes, mes, hoy]);
+  const campeonato = campeonatos.find((c) => c.ano === anoDe(mes)) ?? null;
   const ladderDelMes = ladderDe(torneoId, mes);
   const ladderAnterior = ladderDe(torneoId, mesAnterior(mes));
   const anterior = misResumenes.find((r) => r.mes === mesAnterior(mes));
@@ -184,7 +197,8 @@ export function PantallaTabla({
    */
   const tituloDeLaFila = (fila: FilaClasificacion) =>
     fila.uid === uid
-      ? eleccionValida(copas, { avatar: fila.avatar, titulo: mioTitulo }).titulo
+      ? eleccionValida(copas, { avatar: fila.avatar, titulo: mioTitulo }, misCampeonatos)
+          .titulo
       : tituloPorId(fila.titulo);
   const detalle = `Temporada ${mesLargo(mes).split(' de ')[0]} · quedan ${diasQueQuedan(hoy)} jornadas`;
 
@@ -412,8 +426,8 @@ export function PantallaTabla({
                 </Texto>
                 <Texto style={estilos.detalle}>
                   Palmarés {anoDe(mes)}
-                  {campeonato.uids.length > 0 &&
-                    ` · ${campeonato.uids.map(nombreDe).join(', ')} ${campeonato.trofeos}`}
+                  {campeonato &&
+                    ` · ${campeonato.uids.map(nombreDe).join(', ')} ${campeonato.medallas.oro}`}
                 </Texto>
               </Tarjeta>
             )}
@@ -530,19 +544,16 @@ export function PantallaTabla({
 
         {vista === 'palmares' && (
           <>
-            {campeonato.uids.length > 0 && (
-              <Tarjeta acento={colores.oro}>
-                <Texto style={estilos.campeon}>
-                  {campeonato.uids.length === 1
-                    ? `${nombreDe(campeonato.uids[0])} manda en ${anoDe(mes)}`
-                    : `Empate: ${campeonato.uids.map(nombreDe).join(' y ')}`}
-                </Texto>
-                <Sutil>
-                  {campeonato.trofeos} {campeonato.trofeos === 1 ? 'trofeo' : 'trofeos'}. A final
-                  de año gana quien más junte.
-                </Sutil>
-              </Tarjeta>
-            )}
+            {campeonatos.map((suyo) => (
+              <CampeonDelAno
+                key={suyo.ano}
+                campeonato={suyo}
+                enCurso={suyo.ano === anoDe(mes)}
+                nombreDe={nombreDe}
+                puedeDecidir={puedeDecidirCampeon(torneo, uid)}
+                decidir={(ganador) => decidirCampeon(torneo.id, suyo.ano, ganador)}
+              />
+            ))}
             {vitrina.length > 0 && (
               <Tarjeta>
                 <Texto style={estilos.nombre}>Vitrina</Texto>
