@@ -154,6 +154,12 @@ export function PantallaLogros({ torneoId, volver }: Props) {
               );
             })}
 
+            <Sutil>
+              Los logros cuentan desde el 1 de enero: cada temporada se empieza de
+              cero. Los tres míticos, el INMORTAL y la pegatina numerada del primero no
+              se borran nunca.
+            </Sutil>
+
             {!soyYo && (
               <Sutil>
                 De los demás sólo se ven los logros conseguidos. Lo que les falta es

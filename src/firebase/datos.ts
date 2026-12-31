@@ -98,10 +98,14 @@ export async function guardarPerfil(
  * lo que se desbloquea entre dos cifras, así que la octava copa, que no
  * desbloquea nada, no saca ningún aviso.
  */
-export async function guardarRangosAvisados(uid: string, copas: number) {
+export async function guardarRangosAvisados(
+  uid: string,
+  copas: number,
+  temporada: string
+) {
   await setDoc(
     doc(baseDatos(), 'usuarios', uid),
-    { rangosAvisados: copas },
+    { rangosAvisados: copas, temporadaAvisada: temporada },
     { merge: true }
   );
 }
@@ -144,6 +148,7 @@ export async function leerPerfil(
       arcadeAnterior: RecordArcade | null;
       /** Hasta cuántas copas se le avisó. Null si nunca. */
       rangosAvisados: number | null;
+      temporadaAvisada: string | null;
       /** Las copas que se le contaron la última vez. Caché, no verdad. */
       copas: number | null;
       /** Los logros ya avisados, por liga. */
@@ -157,6 +162,8 @@ export async function leerPerfil(
   if (!documento.exists()) return null;
   const datos = documento.data();
   const avisadas = Number(datos.rangosAvisados);
+  const temporadaAvisada =
+    typeof datos.temporadaAvisada === 'string' ? datos.temporadaAvisada : null;
   const copas = Number(datos.copas);
   return {
     nombre: String(datos.nombre ?? ''),
@@ -167,6 +174,7 @@ export async function leerPerfil(
     arcade: comoRecordArcade(datos.arcade),
     arcadeAnterior: comoRecordArcade(datos.arcadeAnterior),
     rangosAvisados: Number.isFinite(avisadas) && avisadas >= 0 ? avisadas : null,
+    temporadaAvisada,
     copas: Number.isFinite(copas) && copas >= 0 ? copas : null,
     logrosAvisados: comoAvisos(datos.logrosAvisados),
     miticosAvisados: comoAvisos(datos.miticosAvisados),

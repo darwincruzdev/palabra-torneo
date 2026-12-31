@@ -24,6 +24,8 @@ type Props = {
   titulo: string | null;
   /** Los años ganados: los títulos de campeón no van por copas. */
   campeonatos?: string[];
+  /** La temporada en curso, para decir de qué año son estas copas. */
+  temporada?: string;
   onElegirAvatar: (avatar: DatosAvatar) => void;
   onElegirTitulo: (id: string | null) => void;
 };
@@ -52,6 +54,7 @@ export function SelectorRangos({
   avatar,
   titulo,
   campeonatos = [],
+  temporada,
   onElegirAvatar,
   onElegirTitulo,
 }: Props) {
@@ -61,12 +64,17 @@ export function SelectorRangos({
         <Copas copas={copas} tamano={18} />
         <Texto style={estilos.resumen}>
           {copas === 0
-            ? 'Todavía no has ganado ninguna copa'
+            ? `Todavía no has ganado ninguna copa en ${temporada ?? 'esta temporada'}`
             : copas === 1
-              ? '1 copa, de todos tus torneos'
-              : `${copas} copas, de todos tus torneos`}
+              ? `1 copa en ${temporada ?? 'esta temporada'}, de todos tus torneos`
+              : `${copas} copas en ${temporada ?? 'esta temporada'}, de todos tus torneos`}
         </Texto>
       </View>
+
+      <Texto style={estilos.pie}>
+        Cada 1 de enero las copas vuelven a cero y hay que ganárselas otra vez. Lo que
+        lleves puesto ese día se queda contigo para siempre; lo demás, a reconquistarlo.
+      </Texto>
 
       {NIVELES.map((nivel) => {
         const suyos = AVATARES_ESPECIALES.filter((a) => a.copas === nivel.copas);

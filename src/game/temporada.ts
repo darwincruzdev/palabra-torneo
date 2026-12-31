@@ -99,3 +99,35 @@ export function mesLargo(mes: string): string {
   const [ano, numero] = mes.split('-');
   return `${nombres[Number(numero) - 1]} de ${ano}`;
 }
+
+/* ------------------------------------------------------------ temporada */
+
+/**
+ * La temporada es el año natural.
+ *
+ * El 1 de enero la competición empieza de cero: las copas de los meses y los
+ * logros vuelven a contar desde ahí. Lo del año anterior no se borra —nada se
+ * borra en este juego, todo se deriva del historial—, se queda en el palmarés
+ * y en la vitrina, que es donde se luce.
+ */
+export const PRIMERA_TEMPORADA = '2026';
+
+/** La temporada de un día: su año. */
+export function temporadaDe(fecha: string): string {
+  return anoDe(mesDe(fecha));
+}
+
+/** El primer día que cuenta para la temporada de esa fecha. */
+export function inicioDeTemporada(fecha: string): string {
+  return `${temporadaDe(fecha)}-01-01`;
+}
+
+/** ¿Es una temporada ya terminada? */
+export function temporadaCerrada(temporada: string, hoy: string = fechaJuego()): boolean {
+  return temporada < temporadaDe(hoy);
+}
+
+/** Las temporadas con algo jugado, de la más vieja a la más nueva. */
+export function temporadasConJuego(meses: string[]): string[] {
+  return [...new Set(meses.map(anoDe))].sort();
+}
