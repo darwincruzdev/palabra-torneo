@@ -46,6 +46,12 @@ export const DURACION: Record<Ritmo, number> = {
 /** Las de descansar: tumbarse, dormir, desperezarse y estar sentada. */
 const DE_DESCANSO: readonly EstadoSprite[] = ['sleep', 'sleeping', 'wake', 'stretch', 'sit'];
 
+/** Las de abandonada, y las caricias que recibe así: sin ganas de nada. */
+const DE_PENA: readonly EstadoSprite[] = ['espera', 'suspiro', 'rincon', 'triste_cabeza', 'triste_barriga', 'triste_pies'];
+
+/** Las gracias, que cuentan algo en seis fotogramas: que dé tiempo a verlo. */
+const DE_GRACIA: readonly EstadoSprite[] = ['feliz', 'juntas'];
+
 /**
  * A qué velocidad pasa los fotogramas en el parque.
  *
@@ -65,7 +71,8 @@ export function ritmoDe(pose: EstadoSprite, hechura: Hechura, edad: Edad = 'adul
     if (pesada) return 'andarPesado';
     return edad === 'joven' ? 'andarLigero' : 'andar';
   }
-  if (DE_DESCANSO.includes(pose)) return 'lento';
+  if (DE_DESCANSO.includes(pose) || DE_PENA.includes(pose)) return 'lento';
+  if (DE_GRACIA.includes(pose)) return 'pausado';
   // Fuera de su peso le falta fuelle hasta para respirar o poner caras.
   return hechura === 'normal' && edad !== 'vieja' ? 'normal' : 'pausado';
 }

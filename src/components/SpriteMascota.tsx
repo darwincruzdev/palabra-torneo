@@ -136,6 +136,17 @@ const CON_PRINCIPIO: Partial<Record<EstadoSprite, 'una' | 'bucle'>> = {
   stretch: 'una',
   call: 'bucle',
   trip: 'una',
+  feliz: 'bucle',
+  juntas: 'bucle',
+  mimo_cabeza: 'bucle',
+  mimo_barriga: 'bucle',
+  mimo_pies: 'bucle',
+  triste_cabeza: 'bucle',
+  triste_barriga: 'bucle',
+  triste_pies: 'bucle',
+  espera: 'bucle',
+  suspiro: 'bucle',
+  rincon: 'bucle',
 };
 
 const A_LA_DERECHA: Partial<Record<EstadoSprite, EstadoSprite>> = {

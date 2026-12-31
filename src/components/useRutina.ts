@@ -2,7 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import type { Edad } from '../game/edad';
 import { hechuraDe, type Estado } from '../game/mascotas';
 import { gestoDe, reposoDe, reposoMs, type AnimoDelPuesto, type PoseRutina } from '../game/rutina';
-import { DURACION, type Ritmo } from './SpriteMascota';
+import { DURACION, ritmoDe, type Ritmo } from './ritmos';
+
+/** Las de `emociones.py` llevan su compás; las demás, el de estar a lo suyo. */
+const CON_COMPAS: readonly PoseRutina[] = ['feliz', 'espera', 'suspiro'];
+
+function ritmoDelGesto(pose: PoseRutina, estado: Estado, edad: Edad): Ritmo {
+  const hechura = hechuraDe(estado.peso);
+  if (CON_COMPAS.includes(pose)) return ritmoDe(pose, hechura, edad);
+  return hechura === 'normal' ? 'normal' : 'pausado';
+}
 
 /** Las vueltas que da un gesto: tropezarse, una; una vieja sentada, un rato. */
 function vueltasDe(pose: PoseRutina, edad: Edad): number {
@@ -36,9 +45,6 @@ export function useRutina(
   const suEdad = useRef(edad);
   suEdad.current = edad;
 
-  const enSuPeso = hechuraDe(estado.peso) === 'normal';
-  const ritmoGesto: Ritmo = enSuPeso ? 'normal' : 'pausado';
-
   useEffect(() => {
     if (!activa) {
       setGesto(null);
@@ -53,13 +59,13 @@ export function useRutina(
       const cual = gestoDe(ultimo.current, Math.random, suPuesto.current, suEdad.current);
       if (!cual) return descansar();
       setGesto(cual);
-      const ritmo: Ritmo = hechuraDe(ultimo.current.peso) === 'normal' ? 'normal' : 'pausado';
+      const ritmo = ritmoDelGesto(cual, ultimo.current, suEdad.current);
       reloj = setTimeout(descansar, DURACION[ritmo] * vueltasDe(cual, suEdad.current));
     };
     reloj = setTimeout(hacerAlgo, reposoMs(ultimo.current, Math.random, suPuesto.current, suEdad.current));
     return () => clearTimeout(reloj);
   }, [activa]);
 
-  if (gesto) return { pose: gesto, ritmo: ritmoGesto };
+  if (gesto) return { pose: gesto, ritmo: ritmoDelGesto(gesto, estado, edad) };
   return { pose: reposoDe(estado), ritmo: 'lento' };
 }

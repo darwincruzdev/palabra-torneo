@@ -452,7 +452,8 @@ def cara_de_lado(cv, Mh, p):
     part(cv, Qh, ell(20.5, 11, 6.4, 6.4), DARK, hi=DARK_HI)                    # oreja cercana
     part(cv, Qh, union(ell(32, 24, 18.5, 16.5), ell(47, 29.6, 6.2, 4.9)), CREAM, shade=CREAM_SH)
     part(cv, Qh, ell(40.5, 25.8, 4.6, 6.0, -12), DARK, outline=False)          # mancha del ojo
-    part(cv, Qh, ell(41.5, 33.6, 2.8, 1.8), BLUSH, outline=False)
+    if not p.get('palida'):
+        part(cv, Qh, ell(41.5, 33.6, 2.8, 1.8), BLUSH, outline=False)
     ax, ay = fwd(Mh, (41.2, 25.8))
     glyph(cv, EYES[p['eyes']][0], ax, ay)
     ax, ay = fwd(Mh, (52.2, 27.6))

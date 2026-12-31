@@ -5,6 +5,7 @@ import { edadDe } from '../game/edad';
 import { hechuraDe, reluce, tamanoDe, type Estado, type Mascota } from '../game/mascotas';
 import { dentroDelSuelo, distancia, VELOCIDAD_EDAD, type Punto, type Suelo } from '../game/parque';
 import { normalizarCasa } from '../game/casa';
+import { llantoConstante } from '../game/llanto';
 import { reposoDe } from '../game/rutina';
 import { colores, radio } from '../tema';
 import { Cuidados, type Mando } from './Cuidados';
@@ -12,7 +13,7 @@ import { ALTO_SALA, disposicion, LINEA_SUELO, PISA, type Sitio } from './disposi
 import { Habitacion } from './Habitacion';
 import type { EstadoSprite } from './hojasMascota';
 import { precargarHojas } from './precargaHojas';
-import { ritmoDe } from './ritmos';
+import { ritmoDe, vueltas } from './ritmos';
 import type { Ritmo } from './SpriteMascota';
 import { useRutina } from './useRutina';
 import { useSiesta } from './useSiesta';
@@ -101,7 +102,7 @@ export function CasaMascota({
   }, [medidas, tam, muebles]);
   const hechura = hechuraDe(estado.peso, estado.flaca);
 
-  // Sus veintiséis hojas, antes de que la rutina o los cuidados le cambien la pose.
+  // Sus hojas, antes de que la rutina o los cuidados le cambien la pose.
   useEffect(() => {
     precargarHojas(mascota.especie, hechura, edad);
   }, [mascota.especie, hechura, edad]);
@@ -214,6 +215,33 @@ export function CasaMascota({
     if (relojFija.current) clearTimeout(relojFija.current);
   }, []);
 
+  /*
+    La que tienen abandonada, al verte entrar: se ilusiona, espera un rato por
+    si es para ella y, si no le haces caso, se apaga. En cuanto la cuidas, o se
+    va a dormir, se acabó.
+  */
+  const recibimiento = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const dejarDeEsperar = useCallback(() => {
+    recibimiento.current.forEach(clearTimeout);
+    recibimiento.current = [];
+  }, []);
+  const enCasa = medidas.ancho > 0;
+  const ocupada = cuidando || Boolean(siesta.pose);
+  useEffect(() => {
+    if (!enCasa || ocupada || estado.muerta || estado.enferma || !llantoConstante(estado.felicidad)) return;
+    let cuando = 500;
+    for (const [pose, veces] of [['surprised', 1], ['espera', 3], ['suspiro', 2]] as const) {
+      const ms = vueltas(pose, hechura, veces, edad);
+      recibimiento.current.push(setTimeout(() => poner(pose, ms + 60), cuando));
+      cuando += ms;
+    }
+    return dejarDeEsperar;
+    // Sólo al entrar: que baje una barra mientras la miras no es volver a verte.
+  }, [enCasa]);
+  useEffect(() => {
+    if (ocupada) dejarDeEsperar();
+  }, [ocupada, dejarDeEsperar]);
+
   const sacudir = useCallback(() => {
     temblor.stopAnimation();
     Animated.sequence(
@@ -320,7 +348,14 @@ export function CasaMascota({
   const pose: EstadoSprite =
     siesta.pose ?? fija ?? (cuidando ? reposoDe(estado) : rutina.pose);
   // Dormir va siempre despacio; lo demás, a lo suyo.
-  const deBase: Ritmo = siesta.pose ? 'lento' : fija ? 'normal' : rutina.ritmo;
+  const conCompas = fija && /^(mimo|triste|espera|suspiro)/.test(fija);
+  const deBase: Ritmo = siesta.pose
+    ? 'lento'
+    : fija
+      ? conCompas
+        ? ritmoDe(fija, hechura, edad)
+        : 'normal'
+      : rutina.ritmo;
   const andando = pose.startsWith('run') || pose.startsWith('walk');
   const enCama = siesta.enLaCama && Boolean(cama);
   const lado = Math.round(LADO * tam);

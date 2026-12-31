@@ -171,7 +171,8 @@ def cara_de_lado(cv, Mh, p):
     part(cv, Qh, ell(30, 12, 6.5, 6.2), SKIN_FAR)                                   # ojo lejano
     hm = part(cv, Qh, union(ell(33, 27, 18.5, 13.5), ell(38.5, 13, 7.8, 7.3)), SKIN, shade=SKIN_SH)
     inside(cv, Qh, hm, ell(46, 34, 6, 3.5), CREAM)
-    part(cv, Qh, ell(43, 29.5, 3.0, 1.9), g.BLUSH, outline=False)
+    if not p.get('palida'):
+        part(cv, Qh, ell(43, 29.5, 3.0, 1.9), g.BLUSH, outline=False)
     ax, ay = fwd(Mh, (39, 13))
     glyph(cv, g.EYES[p['eyes']][0], ax, ay)
     ax, ay = fwd(Mh, (46.5, 26.0))

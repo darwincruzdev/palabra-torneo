@@ -76,7 +76,21 @@ const A_DOS_PATAS: readonly Especie[] = ['pinguino', 'ninfa'];
  * Donde la barbilla queda más baja que de pie, la capa y lo del cuello se
  * apoyan en el suelo en vez de atravesarlo.
  */
-const ENCOGIDAS: readonly EstadoSprite[] = ['sit', 'groom', 'sniff'];
+const ENCOGIDAS: readonly EstadoSprite[] = [
+  'sit',
+  'groom',
+  'sniff',
+  'juntas',
+  'mimo_cabeza',
+  'mimo_barriga',
+  'mimo_pies',
+  'triste_cabeza',
+  'triste_barriga',
+  'triste_pies',
+  'espera',
+  'suspiro',
+  'rincon',
+];
 export const SUELO_HOJA = 124;
 
 /** Lo que, además, ondea hacia atrás: su dibujo se tumba un cuarto de vuelta. */

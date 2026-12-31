@@ -137,9 +137,11 @@ describe('casa', () => {
     assert.ok(humor(40) > humor(50) && humor(50) > humor(58));
   });
 
-  it('de 39 para abajo llora siempre y no envidia', () => {
+  it('de 39 para abajo llora, espera o suspira, y no envidia', () => {
     assert.equal(reposoDe(estado({ felicidad: 39 })), 'sad');
-    assert.equal(cuentaCasa(20, 'sad'), 1000);
+    const pena = cuentaCasa(20, 'sad') + cuentaCasa(20, 'espera') + cuentaCasa(20, 'suspiro');
+    assert.equal(pena, 1000);
+    assert.ok(cuentaCasa(20, 'sad') > 200);
     assert.equal(cuentaCasa(20, 'envidia'), 0);
     assert.equal(cuentaCasa(20, 'jump'), 0);
   });

@@ -6,7 +6,7 @@ import { IMAGENES_ACCESORIOS } from './imagenesAccesorios';
 import { IMAGENES_CASA } from './imagenesCasa';
 
 /**
- * Pedir de antemano las veintiséis hojas de un bicho, para que cambiar de pose no
+ * Pedir de antemano todas las hojas de un bicho, para que cambiar de pose no
  * tenga que esperar a una descarga.
  *
  * En el móvil las hojas van dentro de la app y se leen del disco en un

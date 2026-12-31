@@ -67,6 +67,27 @@ export function pesoEnvidia(felicidad: number, conEnvidia = false): number {
 }
 
 /**
+ * Ganas de hacer sus gracias, de 0 a 1: desde 59, y más cuanto más contenta.
+ * Son las hojas `feliz` y `juntas`.
+ */
+export function ganasDeFeliz(felicidad: number): number {
+  const f = Math.max(0, Math.min(100, felicidad));
+  if (f < FELICIDAD_SIN_LLANTO) return 0;
+  return 0.2 + ((f - FELICIDAD_SIN_LLANTO) / (100 - FELICIDAD_SIN_LLANTO)) * 0.8;
+}
+
+/**
+ * Cuánto se le nota que la tienen abandonada, de 0 a 1: un suspiro suelto
+ * cerca de 40 y, por debajo, cada vez más. Son `espera`, `suspiro` y `rincon`.
+ */
+export function abandono(felicidad: number): number {
+  const f = Math.max(0, Math.min(100, felicidad));
+  if (f >= FELICIDAD_SIN_LLANTO) return 0;
+  if (f > FELICIDAD_LLANTO_CONSTANTE) return ganasDeLlorar(f) * 0.3;
+  return 0.7 + ((FELICIDAD_LLANTO_CONSTANTE - f) / FELICIDAD_LLANTO_CONSTANTE) * 0.3;
+}
+
+/**
  * Qué gesto de humor toca en un rato quieta o sentada del parque.
  * Null si sigue a lo suyo.
  */
