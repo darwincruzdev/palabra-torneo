@@ -6,14 +6,18 @@ import { Texto } from '../components/Texto';
 import { Avatar } from '../components/Avatar';
 import { Emblema } from '../components/Emblema';
 import { SelectorAvatar } from '../components/SelectorAvatar';
-import { Copas } from '../components/Copas';
+import { Medallero } from '../components/Podio';
 import { SelectorRangos } from '../components/SelectorRangos';
 import { EtiquetaTitulo } from '../components/EtiquetaTitulo';
 import { Boton, Sutil, Tarjeta } from '../components/ui';
 import { Confirmacion } from '../components/Confirmacion';
 import { IconoLapiz } from '../components/Iconos';
 import { NOTAS_DEL_PARCHE, VERSION_PARCHE } from '../game/constantes';
-import { clasificacion, trofeosDeResumenes, trofeosPorJugador } from '../game/clasificacion';
+import {
+  clasificacion,
+  medallasPorJugador,
+  podiosDeResumenes,
+} from '../game/clasificacion';
 import { fusionarHistorial, resumenPersonal } from '../game/estadisticas';
 import { fechaJuego } from '../game/fecha';
 import { cargarHistorial } from '../almacen/local';
@@ -237,7 +241,9 @@ export function PantallaPerfil({ irANormas, irALogros, irATorneo, abrirRangos }:
             const filas = clasificacion(torneo, jornadas[torneo.id] ?? []);
             const puesto = filas.findIndex((f) => f.uid === uid) + 1;
             const puntos = filas.find((f) => f.uid === uid)?.puntos ?? 0;
-            const trofeos = trofeosPorJugador(trofeosDeResumenes(resumenes[torneo.id] ?? []))[uid ?? ''] ?? 0;
+            const medallas = medallasPorJugador(podiosDeResumenes(resumenes[torneo.id] ?? []))[
+              uid ?? ''
+            ];
             return (
               <Pressable
                 key={torneo.id}
@@ -249,7 +255,7 @@ export function PantallaPerfil({ irANormas, irALogros, irATorneo, abrirRangos }:
                 <Texto style={estilos.nombreTorneo} numberOfLines={1}>
                   {torneo.nombre}
                 </Texto>
-                <Copas copas={trofeos} />
+                <Medallero medallas={medallas} />
                 <Texto style={estilos.puesto}>
                   {puesto > 0 ? `${puesto}.º · ${puntos} pts` : `${puntos} pts`}
                 </Texto>
