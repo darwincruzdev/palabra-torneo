@@ -2,13 +2,15 @@ import { balasDeLaJornada, liderAlCierre, type BalaResuelta } from './balas';
 import {
   clasificacion,
   liderDestacado,
-  palmares,
+  podios,
+  type Podio,
   type Trofeo,
 } from './clasificacion';
 import { LONGITUD, MAX_INTENTOS } from './constantes';
-import { indiceDia, sumarDias } from './fecha';
+import { esFinDeSemana, indiceDia, sumarDias } from './fecha';
 import { estaProtegido, reglasDelDia } from './reglas';
 import {
+  anoDe,
   mesCerrado,
   mesDe,
   mesSiguiente,
@@ -147,6 +149,53 @@ export type Logro = {
 export const MITICOS = ['mesPerfecto', 'centenario', 'dinastia'] as const;
 
 /**
+ * Lo que paga cada logro en comida para la mascota.
+ *
+ * Un logro paga **una vez en la vida**, el día que se consiguió, y por eso sale
+ * de la medida de siempre y no de la de la temporada: lo que se reconquista en
+ * enero ya estaba cobrado. Si pagara por temporada, la despensa dependería de
+ * una cuenta que se reinicia, y lo cobrado en diciembre desaparecería el día 1.
+ *
+ * Entra en la despensa como una jornada más, así que pasa por el mismo tope de
+ * 150: no es una bolsa aparte que se pueda guardar para siempre.
+ */
+export const COMIDA_POR_RAREZA: Record<Rareza, number> = {
+  comun: 2,
+  raro: 5,
+  epico: 10,
+  legendario: 40,
+  legendarioVivo: 45,
+  mitico: 50,
+};
+
+/** Lo que paga un logro, mire quien lo mire. */
+export function comidaDeLogro(logro: Logro): number {
+  return COMIDA_POR_RAREZA[logro.rareza];
+}
+
+/**
+ * La comida que han dado los logros, por el día en que cayeron.
+ *
+ * Con `desde` lo anterior a esa fecha se amontona en ella: una mascota que
+ * nació ayer no puede cobrar en un día en el que no existía, y sin esto los
+ * logros de toda la liga no le darían ni una manzana. Se cobra entera y de
+ * golpe, con el tope de la despensa como único freno.
+ */
+export function comidaDeLogros(
+  medido: Map<string, Medida>,
+  desde?: string
+): Record<string, number> {
+  const porDia: Record<string, number> = {};
+  for (const logro of LOGROS) {
+    const medida = medido.get(logro.id);
+    if (!medida?.desbloqueado || !medida.fecha) continue;
+    const fecha = desde && medida.fecha < desde ? desde : medida.fecha;
+    porDia[fecha] = (porDia[fecha] ?? 0) + comidaDeLogro(logro);
+  }
+  return porDia;
+}
+
+/**
  * Los logros que no se reinician nunca.
  *
  * Los tres míticos y el INMORTAL son la historia de la liga: lo que cuesta un
@@ -281,6 +330,47 @@ function primeroEnJugar(indice: IndiceLiga, fecha: string): string | null {
   ).uid;
 }
 
+/**
+ * Los meses que jugó enteros, de día 1 a fin de mes.
+ *
+ * Sólo cuentan los meses ya cerrados: en el que está en curso aún queda mes
+ * por delante, y decir que está completo sería mentira.
+ */
+function mesesCompletos(indice: IndiceLiga, uid: string): string[] {
+  const porMes = new Map<string, Set<string>>();
+  for (const fecha of indice.jugadas(uid)) {
+    const mes = mesDe(fecha);
+    if (!porMes.has(mes)) porMes.set(mes, new Set());
+    porMes.get(mes)!.add(fecha);
+  }
+  const completos: string[] = [];
+  for (const [mes, dias] of porMes) {
+    if (!mesCerrado(mes, indice.hoy)) continue;
+    const cuantos = Number(ultimoDiaDelMes(mes).slice(8, 10));
+    if (dias.size >= cuantos) completos.push(ultimoDiaDelMes(mes));
+  }
+  return completos.sort();
+}
+
+/** Los meses en que quedó en ese puesto del podio, de más antiguo a más nuevo. */
+function mesesConMetal(
+  indice: IndiceLiga,
+  uid: string,
+  metal: 'oro' | 'plata' | 'bronce'
+): string[] {
+  return indice.podios
+    .filter((podio) => !podio.pendiente && podio[metal].includes(uid))
+    .map((podio) => ultimoDiaDelMes(podio.mes))
+    .sort();
+}
+
+/** Los días en que dos fechas seguidas cumplen lo mismo. */
+function diasSeguidos(fechas: string[]): string[] {
+  return fechas.filter(
+    (fecha, n) => n > 0 && indiceDia(fecha) === indiceDia(fechas[n - 1]) + 1
+  );
+}
+
 /** El mayor de dos fechas ISO, que se comparan como texto. */
 function masTarde(una: string, otra: string): string {
   return una > otra ? una : otra;
@@ -289,8 +379,8 @@ function masTarde(una: string, otra: string): string {
 /* ---------------------------------------------------------- el catálogo */
 
 /**
- * Los 39 sprays. Los tres primeros los tiene todo el mundo desde el principio;
- * los otros 36 hay que ganárselos.
+ * Los 78 sprays. Los tres primeros los tiene todo el mundo desde el principio;
+ * los otros 75 hay que ganárselos.
  *
  * El orden importa: `medirLogros` recorre la lista tal cual, así que los dos
  * compuestos —coleccionista e inmortal— van al final, cuando lo que miran ya
@@ -425,6 +515,122 @@ export const LOGROS: readonly Logro[] = [
     },
   },
 
+  {
+    id: 'finde',
+    emoji: '🛋️',
+    texto: 'FIN DE SEMANA',
+    rareza: 'comun',
+    categoria: 'constancia',
+    descripcion: 'Juega 10 sábados o domingos.',
+    veces: 10,
+    cuando: (indice, uid) => indice.jugadas(uid).filter(esFinDeSemana),
+  },
+  {
+    id: 'tempranero',
+    emoji: '🐓',
+    texto: 'ANTES DEL CAFÉ',
+    rareza: 'comun',
+    categoria: 'constancia',
+    descripcion: 'Juega 10 veces antes de las 8:00.',
+    veces: 10,
+    desdeElParche: true,
+    cuando: (indice, uid) =>
+      diasDonde(indice, uid, (r) => r.hora !== undefined && r.hora < 8),
+  },
+  {
+    id: 'buho50',
+    emoji: '🌙',
+    texto: 'CRIATURA DE LA NOCHE',
+    rareza: 'raro',
+    categoria: 'constancia',
+    descripcion: 'Juega 50 veces después de las 23:00.',
+    veces: 50,
+    desdeElParche: true,
+    cuando: (indice, uid) =>
+      diasDonde(indice, uid, (resultado) => (resultado.hora ?? -1) >= 23),
+  },
+  {
+    id: 'madrugador50',
+    emoji: '⏱️',
+    texto: 'SIEMPRE EL PRIMERO',
+    rareza: 'epico',
+    categoria: 'constancia',
+    descripcion: 'Sé el primero de la liga en jugar la jornada, 50 veces.',
+    veces: 50,
+    desdeElParche: true,
+    cuando: (indice, uid) =>
+      indice.jugadas(uid).filter((fecha) => primeroEnJugar(indice, fecha) === uid),
+  },
+  {
+    id: 'racha90',
+    emoji: '❄️',
+    texto: 'INVIERNO Y VERANO',
+    rareza: 'epico',
+    categoria: 'constancia',
+    descripcion: 'Juega 90 jornadas seguidas.',
+    meta: 90,
+    cuando: (indice, uid) => diasConRacha(indice.jugadas(uid), 90),
+    progreso: (indice, uid) => rachaHasta(indice.jugadas(uid), indice.hoy),
+  },
+  {
+    id: 'doscientas',
+    emoji: '🧱',
+    texto: 'DOSCIENTAS',
+    rareza: 'raro',
+    categoria: 'constancia',
+    descripcion: 'Juega 200 jornadas en esta liga.',
+    veces: 200,
+    cuando: (indice, uid) => indice.jugadas(uid),
+  },
+  {
+    id: 'mesEntero',
+    emoji: '📅',
+    texto: 'MES COMPLETO',
+    rareza: 'epico',
+    categoria: 'constancia',
+    descripcion: 'Juega todos los días de un mes, del 1 al último.',
+    cuando: (indice, uid) => mesesCompletos(indice, uid),
+  },
+  {
+    id: 'vuelta30',
+    emoji: '🧟',
+    texto: 'RESUCITADO',
+    rareza: 'raro',
+    categoria: 'constancia',
+    descripcion: 'Vuelve a jugar tras 30 días o más sin aparecer.',
+    cuando: (indice, uid) => {
+      const fechas = indice.jugadas(uid);
+      return fechas.filter(
+        (fecha, n) => n > 0 && indiceDia(fecha) - indiceDia(fechas[n - 1]) >= 31
+      );
+    },
+  },
+  {
+    id: 'aniversario',
+    emoji: '🎂',
+    texto: 'UN AÑO AQUÍ',
+    rareza: 'raro',
+    categoria: 'constancia',
+    descripcion: 'Juega una jornada un año después de tu primera.',
+    cuando: (indice, uid) => {
+      const fechas = indice.jugadas(uid);
+      if (fechas.length === 0) return [];
+      const cumple = sumarDias(fechas[0], 365);
+      return fechas.filter((fecha) => fecha >= cumple);
+    },
+  },
+  {
+    id: 'semanaPerfecta',
+    emoji: '💯',
+    texto: 'SEMANA PERFECTA',
+    rareza: 'raro',
+    categoria: 'constancia',
+    descripcion: 'Acierta las palabras de 7 días seguidos.',
+    meta: 7,
+    cuando: (indice, uid) => diasConRacha(diasGanados(indice, uid), 7),
+    progreso: (indice, uid) => rachaHasta(diasGanados(indice, uid), indice.hoy),
+  },
+
   /* ------------------------------------------------------------ hazañas */
   {
     id: 'primera',
@@ -528,6 +734,132 @@ export const LOGROS: readonly Logro[] = [
     cuando: (indice, uid) => diasDonde(indice, uid, (r) => !r.acertada),
   },
 
+  {
+    id: 'primera3',
+    emoji: '🏹',
+    texto: 'PUNTERÍA',
+    rareza: 'legendario',
+    categoria: 'hazanas',
+    descripcion: 'Acierta 3 veces en un solo intento.',
+    veces: 3,
+    cuando: (indice, uid) =>
+      diasDonde(indice, uid, (r) => r.acertada && r.intentos === 1),
+  },
+  {
+    id: 'perfecto20',
+    emoji: '🧊',
+    texto: 'SIN DESPEINARSE',
+    rareza: 'epico',
+    categoria: 'hazanas',
+    descripcion: 'Acierta 20 jornadas seguidas.',
+    meta: 20,
+    cuando: (indice, uid) => diasConRacha(diasGanados(indice, uid), 20),
+    progreso: (indice, uid) => rachaHasta(diasGanados(indice, uid), indice.hoy),
+  },
+  {
+    id: 'aciertos50',
+    emoji: '✅',
+    texto: 'CINCUENTA',
+    rareza: 'raro',
+    categoria: 'hazanas',
+    descripcion: 'Acierta 50 palabras en esta liga.',
+    veces: 50,
+    cuando: (indice, uid) => diasGanados(indice, uid),
+  },
+  {
+    id: 'aciertos200',
+    emoji: '🏅',
+    texto: 'DOSCIENTOS ACIERTOS',
+    rareza: 'epico',
+    categoria: 'hazanas',
+    descripcion: 'Acierta 200 palabras en esta liga.',
+    veces: 200,
+    cuando: (indice, uid) => diasGanados(indice, uid),
+  },
+  {
+    id: 'cerebrazo',
+    emoji: '🧪',
+    texto: 'CEREBRAZO',
+    rareza: 'epico',
+    categoria: 'hazanas',
+    descripcion: 'Acierta 50 veces en 3 intentos o menos.',
+    veces: 50,
+    cuando: (indice, uid) =>
+      diasDonde(indice, uid, (r) => r.acertada && r.intentos <= 3),
+  },
+  {
+    id: 'aCiegas',
+    emoji: '🫣',
+    texto: 'A CIEGAS',
+    rareza: 'legendario',
+    categoria: 'hazanas',
+    descripcion: 'Acierta en 2 intentos con el primero todo en gris.',
+    cuando: (indice, uid) =>
+      diasDonde(
+        indice,
+        uid,
+        (r) => r.acertada && r.intentos <= 2 && filasDelPatron(r.patron)[0] === TODO_GRIS
+      ),
+  },
+  {
+    id: 'mejor50',
+    emoji: '🫅',
+    texto: 'EL MÁS LISTO, SIEMPRE',
+    rareza: 'epico',
+    categoria: 'hazanas',
+    descripcion: 'Ten el mejor resultado de la jornada 50 veces.',
+    veces: 50,
+    cuando: (indice, uid) =>
+      diasDonde(indice, uid, (r, fecha) => {
+        const jornada = indice.resultadosDe(fecha);
+        if (jornada.length < MINIMO_PARA_COMPARAR) return false;
+        const tope = Math.max(...jornada.map((otro) => otro.puntos));
+        if (tope <= 0) return false;
+        return r.puntos === tope;
+      }),
+  },
+  {
+    id: 'unico5',
+    emoji: '🎠',
+    texto: 'SOLO YO, OTRA VEZ',
+    rareza: 'legendario',
+    categoria: 'hazanas',
+    descripcion: 'Sé el único de la liga que acierta una jornada, 5 veces.',
+    veces: 5,
+    cuando: (indice, uid) =>
+      diasDonde(indice, uid, (r, fecha) => {
+        if (!r.acertada) return false;
+        const jornada = indice.resultadosDe(fecha);
+        if (jornada.length < MINIMO_PARA_COMPARAR) return false;
+        return jornada.every((otro) => otro.uid === uid || !otro.acertada);
+      }),
+  },
+  {
+    id: 'fallos50',
+    emoji: '💀',
+    texto: 'PROFESIONAL DEL FALLO',
+    rareza: 'raro',
+    categoria: 'hazanas',
+    descripcion: 'Falla 50 palabras. Ya es vocación.',
+    veces: 50,
+    cuando: (indice, uid) => diasDonde(indice, uid, (r) => !r.acertada),
+  },
+  {
+    id: 'nocheOscura',
+    emoji: '🌑',
+    texto: 'NOCHE OSCURA',
+    rareza: 'comun',
+    categoria: 'hazanas',
+    descripcion: 'Falla una palabra que no acierta nadie de la liga.',
+    cuando: (indice, uid) =>
+      diasDonde(indice, uid, (r, fecha) => {
+        if (r.acertada) return false;
+        const jornada = indice.resultadosDe(fecha);
+        if (jornada.length < MINIMO_PARA_COMPARAR) return false;
+        return jornada.every((otro) => !otro.acertada);
+      }),
+  },
+
   /* -------------------------------------------------- rivalidad y caos */
   {
     id: 'concha',
@@ -622,6 +954,137 @@ export const LOGROS: readonly Logro[] = [
         .map((dia) => dia.fecha),
   },
 
+  {
+    id: 'concha20',
+    emoji: '🦀',
+    texto: 'ARTILLERO',
+    rareza: 'epico',
+    categoria: 'rivalidad',
+    descripcion: 'Lanza 20 conchas que le acierten al líder.',
+    veces: 20,
+    cuando: (indice, uid) =>
+      indice.dias
+        .filter((dia) =>
+          indice
+            .balas(dia.fecha)
+            .some((bala) => bala.autor === uid && leDioDeVerdad(dia, bala))
+        )
+        .map((dia) => dia.fecha),
+  },
+  {
+    id: 'escudo',
+    emoji: '🛡️',
+    texto: 'POR LOS PELOS',
+    rareza: 'raro',
+    categoria: 'rivalidad',
+    descripcion: 'Gasta una protección justo el día que te lanzan una concha.',
+    cuando: (indice, uid) =>
+      indice.dias
+        .filter(
+          (dia) =>
+            dia.protecciones?.[uid] === true &&
+            indice.balas(dia.fecha).some((bala) => bala.objetivo === uid)
+        )
+        .map((dia) => dia.fecha),
+  },
+  {
+    id: 'ultis5',
+    emoji: '🎲',
+    texto: 'DICTADOR',
+    rareza: 'epico',
+    categoria: 'rivalidad',
+    descripcion: 'Lanza 5 ultis.',
+    veces: 5,
+    cuando: (indice, uid) =>
+      indice.dias.filter((dia) => !!dia.ultis?.[uid]).map((dia) => dia.fecha),
+  },
+  {
+    id: 'ultiFacil',
+    emoji: '🍬',
+    texto: 'LA PUSE FÁCIL',
+    rareza: 'raro',
+    categoria: 'rivalidad',
+    descripcion: 'Lanza una ulti que acierta todo el mundo.',
+    cuando: (indice, uid) =>
+      indice.dias
+        .filter((dia) => {
+          if (!dia.ultis?.[uid]) return false;
+          const demas = indice.resultadosDe(dia.fecha).filter((r) => r.uid !== uid);
+          return demas.length > 0 && demas.every((r) => r.acertada);
+        })
+        .map((dia) => dia.fecha),
+  },
+  {
+    id: 'lider30',
+    emoji: '🧲',
+    texto: 'DUEÑO DEL MES',
+    rareza: 'epico',
+    categoria: 'rivalidad',
+    descripcion: 'Acaba 30 jornadas como líder del mes.',
+    veces: 30,
+    cuando: (indice, uid) =>
+      indice.dias
+        .filter((dia) => indice.liderTrasCerrar(dia.fecha) === uid)
+        .map((dia) => dia.fecha),
+  },
+  {
+    id: 'venganza',
+    emoji: '😤',
+    texto: 'OJO POR OJO',
+    rareza: 'raro',
+    categoria: 'rivalidad',
+    descripcion: 'Lánzale una concha al líder al día siguiente de comerte una.',
+    cuando: (indice, uid) =>
+      indice.dias
+        .filter((dia) => {
+          const leDi = indice
+            .balas(dia.fecha)
+            .some((bala) => bala.autor === uid && leDioDeVerdad(dia, bala));
+          if (!leDi) return false;
+          const ayer = indice.dias.find((d) => d.fecha === sumarDias(dia.fecha, -1));
+          if (!ayer) return false;
+          return (
+            !estaProtegido(ayer, uid) &&
+            indice.balas(ayer.fecha).some((bala) => bala.objetivo === uid)
+          );
+        })
+        .map((dia) => dia.fecha),
+  },
+  {
+    id: 'justiciero',
+    emoji: '⚖️',
+    texto: 'JUSTICIA POÉTICA',
+    rareza: 'epico',
+    categoria: 'rivalidad',
+    descripcion: 'Dale al líder con una concha y que ese día falle la palabra.',
+    cuando: (indice, uid) =>
+      indice.dias
+        .filter((dia) =>
+          indice.balas(dia.fecha).some((bala) => {
+            if (bala.autor !== uid || !leDioDeVerdad(dia, bala)) return false;
+            const victima = indice.resultado(dia.fecha, bala.objetivo as string);
+            return !!victima && !victima.acertada;
+          })
+        )
+        .map((dia) => dia.fecha),
+  },
+  {
+    id: 'pacifista',
+    emoji: '🕊️',
+    texto: 'SIN MANCHARME',
+    rareza: 'legendario',
+    categoria: 'rivalidad',
+    descripcion: 'Gana una copa sin lanzar una sola concha en todo el mes.',
+    cuando: (indice, uid) =>
+      mesesConCopa(indice, uid)
+        .filter((mes) =>
+          indice.dias
+            .filter((dia) => mesDe(dia.fecha) === mes)
+            .every((dia) => !dia.blueshells?.[uid])
+        )
+        .map(ultimoDiaDelMes),
+  },
+
   /* -------------------------------------------------------------- copas */
   {
     id: 'copa1',
@@ -682,6 +1145,80 @@ export const LOGROS: readonly Logro[] = [
         .sort(),
   },
 
+  {
+    id: 'copa10',
+    emoji: '🏛️',
+    texto: 'DIEZ COPAS',
+    rareza: 'legendario',
+    categoria: 'copas',
+    descripcion: 'Gana 10 copas en esta liga.',
+    veces: 10,
+    cuando: (indice, uid) => mesesConCopa(indice, uid).map(ultimoDiaDelMes),
+  },
+  {
+    id: 'plata',
+    emoji: '🥈',
+    texto: 'SEGUNDO',
+    rareza: 'comun',
+    categoria: 'copas',
+    descripcion: 'Queda segundo de un mes.',
+    cuando: (indice, uid) => mesesConMetal(indice, uid, 'plata'),
+  },
+  {
+    id: 'plata3',
+    emoji: '🫠',
+    texto: 'ETERNO SEGUNDO',
+    rareza: 'raro',
+    categoria: 'copas',
+    descripcion: 'Queda segundo de 3 meses.',
+    veces: 3,
+    cuando: (indice, uid) => mesesConMetal(indice, uid, 'plata'),
+  },
+  {
+    id: 'bronce',
+    emoji: '🥉',
+    texto: 'TERCERO',
+    rareza: 'comun',
+    categoria: 'copas',
+    descripcion: 'Queda tercero de un mes.',
+    cuando: (indice, uid) => mesesConMetal(indice, uid, 'bronce'),
+  },
+  {
+    id: 'medallero',
+    emoji: '🎖️',
+    texto: 'MEDALLERO',
+    rareza: 'epico',
+    categoria: 'copas',
+    descripcion: 'Consigue oro, plata y bronce en esta liga.',
+    cuando: (indice, uid) => {
+      const metales = (['oro', 'plata', 'bronce'] as const).map((metal) =>
+        mesesConMetal(indice, uid, metal)
+      );
+      if (metales.some((suyos) => suyos.length === 0)) return [];
+      // El día en que se completó es el del último metal que faltaba.
+      return [metales.map((suyos) => suyos[0]).reduce(masTarde)];
+    },
+  },
+  {
+    id: 'anoRedondo',
+    emoji: '🗓️',
+    texto: 'AÑO REDONDO',
+    rareza: 'legendario',
+    categoria: 'copas',
+    descripcion: 'Gana la copa 6 meses del mismo año.',
+    cuando: (indice, uid) => {
+      const porAno = new Map<string, string[]>();
+      for (const mes of mesesConCopa(indice, uid)) {
+        const ano = anoDe(mes);
+        porAno.set(ano, [...(porAno.get(ano) ?? []), mes]);
+      }
+      return [...porAno.values()]
+        .filter((meses) => meses.length >= 6)
+        .map((meses) => ultimoDiaDelMes(meses[5]))
+        .sort();
+    },
+  },
+
   /* ----------------------------------------------------------- secretos */
   {
     id: 'telepatia',
@@ -731,6 +1268,80 @@ export const LOGROS: readonly Logro[] = [
         indice,
         uid,
         (r, fecha) => r.acertada && r.intentos === 3 && fecha.slice(8, 10) === '14'
+      ),
+  },
+
+  {
+    id: 'nochevieja',
+    emoji: '🎆',
+    texto: 'LA ÚLTIMA DEL AÑO',
+    rareza: 'raro',
+    categoria: 'secretos',
+    secreto: true,
+    descripcion: 'Juega el 31 de diciembre.',
+    pista: 'El año no se acaba sin una palabra más…',
+    cuando: (indice, uid) =>
+      indice.jugadas(uid).filter((fecha) => fecha.slice(5) === '12-31'),
+  },
+  {
+    id: 'reyes',
+    emoji: '👑',
+    texto: 'DÍA DE REYES',
+    rareza: 'comun',
+    categoria: 'secretos',
+    secreto: true,
+    descripcion: 'Juega el 6 de enero.',
+    pista: 'Hay un día de enero que trae regalos…',
+    cuando: (indice, uid) =>
+      indice.jugadas(uid).filter((fecha) => fecha.slice(5) === '01-06'),
+  },
+  {
+    id: 'trece',
+    emoji: '🐈‍⬛',
+    texto: 'MALA SUERTE',
+    rareza: 'comun',
+    categoria: 'secretos',
+    secreto: true,
+    descripcion: 'Falla la palabra un día 13.',
+    pista: 'Hay días con mala fama…',
+    cuando: (indice, uid) =>
+      diasDonde(indice, uid, (r, fecha) => !r.acertada && fecha.slice(8, 10) === '13'),
+  },
+  {
+    id: 'gemelos',
+    emoji: '👯',
+    texto: 'GEMELOS',
+    rareza: 'legendario',
+    categoria: 'secretos',
+    secreto: true,
+    descripcion: 'Acaba con la misma cuadrícula exacta que otro jugador, 5 veces.',
+    pista: 'Una vez es casualidad…',
+    veces: 5,
+    cuando: (indice, uid) =>
+      diasDonde(indice, uid, (r, fecha) => {
+        const mia = patronDe(r);
+        if (!mia) return false;
+        return indice
+          .resultadosDe(fecha)
+          .some((otro) => otro.uid !== uid && patronDe(otro) === mia);
+      }),
+  },
+  {
+    id: 'espejoDoble',
+    emoji: '🪩',
+    texto: 'EL DÍA DE LA MARMOTA',
+    rareza: 'epico',
+    categoria: 'secretos',
+    secreto: true,
+    descripcion: 'Acaba igual que el día anterior dos días seguidos.',
+    pista: 'Esto ya lo has vivido… y lo volverás a vivir.',
+    cuando: (indice, uid) =>
+      diasSeguidos(
+        diasDonde(indice, uid, (r, fecha) => {
+          const mia = patronDe(r);
+          if (!mia) return false;
+          return patronDe(indice.resultado(sumarDias(fecha, -1), uid)) === mia;
+        })
       ),
   },
 
@@ -905,6 +1516,14 @@ export type IndiceLiga = {
   dias: DiaTorneo[];
   miembros: string[];
   trofeos: Trofeo[];
+  /**
+   * El podio de cada mes cerrado.
+   *
+   * Se calcula una vez y no una por logro y jugador: con setenta y ocho logros
+   * y cinco personas, pedirlo cada vez eran treinta palmarés enteros por liga.
+   * Los trofeos salen de aquí, que un trofeo es el oro de su mes.
+   */
+  podios: Podio[];
   /** Las fechas en que jugó esa persona, en orden. */
   jugadas(uid: string): string[];
   resultado(fecha: string, uid: string): ResultadoDia | undefined;
@@ -966,6 +1585,7 @@ export function indiceDeLiga(
     fechaInicio: dias[0]?.fecha ?? torneo.fechaInicio,
   };
 
+  const losPodios = podios(completa, dias, hoy);
   const porFecha = new Map(dias.map((dia) => [dia.fecha, dia]));
   const jugadasPorUid = new Map<string, string[]>();
   const resultadosPorFecha = new Map<string, ResultadoDia[]>();
@@ -992,7 +1612,12 @@ export function indiceDeLiga(
     hoy,
     dias,
     miembros: torneo.miembros ?? [],
-    trofeos: palmares(completa, dias, hoy),
+    podios: losPodios,
+    trofeos: losPodios.map(({ mes, oro, pendiente }) => ({
+      mes,
+      uids: oro,
+      ...(pendiente ? { pendiente: true } : {}),
+    })),
     jugadas: (uid) => jugadasPorUid.get(uid) ?? [],
     resultado: (fecha, uid) => resultadosPorFecha.get(fecha)?.find((r) => r.uid === uid),
     resultadosDe: (fecha) => resultadosPorFecha.get(fecha) ?? [],

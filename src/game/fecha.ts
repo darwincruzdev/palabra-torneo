@@ -36,6 +36,23 @@ export function indiceDia(fecha: string): number {
   return Math.floor((actual - inicio) / MS_POR_DIA);
 }
 
+/**
+ * El día de la semana: 0 domingo, 1 lunes… 6 sábado.
+ *
+ * Sale de la cuenta de días y no de `Date.getDay()` porque la fecha del juego
+ * es la de Madrid, no la del aparato: con el reloj en otro huso, un sábado de
+ * madrugada sería viernes. El 1 de enero de 2024, que es la época, fue lunes.
+ */
+export function diaDeLaSemana(fecha: string): number {
+  return (indiceDia(fecha) + 1) % 7;
+}
+
+/** ¿Cae en sábado o en domingo? */
+export function esFinDeSemana(fecha: string): boolean {
+  const dia = diaDeLaSemana(fecha);
+  return dia === 0 || dia === 6;
+}
+
 /** Suma (o resta, con días negativos) días a una fecha YYYY-MM-DD. */
 export function sumarDias(fecha: string, dias: number): string {
   const t = Date.parse(`${fecha}T00:00:00Z`) + dias * MS_POR_DIA;

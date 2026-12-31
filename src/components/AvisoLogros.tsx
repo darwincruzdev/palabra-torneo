@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import { Texto } from './Texto';
 import { Hoja } from './Hoja';
@@ -37,8 +37,19 @@ export function AvisoLogros({ irALogros }: Props) {
     miticosNuevosDe,
     marcarLogrosAvisados,
     marcarMiticosAvisados,
+    recienJugado,
   } = useApp();
   const [callado, setCallado] = useState(false);
+  /**
+   * Al terminar la palabra del día, los avisos vuelven a hablar.
+   *
+   * Lo de una liga por arranque es para no encadenar pop-ups al abrir la app.
+   * Pero un logro que acaba de caer es otra cosa: ésa es justo la alegría que
+   * hay que contar, y contarla en el momento.
+   */
+  useEffect(() => {
+    if (recienJugado) setCallado(false);
+  }, [recienJugado]);
 
   const liga = callado
     ? undefined

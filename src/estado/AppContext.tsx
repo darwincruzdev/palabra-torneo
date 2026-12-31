@@ -100,6 +100,7 @@ import {
 import {
   avisadosTrasVer,
   claveDeMitico,
+  comidaDeLogros,
   indiceDeLiga,
   logrosSinAvisar,
   medirLiga,
@@ -299,6 +300,8 @@ type Estado = {
    * ni una lectura más: lo que hacía falta ya se bajaba.
    */
   logrosDe: (torneoId: string, uid: string) => Map<string, Medida> | null;
+  /** La última palabra publicada, como "liga:fecha". Null si aún no ha jugado. */
+  recienJugado: string | null;
   /** Quién fue el primero de la liga en cada mítico. */
   primerosDe: (torneoId: string) => PrimerMitico[];
   /** El spray que lleva alguien ese día, ya comprobado. Null si no le toca. */
@@ -595,6 +598,23 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const [logrosPorLiga, setLogrosPorLiga] = useState<
     Record<string, { porJugador: Map<string, Map<string, Medida>>; primeros: PrimerMitico[] }>
   >({});
+  /**
+   * Lo mío medido sin cortes de temporada, para la comida de los logros.
+   *
+   * Un logro paga una vez en la vida, así que lo que cobra sale de aquí y no
+   * de lo medido por temporadas: lo que se reconquista en enero ya se cobró.
+   */
+  const [misLogrosDeSiempre, setMisLogrosDeSiempre] = useState<
+    Record<string, Map<string, Medida>>
+  >({});
+  /**
+   * La última palabra publicada, como "liga:fecha".
+   *
+   * Es la señal de que acaba de jugar: los avisos se callan hasta el siguiente
+   * arranque para no encadenar pop-ups, y esto los vuelve a abrir, que un
+   * logro recién caído merece contarse en el momento.
+   */
+  const [recienJugado, setRecienJugado] = useState<string | null>(null);
   /** Lo ya contado en cada liga, por id de logro. */
   const [logrosAvisados, setLogrosAvisados] = useState<Record<string, string[]>>({});
   /** Los míticos ajenos ya contados, como "uid:logro". */
@@ -901,6 +921,10 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
           ...previo,
           [torneoId]: { porJugador, primeros: primerosMiticos(indice, deSiempre) },
         }));
+        if (uid) {
+          const mios = deSiempre.get(uid);
+          if (mios) setMisLogrosDeSiempre((previo) => ({ ...previo, [torneoId]: mios }));
+        }
         // De todo el historial sólo se conservan mis partidas: son las que
         // alimentan las estadísticas, y son treinta al mes en vez de todas.
         if (uid) {
@@ -1638,8 +1662,19 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         nombre: nombre || 'Jugador',
         avatar,
       });
+      /**
+       * Y se vuelven a medir los logros, que es lo que saca el pop-up.
+       *
+       * Sin esto, el logro que cae al terminar la palabra de hoy no se ve
+       * hasta la próxima vez que se abra la app: los logros se miden con el
+       * historial, y el historial se trajo antes de jugar. Es una lectura más
+       * al día, la de quien acaba de jugar, a cambio de que la alegría llegue
+       * cuando toca.
+       */
+      setRecienJugado(`${torneoId}:${fecha}`);
+      await cargarResumenes(torneoId);
     },
-    [uid, nombre, avatar]
+    [uid, nombre, avatar, cargarResumenes]
   );
   /* ------------------------------------------------------------ logros */
   const logrosDe = useCallback(
@@ -1753,13 +1788,33 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       for (const [fecha, comida] of Object.entries(premiosLadder[torneoId] ?? {})) {
         deLasJornadas[fecha] = (deLasJornadas[fecha] ?? 0) + comida;
       }
+      /**
+       * Y lo que han dado los logros.
+       *
+       * Cada uno paga una vez, el día que cayó; los de antes de que naciera la
+       * mascota se cobran el día en que nació, que es lo primero que puede
+       * cobrar. Como todo lo demás, pasa por el tope de la despensa.
+       */
+      const deLosLogros = comidaDeLogros(misLogrosDeSiempre[torneoId] ?? new Map(), bicho.desde);
+      for (const [fecha, comida] of Object.entries(deLosLogros)) {
+        deLasJornadas[fecha] = (deLasJornadas[fecha] ?? 0) + comida;
+      }
       const ganado = conPractica(
         deLasJornadas,
         practicaPorDia(Object.values(cobrosPractica))
       );
       return despensaDe(ganado, alDia(bicho, hoy), hoy);
     },
-    [uid, mascotas, jornadas, ganadoViejo, premiosLadder, hoy, cobrosPractica]
+    [
+      uid,
+      mascotas,
+      jornadas,
+      ganadoViejo,
+      premiosLadder,
+      misLogrosDeSiempre,
+      hoy,
+      cobrosPractica,
+    ]
   );
   const cobroPracticaDe = useCallback(
     (fecha: string) => cobrosPractica[fecha] ?? null,
@@ -2476,6 +2531,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     publicar,
     logrosDe,
     primerosDe,
+    recienJugado,
     sprayDe,
     elegirSpray,
     mascotasDe,
