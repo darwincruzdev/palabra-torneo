@@ -7,7 +7,13 @@ import {
   temporadaDe,
   temporadasConJuego,
 } from '../src/game/temporada';
-import { copasPorTemporada, resumenesDeLaTemporada, resumirMeses } from '../src/game/clasificacion';
+import {
+  copasPorTemporada,
+  resumenesDeLaTemporada,
+  resumirMeses,
+  trofeosDeResumenes,
+  trofeosPorJugador,
+} from '../src/game/clasificacion';
 import {
   PARA_SIEMPRE,
   avisadosTrasVer,
@@ -116,6 +122,31 @@ describe('las copas vuelven a cero el 1 de enero', () => {
       resumenesDeLaTemporada(resumenes, '2026').map((r) => r.mes),
       ['2026-12', '2026-11']
     );
+  });
+
+  /**
+   * Lo que enseña la tabla al lado de cada nombre.
+   *
+   * Es el mismo recuento del que salen los rangos, así que tiene que cortar
+   * por el mismo sitio: el 1 de enero, cero copas para todos, por mucho que el
+   * año pasado se ganaran doce. Lo de antes sigue en la vitrina y en las copas
+   * del año, que es donde se luce.
+   */
+  it('la tabla enseña las de esta temporada, no las de siempre', () => {
+    const enLaTabla = (hoy: string) =>
+      trofeosPorJugador(
+        trofeosDeResumenes(
+          resumenesDeLaTemporada(resumirMeses(TORNEO, dias, hoy), temporadaDe(hoy))
+        )
+      );
+    // El 31 de diciembre Ana luce la de noviembre: diciembre todavía se está
+    // jugando, y un mes sin cerrar no ha dado copa a nadie.
+    assert.deepEqual(enLaTabla('2026-12-31'), { ana: 1 });
+    // Al día siguiente, nadie tiene ninguna: diciembre ya repartió y el año
+    // nuevo está por estrenar.
+    assert.deepEqual(enLaTabla('2027-01-01'), {});
+    // Y cuando Bea gana enero, la suya es la única que se ve.
+    assert.deepEqual(enLaTabla('2027-02-01'), { bea: 1 });
   });
 
   it('un mes pendiente de desempate no da copa a nadie', () => {

@@ -38,6 +38,7 @@ import {
   puedeDesempatar,
   puntosDeVitrina,
   trofeosDeResumenes,
+  resumenesDeLaTemporada,
   trofeosPorJugador,
 } from '../game/clasificacion';
 import { PLAZAS_CON_PREMIO, premioDe } from '../game/ladder';
@@ -54,6 +55,7 @@ import {
   mesLargo,
   mesSiguiente,
   primerDiaDelMes,
+  temporadaDe,
 } from '../game/temporada';
 import { estaProtegido } from '../game/reglas';
 import { balasContra } from '../game/balas';
@@ -134,7 +136,17 @@ export function PantallaTabla({
   );
   const mes = mesDe(hoy);
   const misResumenes = torneo ? (resumenes[torneo.id] ?? []) : [];
-  const trofeos = useMemo(() => trofeosDeResumenes(misResumenes), [misResumenes]);
+  /**
+   * Las copas que se enseñan al lado de cada nombre: las de esta temporada.
+   *
+   * El 1 de enero vuelven a cero y hay que ganárselas otra vez, igual que los
+   * rangos, que salen de este mismo recuento. Las de los años anteriores no se
+   * pierden: siguen en la vitrina y en las copas del año, que es su sitio.
+   */
+  const trofeos = useMemo(
+    () => trofeosDeResumenes(resumenesDeLaTemporada(misResumenes, temporadaDe(hoy))),
+    [misResumenes, hoy]
+  );
   const trofeosDe = useMemo(() => trofeosPorJugador(trofeos), [trofeos]);
   const podios = useMemo(() => podiosDeResumenes(misResumenes), [misResumenes]);
   const medallasDe = useMemo(() => medallasPorJugador(podios), [podios]);
