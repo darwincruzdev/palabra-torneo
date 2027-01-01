@@ -7,7 +7,7 @@ import { EtiquetaTitulo } from './EtiquetaTitulo';
 import { Boton } from './ui';
 import { useApp } from '../estado/AppContext';
 import { AVATARES_ESPECIALES } from '../game/avatares';
-import { desbloqueosEntre } from '../game/rangos';
+import { desbloqueosEntre, tituloDeCampeon } from '../game/rangos';
 import { colores, espaciado, fuentes, texto as escala } from '../tema';
 
 type Props = {
@@ -23,11 +23,24 @@ type Props = {
  * partir de ahí, sólo lo que vaya ganando. Una copa que no desbloquea nada no
  * saca ningún aviso, porque `desbloqueosEntre` no devuelve nada que contar.
  *
+ * Aquí sale también el título de campeón del año. No lo traen las copas —se
+ * gana con medallas, no con un número que crece—, así que viaja por su cuenta
+ * en `campeonatosSinAvisar`, y por eso el aviso puede salir con cero copas
+ * desbloqueadas: el 1 de enero las copas vuelven a cero y el título de campeón
+ * es justo lo que queda del año anterior.
+ *
  * Lo avisado se apunta en su documento, no sólo en el móvil, para que no se le
  * repita al entrar desde otro aparato.
  */
 export function AvisoRangos({ irAElegir }: Props) {
-  const { copas, rangosAvisados, marcarRangosAvisados, perfilConfigurado } = useApp();
+  const {
+    copas,
+    rangosAvisados,
+    marcarRangosAvisados,
+    perfilConfigurado,
+    campeonatosSinAvisar,
+    marcarCampeonatosAvisados,
+  } = useApp();
   const [cerrado, setCerrado] = useState(false);
 
   const nuevos = useMemo(
@@ -38,11 +51,17 @@ export function AvisoRangos({ irAElegir }: Props) {
   // `perfilConfigurado` es la señal de que ya se ha leído un perfil: sin ella, al
   // arrancar se le contaría a todo el mundo lo del lanzamiento otra vez,
   // mientras el de verdad viene de camino.
-  const visible = perfilConfigurado === true && !cerrado && nuevos.length > 0;
+  const visible =
+    perfilConfigurado === true &&
+    !cerrado &&
+    (nuevos.length > 0 || campeonatosSinAvisar.length > 0);
 
   async function cerrar() {
     setCerrado(true);
-    await marcarRangosAvisados();
+    await Promise.all([
+      nuevos.length > 0 ? marcarRangosAvisados() : Promise.resolve(),
+      campeonatosSinAvisar.length > 0 ? marcarCampeonatosAvisados() : Promise.resolve(),
+    ]);
   }
 
   const avatares = nuevos.flatMap((d) => d.avatares);
@@ -52,9 +71,22 @@ export function AvisoRangos({ irAElegir }: Props) {
   return (
     <Hoja visible={visible} cerrar={cerrar} titulo="Has desbloqueado">
       <View style={estilos.zona}>
-        <Texto style={estilos.copas}>
-          {copas === 1 ? '1 copa' : `${copas} copas`}
-        </Texto>
+        {campeonatosSinAvisar.map((ano) => (
+          <View key={ano} style={estilos.bloque}>
+            <Texto style={estilos.copas}>🏆 Campeón {ano}</Texto>
+            <Texto style={estilos.extra}>
+              Ganaste el año. El título es tuyo para siempre, aunque las copas
+              vuelvan a empezar.
+            </Texto>
+            <EtiquetaTitulo titulo={tituloDeCampeon(ano)} />
+          </View>
+        ))}
+
+        {nuevos.length > 0 && (
+          <Texto style={estilos.copas}>
+            {copas === 1 ? '1 copa' : `${copas} copas`}
+          </Texto>
+        )}
 
         {avatares.length > 0 && (
           <View style={estilos.bloque}>

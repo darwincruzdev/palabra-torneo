@@ -157,6 +157,8 @@ export async function leerPerfil(
       logrosAvisados: Record<string, string[]>;
       /** Los míticos ajenos ya avisados, por liga. */
       miticosAvisados: Record<string, string[]>;
+      /** Los años de campeón ya avisados. */
+      campeonatosAvisados: string[];
     })
   | null
 > {
@@ -180,7 +182,14 @@ export async function leerPerfil(
     copas: Number.isFinite(copas) && copas >= 0 ? copas : null,
     logrosAvisados: comoAvisos(datos.logrosAvisados),
     miticosAvisados: comoAvisos(datos.miticosAvisados),
+    campeonatosAvisados: comoAnos(datos.campeonatosAvisados),
   };
+}
+
+/** Los años guardados, descartando lo que no sea un año de cuatro cifras. */
+function comoAnos(crudo: unknown): string[] {
+  if (!Array.isArray(crudo)) return [];
+  return crudo.filter((x): x is string => typeof x === 'string' && /^\d{4}$/.test(x));
 }
 
 /**
@@ -216,6 +225,21 @@ export async function guardarLogrosAvisados(
     { logrosAvisados: { [torneoId]: ids } },
     { merge: true }
   );
+}
+
+/**
+ * Los años de campeón de los que ya se le avisó.
+ *
+ * Ganar el año no sale de un número que crece, como las copas, sino de una
+ * lista de años, así que no sirve la marca de `rangosAvisados`: hace falta
+ * saber de cuáles se le habló. Y no caduca con la temporada, porque el título
+ * de campeón tampoco: se luce para siempre.
+ */
+export async function guardarCampeonatosAvisados(
+  uid: string,
+  anos: string[]
+): Promise<void> {
+  await setDoc(doc(baseDatos(), 'usuarios', uid), { campeonatosAvisados: anos }, { merge: true });
 }
 
 /** Lo mismo para los míticos de los demás, que avisan a toda la liga. */

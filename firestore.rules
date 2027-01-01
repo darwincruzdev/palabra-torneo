@@ -143,7 +143,11 @@ service cloud.firestore {
       return (!('logrosAvisados' in request.resource.data)
           || request.resource.data.logrosAvisados is map)
         && (!('miticosAvisados' in request.resource.data)
-          || request.resource.data.miticosAvisados is map);
+          || request.resource.data.miticosAvisados is map)
+        // Los años de campeón ya avisados. Tampoco deciden nada: borrarlos sólo
+        // consigue que el pop-up del título vuelva a salir.
+        && (!('campeonatosAvisados' in request.resource.data)
+          || request.resource.data.campeonatosAvisados is list);
     }
 
     match /usuarios/{uid} {

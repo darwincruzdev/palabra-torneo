@@ -417,9 +417,9 @@ export function PantallaTabla({
             <View style={estilos.leyenda}>
               <View style={estilos.leyendaCopas}>
                 <IconoTrofeo color={colores.oro} tamano={13} />
-                {/* El recuento es de todo el torneo, no del año: sale del
-                    palmarés entero, que es de donde lo coge la fila. */}
-                <Texto style={estilos.leyendaItem}>copas ganadas</Texto>
+                {/* Las de esta temporada, igual que los rangos: el 1 de enero
+                    vuelven a cero. El palmarés entero está en su pestaña. */}
+                <Texto style={estilos.leyendaItem}>copas de esta temporada</Texto>
               </View>
               <Texto style={estilos.leyendaItem}>👑 abre con palabra impuesta</Texto>
               <Texto style={estilos.leyendaItem}>🛡 escudo usado</Texto>

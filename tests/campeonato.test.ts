@@ -145,6 +145,89 @@ describe('quién gana el año', () => {
   });
 });
 
+/**
+ * Desde 2027 el metal lo decide todo.
+ *
+ * Las cuentas del año entero —aciertos y media— resolvían en silencio empates
+ * que nadie podía seguir desde la tabla: el título de 2026 se decidió por un
+ * acierto de diferencia. Ahora, empatados los tres metales, el año espera a
+ * que el fundador diga quién gana.
+ */
+describe('desde 2027 manda sólo el metal', () => {
+  const MANANA = '2028-01-15';
+
+  /** Los mismos casos de antes, jugados en 2027. */
+  const masAciertos = [
+    jornada('2027-01-10', { ana: 7, bea: 5, caj: 4, dan: 3 }),
+    jornada('2027-02-10', { bea: 7, ana: 5, caj: 4, dan: 3 }),
+    // Un día más en el que sólo acierta Ana: antes esto la coronaba.
+    jornada('2027-02-11', { ana: 1 }),
+  ];
+
+  it('más aciertos ya no desempata: el año queda pendiente', () => {
+    const campeonato = campeonDelAno(
+      TORNEO,
+      resumirMeses(TORNEO, masAciertos, MANANA),
+      '2027',
+      MANANA
+    );
+    assert.deepEqual(campeonato.uids, ['ana', 'bea']);
+    assert.equal(campeonato.criterio, 'empate');
+    assert.equal(campeonato.pendiente, true);
+  });
+
+  it('ni la media de intentos', () => {
+    const dias = [
+      { ...jornada('2027-01-10', { ana: 7, bea: 5, caj: 4, dan: 3 }) },
+      { ...jornada('2027-02-10', { bea: 7, ana: 5, caj: 4, dan: 3 }) },
+    ];
+    dias[0].resultados.ana = { ...dias[0].resultados.ana, intentos: 2 };
+    dias[1].resultados.ana = { ...dias[1].resultados.ana, intentos: 2 };
+    dias[0].resultados.bea = { ...dias[0].resultados.bea, intentos: 5 };
+    dias[1].resultados.bea = { ...dias[1].resultados.bea, intentos: 5 };
+    const campeonato = campeonDelAno(TORNEO, resumirMeses(TORNEO, dias, MANANA), '2027', MANANA);
+    assert.deepEqual(campeonato.uids, ['ana', 'bea']);
+    assert.equal(campeonato.criterio, 'empate');
+  });
+
+  it('pero el metal sigue mandando igual que siempre', () => {
+    const dias = [
+      jornada('2027-01-10', { ana: 7, bea: 5, caj: 4, dan: 3 }),
+      jornada('2027-02-10', { ana: 7, bea: 5, caj: 4, dan: 3 }),
+      jornada('2027-03-10', { bea: 7, ana: 5, caj: 4, dan: 3 }),
+    ];
+    const campeonato = campeonDelAno(TORNEO, resumirMeses(TORNEO, dias, MANANA), '2027', MANANA);
+    assert.deepEqual(campeonato.uids, ['ana']);
+    assert.equal(campeonato.criterio, 'oros');
+  });
+
+  it('el fundador lo decide, y sólo entre los que empataron', () => {
+    const resumenes = resumirMeses(TORNEO, masAciertos, MANANA);
+    const conElegido = { ...TORNEO, campeones: { '2027': 'bea' } };
+    const suyo = campeonDelAno(conElegido, resumenes, '2027', MANANA);
+    assert.deepEqual(suyo.uids, ['bea']);
+    assert.equal(suyo.criterio, 'mano');
+    assert.equal(suyo.pendiente, undefined);
+
+    // Caj no empató: señalarlo no cuela, y el año sigue pendiente.
+    const aDedo = { ...TORNEO, campeones: { '2027': 'caj' } };
+    const colado = campeonDelAno(aDedo, resumenes, '2027', MANANA);
+    assert.deepEqual(colado.uids, ['ana', 'bea']);
+    assert.equal(colado.pendiente, true);
+  });
+
+  it('el título de 2026 no se recalcula: se ganó con las normas de entonces', () => {
+    const dias2026 = [
+      jornada('2026-01-10', { ana: 7, bea: 5, caj: 4, dan: 3 }),
+      jornada('2026-02-10', { bea: 7, ana: 5, caj: 4, dan: 3 }),
+      jornada('2026-02-11', { ana: 1 }),
+    ];
+    const campeonato = campeonDelAno(TORNEO, resumirMeses(TORNEO, dias2026, HOY), '2026', HOY);
+    assert.deepEqual(campeonato.uids, ['ana']);
+    assert.equal(campeonato.criterio, 'aciertos');
+  });
+});
+
 describe('el empate absoluto del año', () => {
   /** Dos meses clavados: un oro cada una, mismos aciertos y misma media. */
   const empatado = anoDe2026({
@@ -256,6 +339,14 @@ describe('el título de campeón', () => {
     const suyos = titulosDesbloqueados(7, ['2026']);
     assert.equal(suyos[suyos.length - 1].id, 'campeon2026');
     assert.equal(tituloPorDefecto(7, ['2026'])?.id, 'campeon2026');
+  });
+
+  it('en enero, sin copas de la temporada, lo que queda es el título del año', () => {
+    // El caso de quien ganó 2026: el 1 de enero sus copas vuelven a cero, pero
+    // el título de campeón sigue ahí y es el que se le pinta sin elegir nada.
+    const sinElegir = { avatar: AVATAR_POR_DEFECTO, titulo: null };
+    assert.equal(eleccionValida(0, sinElegir, ['2026']).titulo?.id, 'campeon2026');
+    assert.equal(eleccionValida(0, sinElegir, []).titulo, null);
   });
 
   it('sin años ganados, todo sigue como siempre', () => {

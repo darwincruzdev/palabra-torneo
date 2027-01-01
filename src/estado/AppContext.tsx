@@ -105,6 +105,7 @@ import {
   avisadasDeLaTemporada,
   avisadasTrasVer,
   copasSonFiables,
+  eleccionValida,
   hayQueApuntarCopas,
 } from '../game/rangos';
 import {
@@ -488,6 +489,10 @@ type Estado = {
    * copas.
    */
   campeonatos: string[];
+  /** Los años de campeón de los que aún no se le ha avisado. */
+  campeonatosSinAvisar: string[];
+  /** Da por avisados los campeonatos, para que el aviso no se repita. */
+  marcarCampeonatosAvisados: () => Promise<void>;
   /** El fundador decide quién gana un mes empatado. */
   decidirDesempate: (torneoId: string, mes: string, jugador: string) => Promise<void>;
   publicar: (
@@ -592,6 +597,8 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
   const [avatar, setAvatar] = useState<Avatar>(() => normalizarAvatar(null));
   const [titulo, setTitulo] = useState<string | null>(null);
   const [rangosAvisados, setRangosAvisados] = useState<number | null>(null);
+  /** Los años de campeón de los que ya se le habló. */
+  const [campeonatosAvisados, setCampeonatosAvisados] = useState<string[]>([]);
   /** A qué temporada pertenece esa marca: la del año pasado ya no vale. */
   const [temporadaAvisada, setTemporadaAvisada] = useState<string | null>(null);
   const [copasCache, setCopasCache] = useState<number | null>(null);
@@ -749,6 +756,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
           setTemporadaAvisada((previo) => perfil.temporadaAvisada ?? previo);
           setLogrosAvisados(perfil.logrosAvisados);
           setMiticosAvisados(perfil.miticosAvisados);
+          setCampeonatosAvisados(perfil.campeonatosAvisados);
           setCopasCache(perfil.copas);
           setLetraGrande(perfil.letraGrande);
           setConfigurado(true);
@@ -1401,6 +1409,17 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     return [...anos].sort();
   }, [torneos, resumenes, uid, hoy]);
   /**
+   * El título que se le pinta de verdad, haya elegido uno o no.
+   *
+   * Si no ha elegido ninguno lleva el más alto que tenga, y los de campeón van
+   * por delante de los de copas. Es el mismo cálculo que hace su fila en la
+   * tabla; aquí sirve para que las demás ligas se enteren.
+   */
+  const tituloEfectivo = useMemo(
+    () => eleccionValida(copasCalculadas, { avatar, titulo }, campeonatos, copasDeAntes).titulo,
+    [copasCalculadas, avatar, titulo, campeonatos, copasDeAntes]
+  );
+  /**
    * ¿Está el historial de todos sus torneos, o faltan por cargar?
    *
    * Importa más de lo que parece. Mientras falte alguno, `copas` se queda corto,
@@ -1447,6 +1466,31 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
       console.warn('No se han podido apuntar las copas', fallo);
     });
   }, [uid, copasFiables, copasCalculadas, copasCache, configurado]);
+  /**
+   * Que las demás ligas se enteren del título que lleva.
+   *
+   * La copia del perfil que guarda cada torneo sólo se reescribía al cambiar
+   * algo a mano, así que quien ganaba el año lo veía en su propia fila —donde
+   * el título se calcula— y en ningún otro sitio: los demás seguían viendo la
+   * copia vieja, sin título. Eso pasaba con el campeón de 2026.
+   *
+   * Se espera a que las copas sean fiables, porque con el historial a medias el
+   * título calculado puede quedarse corto y no vale la pena propagar algo que
+   * va a cambiar en cuanto termine de cargar. Y sólo se escriben las ligas que
+   * estén desfasadas, que casi siempre son ninguna.
+   */
+  useEffect(() => {
+    if (!uid || !datos.hayFirebase || !copasFiables) return;
+    if (configurado !== true || !nombre) return;
+    const suyo = tituloEfectivo?.id ?? null;
+    const desfasadas = torneos
+      .filter((t) => (t.perfiles?.[uid]?.titulo ?? null) !== suyo)
+      .map((t) => t.id);
+    if (desfasadas.length === 0) return;
+    datos.propagarPerfil(uid, desfasadas, nombre, avatar, suyo).catch((fallo) => {
+      console.warn('No se ha podido propagar el título', fallo);
+    });
+  }, [uid, copasFiables, configurado, nombre, avatar, tituloEfectivo, torneos]);
   const cambiarPerfil = useCallback(
     async (nuevoNombre: string, nuevoAvatar: Avatar, nuevoTitulo?: string | null) => {
       const limpio = nuevoNombre.trim().slice(0, 20);
@@ -1517,6 +1561,25 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     if (!uid || !datos.hayFirebase) return;
     await datos.guardarRangosAvisados(uid, hasta, temporada).catch(() => {});
   }, [uid, copas, avisadasEstaTemporada, nombre, avatar, titulo, temporada]);
+  /**
+   * Los años de campeón de los que todavía no se le ha hablado.
+   *
+   * Ganar el año no sale de un número que crece, así que no lo cubre la marca
+   * de las copas: hace falta la lista de años avisados. Se espera a que las
+   * copas sean fiables por lo de siempre —con el historial a medias el
+   * campeonato puede no estar calculado—, y así no se le avisa de algo que
+   * todavía no se sabe.
+   */
+  const campeonatosSinAvisar = useMemo(
+    () => (copasFiables ? campeonatos.filter((ano) => !campeonatosAvisados.includes(ano)) : []),
+    [copasFiables, campeonatos, campeonatosAvisados]
+  );
+  const marcarCampeonatosAvisados = useCallback(async () => {
+    const todos = [...new Set([...campeonatosAvisados, ...campeonatos])].sort();
+    setCampeonatosAvisados(todos);
+    if (!uid || !datos.hayFirebase) return;
+    await datos.guardarCampeonatosAvisados(uid, todos).catch(() => {});
+  }, [uid, campeonatos, campeonatosAvisados]);
   const cambiarLetraGrande = useCallback(
     async (valor: boolean) => {
       setLetraGrande(valor);
@@ -2702,6 +2765,8 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     decidirDesempate,
     decidirCampeon,
     campeonatos,
+    campeonatosSinAvisar,
+    marcarCampeonatosAvisados,
     publicar,
     logrosDe,
     primerosDe,

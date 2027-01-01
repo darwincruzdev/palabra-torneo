@@ -75,3 +75,26 @@ describe('la temporada de los avisos', () => {
     await rebota(setDoc(suDocumento('bea', 'ana'), { temporadaAvisada: '2027' }));
   });
 });
+
+/**
+ * Los años de campeón de los que ya se avisó.
+ *
+ * Van aparte de la marca de las copas porque el título de campeón no sale de un
+ * número que crece, sino de haber ganado un año, y no caduca con la temporada.
+ */
+describe('los campeonatos avisados', () => {
+  it('son una lista de años', async () => {
+    await pasa(setDoc(suDocumento('ana', 'ana'), { campeonatosAvisados: [] }));
+    await pasa(setDoc(suDocumento('ana', 'ana'), { campeonatosAvisados: ['2026', '2027'] }));
+  });
+
+  it('no son cualquier cosa', async () => {
+    for (const campeonatosAvisados of ['2026', 2026, true, { '2026': true }]) {
+      await rebota(setDoc(suDocumento('ana', 'ana'), { campeonatosAvisados }));
+    }
+  });
+
+  it('nadie los escribe en el documento de otro', async () => {
+    await rebota(setDoc(suDocumento('bea', 'ana'), { campeonatosAvisados: ['2026'] }));
+  });
+});

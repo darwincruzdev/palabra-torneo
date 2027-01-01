@@ -556,6 +556,24 @@ export type Campeonato = {
   pendiente?: boolean;
 };
 
+/**
+ * El primer año que se decide sólo con medallas.
+ *
+ * Hasta 2026 el empate a oros, platas y bronces se deshacía mirando el año
+ * entero: quién acertó más palabras y quién las sacó en menos intentos. Era
+ * una cuenta fina que nadie podía seguir desde la tabla, y que resolvía en
+ * silencio cosas tan apretadas como el título de 2026, decidido por **un
+ * acierto** de diferencia.
+ *
+ * A partir de aquí manda el metal y nada más. Si dos acaban el año con las
+ * mismas medallas de los tres colores, el año queda pendiente y lo decide el
+ * fundador tras un duelo, igual que los meses empatados.
+ *
+ * Los años anteriores conservan su criterio: un título ya ganado no se
+ * recalcula porque cambien las normas.
+ */
+export const PRIMER_ANO_SOLO_MEDALLAS = '2027';
+
 /** Un campeonato que no es de nadie. */
 function sinCampeon(ano: string): Campeonato {
   return { ano, uids: [], medallas: { ...SIN_MEDALLAS }, criterio: 'empate' };
@@ -565,15 +583,16 @@ function sinCampeon(ano: string): Campeonato {
  * Quién gana el año.
  *
  * Manda el oro: más meses ganados. Si empatan, más platas; luego más bronces.
- * Y si siguen empatados se mira todo el año y no un mes suelto: primero quién
- * acertó más palabras y luego quién las sacó en menos intentos.
+ * Desde `PRIMER_ANO_SOLO_MEDALLAS` ahí se acaba: empatados los tres metales,
+ * el año queda pendiente. En los años anteriores se seguía mirando el año
+ * entero —quién acertó más palabras y quién las sacó en menos intentos—, y eso
+ * se respeta para no recalcular títulos ya ganados.
  *
  * Lo que no se hace es desempatar por orden alfabético, que es lo que hace la
  * tabla del día como último recurso: para un puesto del día vale, para el
- * campeonato del año sería una tomadura de pelo. Si empatan hasta en la media,
- * el año queda pendiente de que el fundador diga quién lo gana —se resuelve
- * con un duelo fuera del juego, como los meses— y mientras tanto no es de
- * nadie.
+ * campeonato del año sería una tomadura de pelo. Si empatan hasta el final, el
+ * año queda pendiente de que el fundador diga quién lo gana —se resuelve con
+ * un duelo fuera del juego, como los meses— y mientras tanto no es de nadie.
  *
  * El fundador sólo puede señalar a alguien que empató de verdad. Es la
  * diferencia entre elegir entre iguales y repartir títulos a dedo: aunque
@@ -609,16 +628,19 @@ export function campeonDelAno(
     }
   }
 
-  const delAnoEntero = resumenDelAno(resumenes, ano);
-  enLiza = mejoresPor(enLiza, (uid) => delAnoEntero[uid]?.aciertos ?? 0);
-  if (enLiza.length === 1) {
-    return { ano, uids: enLiza, medallas: medallas[enLiza[0]], criterio: 'aciertos' };
-  }
+  // Las cuentas finas sólo valen para los años que se jugaron con ellas.
+  if (ano < PRIMER_ANO_SOLO_MEDALLAS) {
+    const delAnoEntero = resumenDelAno(resumenes, ano);
+    enLiza = mejoresPor(enLiza, (uid) => delAnoEntero[uid]?.aciertos ?? 0);
+    if (enLiza.length === 1) {
+      return { ano, uids: enLiza, medallas: medallas[enLiza[0]], criterio: 'aciertos' };
+    }
 
-  // Menos media es mejor, y quien no acertó nada no gana por aquí.
-  enLiza = mejoresPor(enLiza, (uid) => -(delAnoEntero[uid]?.mediaIntentos ?? Infinity));
-  if (enLiza.length === 1) {
-    return { ano, uids: enLiza, medallas: medallas[enLiza[0]], criterio: 'media' };
+    // Menos media es mejor, y quien no acertó nada no gana por aquí.
+    enLiza = mejoresPor(enLiza, (uid) => -(delAnoEntero[uid]?.mediaIntentos ?? Infinity));
+    if (enLiza.length === 1) {
+      return { ano, uids: enLiza, medallas: medallas[enLiza[0]], criterio: 'media' };
+    }
   }
 
   const empatados = enLiza.sort();
