@@ -57,11 +57,18 @@ export const VERSION_PARCHE = '26.14';
  * pestaña abierta desde antes de un arreglo no puede seguir comprando y
  * comiendo con los números viejos, por mucho que su pantalla se lo crea.
  *
- * **Si sube aquí, sube en `firestore.rules` (VERSION_MINIMA).** Y al revés:
- * publicar unas reglas que piden más de lo que manda la web deja a todo el
- * mundo sin comprar hasta que se despliegue la web.
+ * **Sube en cada despliegue de la web.** De aquí sale también el
+ * `version.json` que publica el hosting, que es lo que miran las pestañas
+ * abiertas para saber que hay algo más nuevo y recargarse solas. Si no sube,
+ * nadie se entera del arreglo hasta que cierre la pestaña.
+ *
+ * El suelo que exigen las reglas (`versionMinima()` en `firestore.rules`) es
+ * otra cosa y va aparte: sólo se sube cuando haga falta dejar fuera a los
+ * clientes viejos, y siempre **después** de que la web nueva esté publicada.
+ * Unas reglas que pidan más de lo que manda la web dejan a todo el mundo sin
+ * comprar.
  */
-export const VERSION_CLIENTE = 2701;
+export const VERSION_CLIENTE = 2702;
 export const NOTAS_DEL_PARCHE = `${
   (process.env.EXPO_PUBLIC_URL_BASE ?? '').replace(/\/+$/, '')
 }/parche.html`;

@@ -1,3 +1,4 @@
+import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { after, before, beforeEach, describe, it } from 'node:test';
 import {
@@ -23,6 +24,22 @@ import { comprarAccesorio } from '../../src/game/accesorios';
  * cuestan comida, y un aparato que no puede actualizarse tiene que poder
  * seguir cuidando a su bicho.
  */
+
+/**
+ * El suelo que exigen las reglas, leído de las reglas.
+ *
+ * No es lo mismo que `VERSION_CLIENTE`: esa sube en cada despliegue de la web,
+ * para que las pestañas abiertas se recarguen, y el suelo sólo sube cuando hay
+ * que dejar fuera a los clientes viejos. Leerlo de aquí evita que la prueba dé
+ * por hecho que van juntos.
+ */
+const SUELO = (() => {
+  const encontrado = readFileSync('firestore.rules', 'utf8').match(
+    /function versionMinima\(\) \{\s*return (\d+);/
+  );
+  if (!encontrado) throw new Error('no encuentro versionMinima() en firestore.rules');
+  return Number(encontrado[1]);
+})();
 
 const PROYECTO = 'palabra-torneo-version';
 const TORNEO = 'torneo-de-prueba';
@@ -147,8 +164,19 @@ describe('gastar comida pide el programa al día', () => {
   });
 
   it('con una firma vieja, tampoco', async () => {
-    await rebota(setDoc(suMascota(), comiendo(VERSION_CLIENTE - 1)));
+    await rebota(setDoc(suMascota(), comiendo(SUELO - 1)));
     await rebota(setDoc(suMascota(), comiendo(1)));
+  });
+
+  it('la web va por delante del suelo, y el suelo es el que manda', () => {
+    assert.ok(
+      VERSION_CLIENTE >= SUELO,
+      `la web firma ${VERSION_CLIENTE} y las reglas piden ${SUELO}: nadie podría comprar`
+    );
+  });
+
+  it('justo en el suelo, se pasa', async () => {
+    await pasa(setDoc(suMascota(), comiendo(SUELO)));
   });
 
   it('ni con una firma que no es un número', async () => {
