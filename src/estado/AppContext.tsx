@@ -107,6 +107,8 @@ import {
   copasSonFiables,
   eleccionValida,
   hayQueApuntarCopas,
+  mandaMasQue,
+  tituloPorId,
 } from '../game/rangos';
 import {
   avisadosTrasVer,
@@ -1474,23 +1476,29 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
    * el título se calcula— y en ningún otro sitio: los demás seguían viendo la
    * copia vieja, sin título. Eso pasaba con el campeón de 2026.
    *
-   * Se espera a que las copas sean fiables, porque con el historial a medias el
-   * título calculado puede quedarse corto y no vale la pena propagar algo que
-   * va a cambiar en cuanto termine de cargar. Y sólo se escriben las ligas que
-   * estén desfasadas, que casi siempre son ninguna.
+   * Basta con que el historial de **alguna** liga esté cargado, que es lo
+   * normal: se cargan una a una, al entrar en cada tabla. Esperar a tenerlas
+   * todas era esperar a que diera la vuelta a sus ligas, y mientras tanto el
+   * campeón del año seguía sin título para los demás.
+   *
+   * Con el historial a medias el título calculado puede quedarse corto, así
+   * que sólo se escribe cuando **manda más** que el guardado: así nunca se
+   * pisa un título bueno con uno flojo, y lo que falte se corrige solo en
+   * cuanto cargue el resto.
    */
   useEffect(() => {
-    if (!uid || !datos.hayFirebase || !copasFiables) return;
+    if (!uid || !datos.hayFirebase) return;
     if (configurado !== true || !nombre) return;
+    if (Object.keys(resumenes).length === 0) return;
     const suyo = tituloEfectivo?.id ?? null;
-    const desfasadas = torneos
-      .filter((t) => (t.perfiles?.[uid]?.titulo ?? null) !== suyo)
+    const cortas = torneos
+      .filter((t) => mandaMasQue(tituloEfectivo, tituloPorId(t.perfiles?.[uid]?.titulo)))
       .map((t) => t.id);
-    if (desfasadas.length === 0) return;
-    datos.propagarPerfil(uid, desfasadas, nombre, avatar, suyo).catch((fallo) => {
+    if (cortas.length === 0) return;
+    datos.propagarPerfil(uid, cortas, nombre, avatar, suyo).catch((fallo) => {
       console.warn('No se ha podido propagar el título', fallo);
     });
-  }, [uid, copasFiables, configurado, nombre, avatar, tituloEfectivo, torneos]);
+  }, [uid, configurado, nombre, avatar, tituloEfectivo, torneos, resumenes]);
   const cambiarPerfil = useCallback(
     async (nuevoNombre: string, nuevoAvatar: Avatar, nuevoTitulo?: string | null) => {
       const limpio = nuevoNombre.trim().slice(0, 20);
@@ -1565,14 +1573,16 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
    * Los años de campeón de los que todavía no se le ha hablado.
    *
    * Ganar el año no sale de un número que crece, así que no lo cubre la marca
-   * de las copas: hace falta la lista de años avisados. Se espera a que las
-   * copas sean fiables por lo de siempre —con el historial a medias el
-   * campeonato puede no estar calculado—, y así no se le avisa de algo que
-   * todavía no se sabe.
+   * de las copas: hace falta la lista de años avisados.
+   *
+   * Aquí no se espera a que las copas sean fiables, a diferencia de los avisos
+   * de rango. Un campeonato calculado sobre el historial de su liga es
+   * definitivo: haber ganado un año allí no se deshace porque falte por cargar
+   * otra liga. Lo que falta sólo puede añadir años, nunca quitarlos.
    */
   const campeonatosSinAvisar = useMemo(
-    () => (copasFiables ? campeonatos.filter((ano) => !campeonatosAvisados.includes(ano)) : []),
-    [copasFiables, campeonatos, campeonatosAvisados]
+    () => campeonatos.filter((ano) => !campeonatosAvisados.includes(ano)),
+    [campeonatos, campeonatosAvisados]
   );
   const marcarCampeonatosAvisados = useCallback(async () => {
     const todos = [...new Set([...campeonatosAvisados, ...campeonatos])].sort();

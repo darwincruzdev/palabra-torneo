@@ -11,6 +11,7 @@ import {
   anoDeCampeon,
   eleccionValida,
   idDeCampeon,
+  mandaMasQue,
   marcoDeTitulo,
   tituloDeCampeon,
   tituloPorDefecto,
@@ -347,6 +348,19 @@ describe('el título de campeón', () => {
     const sinElegir = { avatar: AVATAR_POR_DEFECTO, titulo: null };
     assert.equal(eleccionValida(0, sinElegir, ['2026']).titulo?.id, 'campeon2026');
     assert.equal(eleccionValida(0, sinElegir, []).titulo, null);
+  });
+
+  it('manda sobre cualquier título de copas, y el año nuevo sobre el viejo', () => {
+    // Es lo que decide si una liga se queda con el título que ya tenía
+    // guardado o se le escribe el nuevo: sólo se escribe lo que manda más.
+    assert.equal(mandaMasQue(tituloDeCampeon('2026'), tituloPorId('indiscutible')), true);
+    assert.equal(mandaMasQue(tituloPorId('indiscutible'), tituloDeCampeon('2026')), false);
+    assert.equal(mandaMasQue(tituloDeCampeon('2027'), tituloDeCampeon('2026')), true);
+    assert.equal(mandaMasQue(tituloPorId('azote'), tituloPorId('leyenda')), true);
+    // Con el historial a medias el cálculo se queda corto: eso no se propaga.
+    assert.equal(mandaMasQue(null, tituloPorId('leyenda')), false);
+    assert.equal(mandaMasQue(tituloPorId('leyenda'), null), true);
+    assert.equal(mandaMasQue(tituloDeCampeon('2026'), tituloDeCampeon('2026')), false);
   });
 
   it('sin años ganados, todo sigue como siempre', () => {

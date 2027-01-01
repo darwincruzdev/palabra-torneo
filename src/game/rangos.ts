@@ -143,6 +143,31 @@ export function tituloPorDefecto(copas: number, campeonatos: string[] = []): Tit
   return suyos.length > 0 ? suyos[suyos.length - 1] : null;
 }
 
+/**
+ * Cuánto manda un título frente a otro.
+ *
+ * Sirve para no pisar el título que alguien ya tiene con uno más flojo. Pasa
+ * al propagar a las ligas: el título sale de las copas de **todas** sus ligas,
+ * y mientras alguna no tenga el historial cargado el cálculo se queda corto.
+ * Comparando antes, lo que se escribe sólo sube.
+ *
+ * Los de campeón mandan sobre cualquiera de copas, y entre ellos gana el año
+ * más reciente: es el mismo orden que usa `tituloPorDefecto`.
+ */
+export function pesoDeTitulo(titulo: Titulo | null | undefined): number {
+  if (!titulo) return -1;
+  const ano = anoDeCampeon(titulo.id);
+  return ano ? 10000 + Number(ano) : titulo.copas;
+}
+
+/** ¿El primero manda más que el segundo? */
+export function mandaMasQue(
+  titulo: Titulo | null | undefined,
+  que: Titulo | null | undefined
+): boolean {
+  return pesoDeTitulo(titulo) > pesoDeTitulo(que);
+}
+
 /** ¿Le corresponde este título? */
 export function puedeLlevarTitulo(
   copas: number,
