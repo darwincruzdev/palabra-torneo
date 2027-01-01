@@ -46,7 +46,8 @@ const CATEGORIAS: { id: Categoria; nombre: string }[] = [
  * puedan dejar de coincidir.
  */
 export function PantallaLogros({ torneoId, volver }: Props) {
-  const { torneos, uid, logrosDe, primerosDe, cargarResumenes } = useApp();
+  const { torneos, uid, logrosDe, misLogrosDeSiempreDe, primerosDe, cargarResumenes } =
+    useApp();
   const insets = useSafeAreaInsets();
   const torneo = torneos.find((t) => t.id === torneoId) ?? null;
   const [mirando, setMirando] = useState<string | null>(null);
@@ -57,6 +58,15 @@ export function PantallaLogros({ torneoId, volver }: Props) {
 
   const aQuienMiro = mirando ?? uid;
   const medido = aQuienMiro ? logrosDe(torneoId, aQuienMiro) : null;
+  /**
+   * Mi medida de siempre, sólo para saber qué paga.
+   *
+   * Lo que se enseña es la medida de la temporada, que el 1 de enero vuelve a
+   * cero; la comida la paga la de siempre. Sin esta distinción, un logro
+   * reconquistado en enero se vería con su cifra en claro prometiendo una
+   * comida que ya se cobró el año pasado y que la despensa no va a dar.
+   */
+  const deSiempre = misLogrosDeSiempreDe(torneoId);
   const primeros = primerosDe(torneoId);
   const soyYo = aQuienMiro === uid;
 
@@ -144,6 +154,7 @@ export function PantallaLogros({ torneoId, volver }: Props) {
                       uid={aQuienMiro as string}
                       numerada={tieneElPrimero(primeros, logro.id, aQuienMiro as string)}
                       soyYo={soyYo}
+                      paga={pagaElLogro(deSiempre?.get(logro.id))}
                     />
                   ))}
                   {faltan.map((logro) => (
@@ -311,6 +322,7 @@ function Conseguido({
   uid,
   numerada,
   soyYo,
+  paga,
 }: {
   logro: Logro;
   medida: Medida;
@@ -318,6 +330,8 @@ function Conseguido({
   numerada: boolean;
   /** La comida es de cada cual: en la pantalla de otro no pinta nada. */
   soyYo: boolean;
+  /** ¿Éste paga? Lo dice la medida de siempre, no la de la temporada. */
+  paga: boolean;
 }) {
   return (
     <Tarjeta estilo={estilos.logro}>
@@ -338,7 +352,7 @@ function Conseguido({
           pagan, así que enseñar su cifra en claro sería mentir.
         */}
         {soyYo && (
-          <Texto style={pagaElLogro(medida) ? estilos.comida : estilos.comidaApagada}>
+          <Texto style={paga ? estilos.comida : estilos.comidaApagada}>
             🍎 {comidaDeLogro(logro)}
           </Texto>
         )}

@@ -314,6 +314,11 @@ type Estado = {
    * ni una lectura más: lo que hacía falta ya se bajaba.
    */
   logrosDe: (torneoId: string, uid: string) => Map<string, Medida> | null;
+  /**
+   * Mi medida de siempre en esa liga, la que decide qué logro paga comida.
+   * La de `logrosDe` es la de la temporada, que es la que se enseña.
+   */
+  misLogrosDeSiempreDe: (torneoId: string) => Map<string, Medida> | null;
   /** La última palabra publicada, como "liga:fecha". Null si aún no ha jugado. */
   recienJugado: string | null;
   /** Quién fue el primero de la liga en cada mítico. */
@@ -1828,6 +1833,19 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     [logrosPorLiga]
   );
   /**
+   * Mi medida **de siempre** en una liga: la que decide quién cobra.
+   *
+   * `logrosDe` devuelve la de la temporada, que es la que se enseña: el 1 de
+   * enero los logros vuelven a cero y se reconquistan. Pero la comida la paga
+   * la de siempre, con la fecha del día en que cayó por primera vez, para que
+   * reconquistar en enero lo que ya estaba cobrado no pague dos veces. Quien
+   * quiera saber si un logro paga tiene que mirar ésta.
+   */
+  const misLogrosDeSiempreDe = useCallback(
+    (torneoId: string) => misLogrosDeSiempre[torneoId] ?? null,
+    [misLogrosDeSiempre]
+  );
+  /**
    * El spray que de verdad se le pinta a alguien ese día.
    *
    * Se comprueba aquí y no al guardarlo porque el servidor no puede: contar
@@ -2779,6 +2797,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     marcarCampeonatosAvisados,
     publicar,
     logrosDe,
+    misLogrosDeSiempreDe,
     primerosDe,
     recienJugado,
     sprayDe,

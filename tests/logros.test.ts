@@ -1391,6 +1391,26 @@ describe('la comida de los logros', () => {
     assert.equal(pagaElLogro(medida('2027-07-07')), true);
   });
 
+  /**
+   * El corte de año no vuelve a pagar lo ya cobrado.
+   *
+   * El 1 de enero los logros se reconquistan: la medida de la temporada los da
+   * por conseguidos hoy. Si la comida saliera de ésa, cada enero pagaría otra
+   * vez lo de siempre. Sale de la de siempre, que guarda el día en que cayó
+   * por primera vez.
+   */
+  it('reconquistar un logro en enero no lo paga dos veces', () => {
+    const comun = LOGROS.find((l) => l.rareza === 'comun')!;
+    const deSiempre = new Map([[comun.id, medida('2026-06-15')]]);
+    const deLaTemporada = new Map([[comun.id, medida('2027-01-01')]]);
+    // Lo que usa la despensa: la de siempre, conseguido en 2026, no paga.
+    assert.deepEqual(comidaDeLogros(deSiempre), {});
+    assert.equal(pagaElLogro(deSiempre.get(comun.id)), false);
+    // Y la de la temporada, que es la que se enseña, sí lo daría por nuevo:
+    // por eso la pantalla tiene que preguntar por la de siempre.
+    assert.equal(pagaElLogro(deLaTemporada.get(comun.id)), true);
+  });
+
   it('lo que no está conseguido no paga', () => {
     const comun = LOGROS.find((l) => l.rareza === 'comun')!;
     assert.deepEqual(comidaDeLogros(new Map([[comun.id, medida(null)]])), {});
