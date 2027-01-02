@@ -94,6 +94,16 @@ export function msHastaProximaJornada(momento: Date = new Date(ahora())): number
 /** Lo que se deja, pasada la medianoche, para acabar una partida ya empezada. */
 export const GRACIA_MS = 15 * 60_000;
 
+/**
+ * La jornada más antigua en la que todavía se puede publicar.
+ *
+ * La de hoy casi siempre, y la de ayer durante el cuarto de hora de gracia: es
+ * la `abierta` de `firestore.rules`. Las anteriores ya no cambian.
+ */
+export function jornadaAbierta(momento: Date = new Date(ahora())): string {
+  return fechaJuego(new Date(momento.getTime() - GRACIA_MS));
+}
+
 /** Lo que queda de ese cuarto de hora, o cero si ya ha pasado. */
 export function msDeGracia(momento: Date = new Date(ahora())): number {
   const llevamos = momento.getTime() - inicioDelDia(fechaJuego(momento));

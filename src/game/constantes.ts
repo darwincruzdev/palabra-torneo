@@ -68,7 +68,7 @@ export const VERSION_PARCHE = '26.14';
  * Unas reglas que pidan más de lo que manda la web dejan a todo el mundo sin
  * comprar.
  */
-export const VERSION_CLIENTE = 2705;
+export const VERSION_CLIENTE = 2706;
 export const NOTAS_DEL_PARCHE = `${
   (process.env.EXPO_PUBLIC_URL_BASE ?? '').replace(/\/+$/, '')
 }/parche.html`;

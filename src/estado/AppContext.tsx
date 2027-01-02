@@ -145,7 +145,7 @@ import { borrarMisDuelos } from '../firebase/duelos';
 import { useSesionGoogle, type EstadoSesion } from '../firebase/sesion';
 import { FACTOR_LETRA_GRANDE, ProveedorEscala } from './escala';
 import { useHoraDelServidor } from './useHoraDelServidor';
-import { useHoy } from './useHoy';
+import { useHoy, useJornadaAbierta } from './useHoy';
 import * as datos from '../firebase/datos';
 import { tipoDeFallo } from '../firebase/fallos';
 import { hayVersionNueva, vigilarVersion } from '../web/versionViva';
@@ -880,6 +880,7 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     });
   }, [uid, sesion.usuario, enHora]);
   const hoy = useHoy();
+  const abierta = useJornadaAbierta();
   /**
    * La temporada en curso: el año.
    *
@@ -946,10 +947,13 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
     async (torneoId: string) => {
       if (!datos.hayFirebase) return;
       if (MAQUETA_ACTIVA && !sesion.usuario) return;
-      if (cargandoResumenes.current.has(torneoId)) return;
+      // Una vez por jornada, y no por sesión: al cerrarse la de ayer hay logros
+      // que empiezan a contar, y con la app abierta también tienen que llegar.
+      const vez = `${torneoId}:${abierta}`;
+      if (cargandoResumenes.current.has(vez)) return;
       const torneo = torneos.find((t) => t.id === torneoId);
       if (!torneo) return;
-      cargandoResumenes.current.add(torneoId);
+      cargandoResumenes.current.add(vez);
       try {
         const historial = await datos.obtenerJornadas(torneoId);
         setResumenes((previo) => ({
@@ -990,14 +994,14 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
          * Cuando la liga entera cabe dentro de la temporada no hay dos medidas
          * que hacer: es la misma.
          */
-        const indice = indiceDeLiga(torneo, historial, hoy);
+        const indice = indiceDeLiga(torneo, historial, hoy, undefined, abierta);
         const deSiempre = medirLiga(indice);
         const desde = inicioDeTemporada(hoy);
         const empiezaDentro = (historial[0]?.fecha ?? desde) >= desde;
         const porJugador = empiezaDentro
           ? deSiempre
           : medirLigaTemporada(
-              medirLiga(indiceDeLiga(torneo, historial, hoy, desde)),
+              medirLiga(indiceDeLiga(torneo, historial, hoy, desde, abierta)),
               deSiempre
             );
         setLogrosPorLiga((previo) => ({
@@ -1049,10 +1053,10 @@ export function ProveedorApp({ children }: { children: React.ReactNode }) {
         }
       } catch {
         // Sin historial se sigue jugando: la temporada en curso no depende de él.
-        cargandoResumenes.current.delete(torneoId);
+        cargandoResumenes.current.delete(vez);
       }
     },
-    [torneos, hoy, uid, sesion.usuario]
+    [torneos, hoy, abierta, uid, sesion.usuario]
   );
   /** Lo del mes en curso llega en vivo; lo viejo, de lo que se haya cargado. */
   const misPartidasPublicadas = useMemo(() => {

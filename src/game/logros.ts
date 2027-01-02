@@ -127,6 +127,22 @@ export type Logro = {
    */
   desdeElParche?: true;
   /**
+   * Qué jornada tiene que haber cerrado para que un día cuente.
+   *
+   * Un logro paga comida, y la comida se gasta: no puede darse por la mañana y
+   * quitarse por la tarde. Así que lo que otro todavía puede estropear —ser el
+   * único que acierta, acabar líder, darle con la concha a quien aún puede
+   * sacar el escudo— espera a que no se pueda jugar más.
+   *
+   *  - `alCierre`: depende de cómo acabe esa jornada.
+   *  - `trasLaVispera`: de cómo acabó la anterior, que durante el cuarto de
+   *    hora de gracia tras la medianoche aún puede moverse.
+   *
+   * Sin esto cuenta en el acto, que es lo suyo para lo que sólo depende de uno
+   * mismo. Hay un test que juega ligas al azar y vigila que nada se revoque.
+   */
+  firme?: 'alCierre' | 'trasLaVispera';
+  /**
    * Los días en que ocurrió, de más antiguo a más nuevo.
    *
    * `hechos` es cuántos van y `fecha` es el día en que se llegó a la meta, así
@@ -527,6 +543,7 @@ export const LOGROS: readonly Logro[] = [
     rareza: 'comun',
     categoria: 'constancia',
     descripcion: 'Vuelve a jugar tras 7 días o más sin aparecer.',
+    firme: 'trasLaVispera',
     cuando: (indice, uid) => {
       const fechas = indice.jugadas(uid);
       // Siete días enteros sin jugar: entre una jornada y la siguiente hay ocho.
@@ -619,6 +636,7 @@ export const LOGROS: readonly Logro[] = [
     rareza: 'raro',
     categoria: 'constancia',
     descripcion: 'Vuelve a jugar tras 30 días o más sin aparecer.',
+    firme: 'trasLaVispera',
     cuando: (indice, uid) => {
       const fechas = indice.jugadas(uid);
       return fechas.filter(
@@ -717,6 +735,7 @@ export const LOGROS: readonly Logro[] = [
     rareza: 'epico',
     categoria: 'hazanas',
     descripcion: 'Sé el único de la liga que acierta una jornada.',
+    firme: 'alCierre',
     cuando: (indice, uid) =>
       diasDonde(indice, uid, (r, fecha) => {
         if (!r.acertada) return false;
@@ -733,6 +752,7 @@ export const LOGROS: readonly Logro[] = [
     categoria: 'hazanas',
     descripcion: 'Ten el mejor resultado de la jornada 10 veces.',
     veces: 10,
+    firme: 'alCierre',
     cuando: (indice, uid) =>
       diasDonde(indice, uid, (r, fecha) => {
         const jornada = indice.resultadosDe(fecha);
@@ -830,6 +850,7 @@ export const LOGROS: readonly Logro[] = [
     categoria: 'hazanas',
     descripcion: 'Ten el mejor resultado de la jornada 50 veces.',
     veces: 50,
+    firme: 'alCierre',
     cuando: (indice, uid) =>
       diasDonde(indice, uid, (r, fecha) => {
         const jornada = indice.resultadosDe(fecha);
@@ -847,6 +868,7 @@ export const LOGROS: readonly Logro[] = [
     categoria: 'hazanas',
     descripcion: 'Sé el único de la liga que acierta una jornada, 5 veces.',
     veces: 5,
+    firme: 'alCierre',
     cuando: (indice, uid) =>
       diasDonde(indice, uid, (r, fecha) => {
         if (!r.acertada) return false;
@@ -872,6 +894,7 @@ export const LOGROS: readonly Logro[] = [
     rareza: 'comun',
     categoria: 'hazanas',
     descripcion: 'Falla una palabra que no acierta nadie de la liga.',
+    firme: 'alCierre',
     cuando: (indice, uid) =>
       diasDonde(indice, uid, (r, fecha) => {
         if (r.acertada) return false;
@@ -890,6 +913,7 @@ export const LOGROS: readonly Logro[] = [
     categoria: 'rivalidad',
     descripcion: 'Lanza 5 conchas que le acierten al líder.',
     veces: 5,
+    firme: 'alCierre',
     cuando: (indice, uid) =>
       indice.dias
         .filter((dia) =>
@@ -907,6 +931,7 @@ export const LOGROS: readonly Logro[] = [
     categoria: 'rivalidad',
     descripcion: 'Cómete 5 conchas.',
     veces: 5,
+    firme: 'alCierre',
     cuando: (indice, uid) =>
       indice.dias
         .filter(
@@ -933,6 +958,7 @@ export const LOGROS: readonly Logro[] = [
     rareza: 'epico',
     categoria: 'rivalidad',
     descripcion: 'Lanza una ulti que no acierte nadie.',
+    firme: 'alCierre',
     cuando: (indice, uid) =>
       indice.dias
         .filter((dia) => {
@@ -951,6 +977,7 @@ export const LOGROS: readonly Logro[] = [
     categoria: 'rivalidad',
     descripcion: 'Acierta 5 veces siendo líder, con palabra de penalización.',
     veces: 5,
+    firme: 'trasLaVispera',
     cuando: (indice, uid) =>
       diasDonde(
         indice,
@@ -969,6 +996,7 @@ export const LOGROS: readonly Logro[] = [
     categoria: 'rivalidad',
     descripcion: 'Acaba 10 jornadas como líder del mes.',
     veces: 10,
+    firme: 'alCierre',
     cuando: (indice, uid) =>
       indice.dias
         .filter((dia) => indice.liderTrasCerrar(dia.fecha) === uid)
@@ -983,6 +1011,7 @@ export const LOGROS: readonly Logro[] = [
     categoria: 'rivalidad',
     descripcion: 'Lanza 20 conchas que le acierten al líder.',
     veces: 20,
+    firme: 'alCierre',
     cuando: (indice, uid) =>
       indice.dias
         .filter((dia) =>
@@ -999,6 +1028,7 @@ export const LOGROS: readonly Logro[] = [
     rareza: 'raro',
     categoria: 'rivalidad',
     descripcion: 'Gasta una protección justo el día que te lanzan una concha.',
+    firme: 'trasLaVispera',
     cuando: (indice, uid) =>
       indice.dias
         .filter(
@@ -1026,6 +1056,7 @@ export const LOGROS: readonly Logro[] = [
     rareza: 'raro',
     categoria: 'rivalidad',
     descripcion: 'Lanza una ulti que acierta todo el mundo.',
+    firme: 'alCierre',
     cuando: (indice, uid) =>
       indice.dias
         .filter((dia) => {
@@ -1043,6 +1074,7 @@ export const LOGROS: readonly Logro[] = [
     categoria: 'rivalidad',
     descripcion: 'Acaba 30 jornadas como líder del mes.',
     veces: 30,
+    firme: 'alCierre',
     cuando: (indice, uid) =>
       indice.dias
         .filter((dia) => indice.liderTrasCerrar(dia.fecha) === uid)
@@ -1055,6 +1087,7 @@ export const LOGROS: readonly Logro[] = [
     rareza: 'raro',
     categoria: 'rivalidad',
     descripcion: 'Lánzale una concha al líder al día siguiente de comerte una.',
+    firme: 'alCierre',
     cuando: (indice, uid) =>
       indice.dias
         .filter((dia) => {
@@ -1078,6 +1111,7 @@ export const LOGROS: readonly Logro[] = [
     rareza: 'epico',
     categoria: 'rivalidad',
     descripcion: 'Dale al líder con una concha y que ese día falle la palabra.',
+    firme: 'alCierre',
     cuando: (indice, uid) =>
       indice.dias
         .filter((dia) =>
@@ -1096,6 +1130,7 @@ export const LOGROS: readonly Logro[] = [
     rareza: 'legendario',
     categoria: 'rivalidad',
     descripcion: 'Gana una copa sin lanzar una sola concha en todo el mes.',
+    firme: 'alCierre',
     cuando: (indice, uid) =>
       mesesConCopa(indice, uid)
         .filter((mes) =>
@@ -1114,6 +1149,7 @@ export const LOGROS: readonly Logro[] = [
     rareza: 'raro',
     categoria: 'copas',
     descripcion: 'Gana 1 copa en esta liga.',
+    firme: 'alCierre',
     cuando: (indice, uid) => mesesConCopa(indice, uid).map(ultimoDiaDelMes),
   },
   {
@@ -1124,6 +1160,7 @@ export const LOGROS: readonly Logro[] = [
     categoria: 'copas',
     descripcion: 'Gana 3 copas en esta liga.',
     veces: 3,
+    firme: 'alCierre',
     cuando: (indice, uid) => mesesConCopa(indice, uid).map(ultimoDiaDelMes),
   },
   {
@@ -1134,6 +1171,7 @@ export const LOGROS: readonly Logro[] = [
     categoria: 'copas',
     descripcion: 'Gana 5 copas en esta liga.',
     veces: 5,
+    firme: 'alCierre',
     cuando: (indice, uid) => mesesConCopa(indice, uid).map(ultimoDiaDelMes),
   },
   {
@@ -1144,6 +1182,7 @@ export const LOGROS: readonly Logro[] = [
     categoria: 'copas',
     descripcion: 'Gana 7 copas en esta liga.',
     veces: 7,
+    firme: 'alCierre',
     cuando: (indice, uid) => mesesConCopa(indice, uid).map(ultimoDiaDelMes),
   },
   {
@@ -1153,6 +1192,7 @@ export const LOGROS: readonly Logro[] = [
     rareza: 'epico',
     categoria: 'copas',
     descripcion: 'Gana una copa resolviendo un empate.',
+    firme: 'alCierre',
     cuando: (indice, uid) =>
       indice.trofeos
         .filter(
@@ -1174,6 +1214,7 @@ export const LOGROS: readonly Logro[] = [
     categoria: 'copas',
     descripcion: 'Gana 10 copas en esta liga.',
     veces: 10,
+    firme: 'alCierre',
     cuando: (indice, uid) => mesesConCopa(indice, uid).map(ultimoDiaDelMes),
   },
   {
@@ -1183,6 +1224,7 @@ export const LOGROS: readonly Logro[] = [
     rareza: 'comun',
     categoria: 'copas',
     descripcion: 'Queda segundo de un mes.',
+    firme: 'alCierre',
     cuando: (indice, uid) => mesesConMetal(indice, uid, 'plata'),
   },
   {
@@ -1193,6 +1235,7 @@ export const LOGROS: readonly Logro[] = [
     categoria: 'copas',
     descripcion: 'Queda segundo de 3 meses.',
     veces: 3,
+    firme: 'alCierre',
     cuando: (indice, uid) => mesesConMetal(indice, uid, 'plata'),
   },
   {
@@ -1202,6 +1245,7 @@ export const LOGROS: readonly Logro[] = [
     rareza: 'comun',
     categoria: 'copas',
     descripcion: 'Queda tercero de un mes.',
+    firme: 'alCierre',
     cuando: (indice, uid) => mesesConMetal(indice, uid, 'bronce'),
   },
   {
@@ -1211,6 +1255,7 @@ export const LOGROS: readonly Logro[] = [
     rareza: 'epico',
     categoria: 'copas',
     descripcion: 'Consigue oro, plata y bronce en esta liga.',
+    firme: 'alCierre',
     cuando: (indice, uid) => {
       const metales = (['oro', 'plata', 'bronce'] as const).map((metal) =>
         mesesConMetal(indice, uid, metal)
@@ -1227,6 +1272,7 @@ export const LOGROS: readonly Logro[] = [
     rareza: 'legendario',
     categoria: 'copas',
     descripcion: 'Gana la copa 6 meses del mismo año.',
+    firme: 'alCierre',
     cuando: (indice, uid) => {
       const porAno = new Map<string, string[]>();
       for (const mes of mesesConCopa(indice, uid)) {
@@ -1421,6 +1467,7 @@ export const LOGROS: readonly Logro[] = [
     categoria: 'miticos',
     descripcion: 'Gana la copa 3 meses seguidos, sin empates resueltos a mano.',
     meta: 3,
+    firme: 'alCierre',
     cuando: (indice, uid) => mesesSeguidosConCopa(indice, uid, 3),
     progreso: (indice, uid) => rachaDeMeses(mesesLimpiosConCopa(indice, uid)),
   },
@@ -1533,6 +1580,8 @@ export function logroPorId(id: string | undefined | null): Logro | null {
 export type IndiceLiga = {
   torneo: Torneo;
   hoy: string;
+  /** ¿Ya no puede publicar nadie en esa jornada? */
+  cerrada(fecha: string): boolean;
   /** Las jornadas de la liga, en orden y ya recortadas por `fechaInicio`. */
   dias: DiaTorneo[];
   miembros: string[];
@@ -1575,7 +1624,9 @@ export function indiceDeLiga(
   torneo: Torneo,
   historial: DiaTorneo[],
   hoy: string,
-  desde?: string
+  desde?: string,
+  /** La jornada más antigua que sigue abierta: `jornadaAbierta()`. */
+  abierta: string = hoy
 ): IndiceLiga {
   const dias = [...historial]
     .filter((d) => (desde ? d.fecha >= desde : true))
@@ -1631,6 +1682,7 @@ export function indiceDeLiga(
   const indice: IndiceLiga = {
     torneo: completa,
     hoy,
+    cerrada: (fecha) => fecha < abierta && fecha < hoy,
     dias,
     miembros: torneo.miembros ?? [],
     podios: losPodios,
@@ -1670,6 +1722,25 @@ export function indiceDeLiga(
 
 /* ------------------------------------------------------------- medición */
 
+/**
+ * Los días en que alguien cumplió un logro y que ya no se le pueden quitar.
+ *
+ * Ver `firme`: lo que depende de los demás espera al cierre.
+ */
+export function diasFirmes(
+  indice: IndiceLiga,
+  logro: Logro,
+  uid: string,
+  medido: Map<string, Medida>
+): string[] {
+  const cuando = logro.cuando?.(indice, uid, medido) ?? [];
+  if (logro.firme === 'alCierre') return cuando.filter((fecha) => indice.cerrada(fecha));
+  if (logro.firme === 'trasLaVispera') {
+    return cuando.filter((fecha) => indice.cerrada(sumarDias(fecha, -1)));
+  }
+  return cuando;
+}
+
 /** Lo que lleva hecho alguien de cada logro de la liga. */
 export function medirLogros(indice: IndiceLiga, uid: string): Map<string, Medida> {
   const medido = new Map<string, Medida>();
@@ -1684,7 +1755,7 @@ export function medirLogros(indice: IndiceLiga, uid: string): Map<string, Medida
       continue;
     }
 
-    const cuando = logro.cuando(indice, uid, medido);
+    const cuando = diasFirmes(indice, logro, uid, medido);
     const desbloqueado = cuando.length >= veces;
     const hechos = desbloqueado
       ? meta

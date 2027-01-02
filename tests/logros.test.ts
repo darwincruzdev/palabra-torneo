@@ -16,6 +16,7 @@ import {
   MITICOS,
   avisadosTrasVer,
   claveDeMitico,
+  diasFirmes,
   giroDelSpray,
   indiceDeLiga,
   logrosSinAvisar,
@@ -599,6 +600,181 @@ describe('rivalidad y caos', () => {
     assert.equal(tiene(dias, 'lider'), true);
     assert.equal(tiene(dias, 'lider', 'bea'), false);
   });
+});
+
+/* ----------------------------------------------- lo que espera al cierre */
+
+describe('lo que depende de los demás espera a que cierre la jornada', () => {
+  /** La mañana de Luli: la única que acierta de tres, y luego acierta otra. */
+  const LA_DE_HOY = '2027-01-02';
+  const mañana = [
+    dia(LA_DE_HOY, [
+      { uid: 'ana' },
+      { uid: 'bea', intentos: 6, acertada: false },
+      { uid: 'caj', intentos: 6, acertada: false },
+    ]),
+  ];
+  const medirEl = (dias: DiaTorneo[], hoy: string, abierta?: string, uid = 'ana') =>
+    medirLogros(indiceDeLiga(liga(), dias, hoy, undefined, abierta), uid);
+
+  it('unico: con la jornada abierta ni cuenta ni paga', () => {
+    const medido = medirEl(mañana, LA_DE_HOY);
+    assert.equal(medido.get('unico')?.desbloqueado, false);
+    assert.equal(medido.get('unico')?.hechos, 0);
+    // Lo suyo sí: la primera jornada es suya pase lo que pase.
+    assert.deepEqual(comidaDeLogros(medido), { [LA_DE_HOY]: 2 });
+  });
+
+  it('unico: al cerrar paga, con la fecha del día en que fue', () => {
+    const medido = medirEl(mañana, '2027-01-03');
+    assert.equal(medido.get('unico')?.fecha, LA_DE_HOY);
+    assert.deepEqual(comidaDeLogros(medido), { [LA_DE_HOY]: 12 });
+  });
+
+  it('unico: en el cuarto de hora de gracia la de ayer sigue abierta', () => {
+    assert.equal(medirEl(mañana, '2027-01-03', LA_DE_HOY).get('unico')?.desbloqueado, false);
+    assert.equal(medirEl(mañana, '2027-01-03', '2027-01-03').get('unico')?.desbloqueado, true);
+  });
+
+  it('la copa del mes también espera a que pase la gracia', () => {
+    const dias = [mesGanado('2026-07')];
+    assert.equal(medirEl(dias, '2026-08-01', '2026-07-31').get('copa1')?.desbloqueado, false);
+    assert.equal(medirEl(dias, '2026-08-01', '2026-08-01').get('copa1')?.desbloqueado, true);
+  });
+
+  it('todo lo que sale de una copa o una medalla espera al cierre del mes', () => {
+    for (const logro of LOGROS) {
+      if (logro.categoria !== 'copas' && !['pacifista', 'dinastia'].includes(logro.id)) continue;
+      assert.equal(logro.firme, 'alCierre', logro.id);
+    }
+  });
+
+  it('la venganza espera: a la víctima aún le queda el escudo', () => {
+    const concha = (fecha: string) => ({
+      blueshells: { [fecha === '2026-02-03' ? 'ana' : 'caj']: { palabra: 'cielo', lanzada: sumarDias(fecha, -1) } },
+    });
+    const dias = [
+      dia('2026-02-01', [{ uid: 'ana', intentos: 5 }]),
+      dia('2026-02-02', [{ uid: 'bea', intentos: 1 }], concha('2026-02-02')),
+      dia('2026-02-03', [], concha('2026-02-03')),
+    ];
+    assert.equal(medirEl(dias, '2026-02-03').get('venganza')?.desbloqueado, false);
+    assert.equal(medirEl(dias, '2026-02-04').get('venganza')?.desbloqueado, true);
+  });
+
+  it('lo que depende de la víspera cuenta hoy, pero no en la gracia', () => {
+    const ayer = '2026-02-09';
+    const hoy = '2026-02-10';
+    const dias = [
+      dia('2026-02-02', [{ uid: 'ana', intentos: 1 }]),
+      ...seguidos('2026-02-03', 4, () => [{ uid: 'ana' }]),
+      dia(hoy, [{ uid: 'ana' }], {
+        protecciones: { ana: true },
+        blueshells: { bea: { palabra: 'cielo', lanzada: ayer } },
+      }),
+    ];
+    const cuantos = (id: string, abierta: string) => medirEl(dias, hoy, abierta).get(id)?.hechos;
+    assert.equal(cuantos('penalizado', ayer), 4);
+    assert.equal(cuantos('penalizado', hoy), 5);
+    assert.equal(cuantos('escudo', ayer), 0);
+    assert.equal(cuantos('escudo', hoy), 1);
+    const vuelve = [dia('2026-02-01', [{ uid: 'ana' }]), dia(hoy, [{ uid: 'ana' }])];
+    assert.equal(medirEl(vuelve, hoy, ayer).get('vuelta')?.desbloqueado, false);
+    assert.equal(medirEl(vuelve, hoy).get('vuelta')?.desbloqueado, true);
+  });
+
+  it('coleccionista no cuenta los que aún no son firmes', () => {
+    const antes = medirEl(mañana, LA_DE_HOY).get('coleccionista')?.hechos ?? 0;
+    const luego = medirEl(mañana, '2027-01-03').get('coleccionista')?.hechos ?? 0;
+    assert.ok(luego > antes);
+  });
+
+  /**
+   * La que de verdad vigila: ligas jugadas al azar, paso a paso.
+   *
+   * Después de cada jugada, escudo, concha o ulti se vuelve a medir todo, y
+   * ningún día que ya contaba puede dejar de contar. Un logro nuevo que dependa
+   * de los demás y no lleve su `firme` cae aquí.
+   */
+  for (const semilla of [1, 2, 3, 4]) {
+    it(`nada de lo conseguido se revoca (liga al azar ${semilla})`, () => {
+      let estado = semilla * 7919;
+      const dado = () => {
+        estado = (estado * 1103515245 + 12345) % 2147483648;
+        return estado / 2147483648;
+      };
+      const gente = ['ana', 'bea', 'caj', 'dan'];
+      const torneo = liga({ miembros: gente, fechaInicio: '2026-06-12' });
+      const dias = new Map<string, DiaTorneo>();
+      const delDia = (fecha: string) => {
+        if (!dias.has(fecha)) dias.set(fecha, { fecha, resultados: {} });
+        return dias.get(fecha) as DiaTorneo;
+      };
+      const contaba = new Map<string, Set<string>>();
+      const comprobar = (hoy: string, abierta: string, que: string) => {
+        const indice = indiceDeLiga(torneo, [...dias.values()], hoy, undefined, abierta);
+        for (const uid of gente) {
+          const medido = medirLogros(indice, uid);
+          for (const logro of LOGROS) {
+            const clave = `${uid}:${logro.id}`;
+            const ahora = new Set(diasFirmes(indice, logro, uid, medido));
+            for (const fecha of contaba.get(clave) ?? []) {
+              // El estreno puede pasar a ser el de ayer, pero no se pierde.
+              if (logro.id === 'novato' && ahora.size > 0) continue;
+              assert.ok(ahora.has(fecha), `${logro.id} del ${fecha} se pierde: ${que} (${hoy})`);
+            }
+            contaba.set(clave, ahora);
+          }
+        }
+      };
+      const juega = (fecha: string, uid: string) => {
+        const d = delDia(fecha);
+        if (d.resultados?.[uid]) return;
+        const acertada = dado() < 0.55;
+        d.resultados = {
+          ...d.resultados,
+          [uid]: res({
+            uid,
+            acertada,
+            intentos: acertada ? 1 + Math.floor(dado() * 6) : 6,
+            patron: ['a', 'b', 'c'][Math.floor(dado() * 3)],
+          }),
+        };
+      };
+      for (let n = 0; n < 24; n += 1) {
+        const hoy = sumarDias('2026-06-12', n);
+        const ayer = sumarDias(hoy, -1);
+        comprobar(hoy, ayer, 'medianoche');
+        // Alguno estrena el día antes de que otro acabe la partida de ayer.
+        const rezagado = gente[Math.floor(dado() * 4)];
+        if (n > 0 && dado() < 0.5) {
+          juega(hoy, rezagado);
+          comprobar(hoy, ayer, 'juega hoy en la gracia');
+          juega(ayer, rezagado);
+          comprobar(hoy, ayer, 'acaba ayer en la gracia');
+        }
+        comprobar(hoy, hoy, 'pasa la gracia');
+        for (const uid of [...gente].sort(() => dado() - 0.5)) {
+          const suerte = dado();
+          if (suerte < 0.3) {
+            const d = delDia(sumarDias(hoy, 1));
+            d.blueshells = { ...d.blueshells, [uid]: { palabra: 'cielo', lanzada: hoy } };
+          } else if (suerte < 0.4) {
+            const d = delDia(sumarDias(hoy, 1));
+            d.ultis = d.ultis ?? { [uid]: { palabra: 'cielo', lanzada: hoy } };
+          }
+          // Hay quien juega casi siempre y quien desaparece una semana.
+          if (dado() < (uid === 'dan' ? 0.15 : 0.85)) juega(hoy, uid);
+          comprobar(hoy, hoy, `juega ${uid}`);
+          if (dado() < 0.15) {
+            const d = delDia(hoy);
+            d.protecciones = { ...d.protecciones, [uid]: true };
+            comprobar(hoy, hoy, `escudo de ${uid}`);
+          }
+        }
+      }
+    });
+  }
 });
 
 /* --------------------------------------------------------------- copas */
